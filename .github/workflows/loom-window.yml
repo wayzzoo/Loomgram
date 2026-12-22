@@ -1,4 +1,4 @@
-name: Build official Loom window
+name: Build Loomgram and Loom window
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/loom-window.yml
       - ui/screens/bootstrap.loom
+      - src/Loomgram.App/**
+      - tests/bootstrap.rs
 
 permissions:
   contents: read
@@ -13,7 +15,9 @@ permissions:
 jobs:
   window:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
     defaults:
       run:
         shell: bash
@@ -32,9 +36,14 @@ jobs:
         working-directory: external/loom-rs
         run: |
           rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
-          cargo +1.100.1-x86_64-pc-windows-msvc build --locked -j 2 -p loom-windows -p loom-compile --bin loom-window --bin loom-compile
-      - name: Compile the bootstrap page
-        run: ./external/loom-rs/target/debug/loom-compile.exe -o bootstrap.loomp ui/screens/bootstrap.loom
+          cargo build --locked -j 2 -p loom-windows -p loom-compile -p loom-page --lib --bin loom-window --bin loom-compile
+      - name: Test the bootstrap page
+        run: |
+          mkdir -p artifacts
+          lib=external/loom-rs/target/debug
+          "$lib/loom-compile.exe" -o artifacts/bootstrap.loomp ui/screens/bootstrap.loom
+          rustc --edition 2024 --test tests/bootstrap.rs --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o artifacts/bootstrap-test.exe
+          ./artifacts/bootstrap-test.exe
       - name: Record provenance
         working-directory: external/loom-rs
         run: |
@@ -50,3 +59,27 @@ jobs:
             external/loom-rs/target/debug/revision.txt
             external/loom-rs/target/debug/sha256.txt
             external/loom-rs/LICENSE
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore WinUI and C++/WinRT metadata
+        run: dotnet restore src/Loomgram.App/Loomgram.csproj -p:Platform=x64
+      - name: Build the WinUI presenter
+        working-directory: external/loom-rs
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --locked -j 2 -p loom-presenter --no-default-features --features winui
+      - name: Build self-contained Loomgram
+        run: |
+          dotnet build src/Loomgram.App/Loomgram.csproj --no-restore -c Debug -p:Platform=x64 -m:2 -o artifacts/app
+          cd artifacts/app
+          for file in Loomgram.exe loom_presenter.dll bootstrap.loomp Microsoft.UI.Xaml.dll coreclr.dll LICENSE.loom-rs.txt; do
+            test -s "$file" || { echo "Missing $file"; exit 1; }
+          done
+          sha256sum Loomgram.exe loom_presenter.dll bootstrap.loomp > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Loomgram-windows-x64-debug
+          path: artifacts/app/
+          if-no-files-found: error
+          retention-days: 7

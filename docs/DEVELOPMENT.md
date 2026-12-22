@@ -40,3 +40,24 @@ keep its license. From the project root:
 
 Check text, buttons, Escape, scrolling, animation and resize interactively.
 Capture results separately from compiler tests.
+
+## Loomgram host
+
+The Windows workflow builds a separate `Loomgram-windows-x64-debug` artifact.
+Verify the archive against the run digest and extract the entire folder.
+Keep `bootstrap.loomp`, `loom_presenter.dll` and the runtime beside `Loomgram.exe`.
+The app starts in the system theme. Toggle Light/Dark and confirm that the
+button label changes without resetting the counter or the list position.
+The standalone harness intentionally hides that button.
+
+For a local build, use .NET 10 SDK, Windows SDK and x64 MSVC Rust. Restore
+NuGet packages before compiling the presenter: its build reads WinRT metadata
+from the NuGet cache, including the WebView2 definitions required by WinUI.
+The app does not instantiate a browser.
+
+```powershell
+dotnet restore src/Loomgram.App/Loomgram.csproj -p:Platform=x64
+cargo build --manifest-path external/loom-rs/Cargo.toml --locked -j 1 -p loom-compile
+cargo build --manifest-path external/loom-rs/Cargo.toml --locked -j 1 -p loom-presenter --no-default-features --features winui
+dotnet build src/Loomgram.App/Loomgram.csproj --no-restore -c Debug -p:Platform=x64 -m:1 -o artifacts/app
+```

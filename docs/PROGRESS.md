@@ -1,6 +1,6 @@
 # Progress — 2026-12-22
 
-Phase 0 baseline established; Phase 1 in progress. v0.0.1 is open.
+Phase 2 host implementation started. Phase 1 manual input and DPI checks remain open.
 
 - Initialized local Git on main. Fetched the official [pinned engine](UPSTREAM.md)
   without recursive clones. No system installations or account access.
@@ -25,5 +25,10 @@ Phase 0 baseline established; Phase 1 in progress. v0.0.1 is open.
   The renderer capture showed Russian and English text, both buttons, the
   initial counter and rows 1–12. See [measurements](PERFORMANCE.md).
 
-Next: verify physical clicks, Escape, scrolling, animation, resizing and DPI
-before marking v0.0.1 complete.
+- Added the [WinUI host](../src/Loomgram.App) and an optional theme action.
+  Three headless tests passed, including the host state and event contract.
+  The updated page also rendered in the standalone harness. The C# application
+  still needs a hosted build and a local launch; no local .NET SDK is installed.
+
+Next: verify the Windows artifact, switch themes, check physical clicks,
+Escape, scrolling, animation, resizing, DPI and clean shutdown.
