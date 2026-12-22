@@ -16,7 +16,22 @@ graph and the incremental dev profile without debug symbols. Test also
 builds the page. Outputs live in `artifacts` and `external/loom-rs/target`.
 The headless test uses the upstream default theme without Windows text metrics.
 
-## Native window (pending verification)
+## Native window
+
+The local launcher accepts the x64 executable from [run 51059024622](https://github.com/wayzzoo/Loomgram/actions/runs/51059024622).
+Verify the `loom-window-windows-x64` ZIP against the SHA-256 shown on GitHub:
+`96f226540fa31ac4ecb71d108cea00251bc7efe6193d46344074da3b40388d6c`.
+Extract `target/debug/loom-window.exe` into `artifacts/` and keep its license.
+The artifact expires after seven days. For a new build, verify the run,
+archive digest, revision and executable before changing the launcher pin.
+
+```powershell
+.\scripts\run.ps1 -Capture
+.\scripts\run.ps1
+```
+
+The first command saves `artifacts/bootstrap.png` and closes the window.
+The second keeps the window open until you close it.
 
 On a Windows x64 MSVC build machine with Windows SDK and C++20 tools,
 from `external/loom-rs`:

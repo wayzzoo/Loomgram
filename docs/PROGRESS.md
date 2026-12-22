@@ -11,8 +11,7 @@ Phase 0 baseline established; Phase 1 in progress. v0.0.1 is open.
   disabled. `bootstrap.loom` produced a `.loomp` and contract.
 - Two headless checks passed: counter taps/reset/Escape and changes to
   realized rows after a simulated scroll through a 1,000-row list.
-- Local GNU native build failed; see [known issues](KNOWN_ISSUES.md). No native
-  capture, physical input test, FPS, startup or app memory measurements.
+- Local GNU native build failed; see [known issues](KNOWN_ISSUES.md).
 - Provisional [host decision](ARCHITECTURE_DECISION.md). Configured
   [origin](https://github.com/wayzzoo/Loomgram) and a Windows build workflow.
   [Run 51059024622](https://github.com/wayzzoo/Loomgram/actions/runs/51059024622)
@@ -20,5 +19,11 @@ Phase 0 baseline established; Phase 1 in progress. v0.0.1 is open.
 - README now covers the project in English and Russian. Build commands live
   in the development guide.
 
-Next: verify the downloaded harness against its revision and checksum
-and run the [native checks](DEVELOPMENT.md).
+- Downloaded artifact 17547422519 via nightly.link. Verified its digest
+  against GitHub, its engine revision against the checkout and its EXE hash.
+  The native window responded and exited with code 0 after six seconds.
+  The renderer capture showed Russian and English text, both buttons, the
+  initial counter and rows 1–12. See [measurements](PERFORMANCE.md).
+
+Next: verify physical clicks, Escape, scrolling, animation, resizing and DPI
+before marking v0.0.1 complete.
