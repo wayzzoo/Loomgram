@@ -2,7 +2,7 @@ name: Build Loomgram and Loom window
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, auth-winui]
     paths:
       - .github/workflows/loom-window.yml
       - ui/screens/**
@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   window:
@@ -32,16 +33,46 @@ jobs:
           ref: 7422edd8182332ec33641d7ab4eb4ad5cb127de1
           path: external/loom-rs
           persist-credentials: false
+      - name: Fetch verified TDLib from the standalone build
+        if: github.ref_name == 'auth-winui'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51099860911
+          name: TdProbe-windows-x64
+          path: artifacts/TdProbe-17568637004
+      - name: Check native dependencies
+        if: github.ref_name == 'auth-winui'
+        working-directory: artifacts/TdProbe-17568637004
+        run: |
+          echo '049037f3468745efd3dfe3b5f06f759625aaa6dc97fcd4cb40aafc67b2d09352  tdjson.dll
+          cd5b560b5d1021281ae3a9c482a3bad75161a15621140c3d8eec6922a9ea915a  libcrypto-3-x64.dll
+          6fef3cf9dbd913d401c5d6abd0251af3b74bacfa33b2dce9edeead9f0cd2bcf9  libssl-3-x64.dll
+          d0b391d8166c05ee087f9ef69b7a6d179df30e25141eae0e9e176d6b6f671e7d  libz.dll' | sha256sum -c -
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
+      - name: Cache pinned Loom binaries and test libraries
+        id: loom
+        uses: actions/cache@v4
+        with:
+          path: |
+            external/loom-rs/target/debug/loom-window.exe
+            external/loom-rs/target/debug/loom-compile.exe
+            external/loom-rs/target/debug/loom_presenter.dll
+            external/loom-rs/target/debug/libloom_page.rlib
+            external/loom-rs/target/debug/deps/*.rlib
+            external/loom-rs/target/debug/deps/*.dll
+          key: loom-msvc-x64-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('.github/workflows/loom-window.yml', 'external/loom-rs/Cargo.lock', 'src/Loomgram.App/Loomgram.csproj') }}
       - name: Build Windows x64 harness
+        if: steps.loom.outputs.cache-hit != 'true'
         working-directory: external/loom-rs
         run: |
-          rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
           cargo build --locked -j 2 -p loom-windows -p loom-compile -p loom-page --lib --bin loom-window --bin loom-compile
       - name: Test Loom pages
         run: |
           mkdir -p artifacts
           lib=external/loom-rs/target/debug
-          for page in bootstrap chats; do
+          for page in bootstrap chats auth; do
             "$lib/loom-compile.exe" -o "artifacts/$page.loomp" "ui/screens/$page.loom"
             rustc --edition 2024 --test "tests/$page.rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$page-test.exe"
             "./artifacts/$page-test.exe"
@@ -64,9 +95,14 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-win-x64-${{ hashFiles('src/Loomgram.App/Loomgram.csproj', '.github/workflows/loom-window.yml') }}
       - name: Restore WinUI and C++/WinRT metadata
         run: dotnet restore src/Loomgram.App/Loomgram.csproj -p:Platform=x64
       - name: Build the WinUI presenter
+        if: steps.loom.outputs.cache-hit != 'true'
         working-directory: external/loom-rs
         env:
           RUSTFLAGS: -C target-feature=+crt-static
@@ -78,7 +114,12 @@ jobs:
           for file in Loomgram.exe loom_presenter.dll chats.loomp Microsoft.UI.Xaml.dll coreclr.dll LICENSE.loom-rs.txt Fonts/OpenSans.ttc Fonts/OFL.txt; do
             test -s "$file" || { echo "Missing $file"; exit 1; }
           done
-          sha256sum Loomgram.exe loom_presenter.dll chats.loomp Fonts/OpenSans.ttc > SHA256SUMS
+          if [[ "$GITHUB_REF_NAME" == auth-winui ]]; then
+            for file in tdjson.dll libz.dll libssl-3-x64.dll libcrypto-3-x64.dll LICENSE.tdlib.txt libSkiaSharp.dll auth.loomp ui/screens/telegram/auth/login_airplane.tgs; do
+              test -s "$file" || { echo "Missing $file"; exit 1; }
+            done
+          fi
+          sha256sum Loomgram.exe *.dll chats.loomp auth.loomp Fonts/OpenSans.ttc > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: Loomgram-windows-x64-debug

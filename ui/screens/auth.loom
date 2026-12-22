@@ -1,0 +1,97 @@
+import "./telegram/auth/AuthField.loom"
+
+state stage = "loading"
+state locked = false
+state hint = ""
+state secret = ""
+state revealed = false
+state error = ""
+
+func passwordError() = error == "invalidPassword" ? "Incorrect password" : error == "limitExceeded" ? "Attempts exceeded, please try again later." : error == "" ? "" : "Undefined error"
+
+component QrLoginCard(title, steps) {
+    VStack(spacing: 0) {
+        ZStack {
+            Media("authQr").frame(width: 210, height: 210).id("qr-image")
+            Media("auth:qr-airplane").frame(width: 40, height: 40).id("qr-airplane")
+        }.frame(width: 210, height: 210).clip().id("qr")
+        Text(title).font(size: 18, weight: .medium).color(.text).lineLimit(2).textAlign(.center).padding(top: 20)
+        VStack(spacing: 10, alignment: .leading) {
+            for step, index in steps key index {
+                HStack(spacing: 10, alignment: .top) {
+                    ZStack(alignment: .topLeading) {
+                        Text(str(index + 1)).font(size: 13, weight: .medium).color("#ffffff").lineLimit(2).padding(leading: 6, top: 2)
+                    }.frame(width: 20, height: 20).background(.accent).cornerRadius(10)
+                    Text(step).font(size: 13).color(.text).lineLimit(2).padding(top: 2, bottom: 6).frame(maxWidth: 350)
+                }
+            }
+        }.margin(top: 20).id("help")
+    }
+}
+
+component AuthQr() {
+    VStack(spacing: 0) {
+        QrLoginCard(title: "Log in to Telegram by QR Code", steps: ["Open Telegram on your phone", "Go to Settings > Devices > Link Desktop Device", "Point your phone at this screen to confirm login"])
+        Text("Log in by phone number").font(size: 13.5, weight: .medium).color(.accent).lineLimit(1).textAlign(.center)
+            .margin(top: 20).disabled(true).opacity(0.5).id("cancel")
+        Text("Log in with Passkey").font(size: 13.5, weight: .medium).lineLimit(1).margin(top: 10).opacity(0).disabled(true)
+    }.fillWidth()
+}
+
+component AuthHeader(title, animation) {
+    VStack(spacing: 0) {
+        Media(animation).frame(width: 140, height: 140)
+        Text(title).font(size: 22, weight: .medium).color(.text).textAlign(.center).padding(top: 20)
+    }
+}
+
+component AuthButton(title, enabled) {
+    HStack(spacing: 0) {
+        Text(title).font(size: 14, weight: .medium).color("#ffffff").lineLimit(1).textAlign(.center).offset(y: -1)
+    }.padding(h: 15).frame(height: 36).background(enabled ? .accent : .secondary)
+        .cornerRadius(18, curve: "continuous").disabled(!enabled)
+}
+
+component ErrorLabel(text) {
+    HStack(spacing: 0) {
+        if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(h: 2) }
+    }.fillWidth().frame(height: 16).animation(duration: 0.2, curve: "easeOut")
+}
+
+component AuthPassword() {
+    VStack(spacing: 0) {
+        AuthHeader(title: "Your Password", animation: "lottie:keychain:once")
+        Text("You have two-step verification enabled, so your account is protected with an additional password.")
+            .font(size: 13.5).color(.secondary).textAlign(.center).padding(top: 10)
+        AuthField {
+            TextField(hint == "" ? "Enter Password" : hint, text: $secret).font(size: 14).secure(!revealed)
+                .frame(width: 232, height: 18).margin(leading: 10, top: 10).disabled(locked).id("password")
+                .accessibilityLabel("Password").onChange { error = "" }
+            ZStack {
+                Media(revealed ? "Icon_Eye_On" : "Icon_Eye_Off").frame(width: 18, height: 18)
+            }.frame(width: 28, height: 28).margin(leading: 246, top: 6).id("reveal")
+                .accessibilityLabel(revealed ? "Hide" : "Show").onTap { revealed = !revealed }
+        }.margin(top: 20).id("passwordBox")
+        ZStack(alignment: .top) { ErrorLabel(text: passwordError()) }.padding(top: 10).frame(height: 40).fillWidth()
+        AuthButton(title: "Next", enabled: !locked && secret != "").id("next")
+            .onTap {
+                if !locked && secret != "" {
+                    locked = true
+                    emit("submitPassword", secret)
+                    secret = ""
+                    revealed = false
+                }
+            }
+        Text("Forgot password?").font(size: 14).color(.accent).lineLimit(1).id("forgot").disabled(true).opacity(0.5).margin(top: 20)
+    }.fillWidth().fillHeight()
+}
+
+ZStack {
+    if stage == "displayToken" {
+        AuthQr().frame(width: 380).fillHeight().id("step-token")
+    } else if stage == "passwordEntry" {
+        AuthPassword().frame(width: 380).fillHeight().id("step-password")
+    } else {
+        Spinner().color(.text).frame(width: 40, height: 40).margin(leading: 1, top: 1)
+    }
+}.fillWidth().fillHeight()

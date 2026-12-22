@@ -2,6 +2,10 @@
 
 | Feature | Swift Loom | loom-rs | Loomgram | Notes |
 |---|---|---|---|---|
+| `auth.loom` host | AuthUI | Partial | Compiled | Ready QR and password branches only. No `CodeField`, phone login, passkeys, recovery, matrix loading effect or post-login chat view. Uses a secure presenter field, separate from the Mac `secretField` service. |
+| `auth.loading.loom` | Supported | Partial | Compiled | Included only the standard `BusyIndicator` branch from the prelude. Native appearance unverified. |
+| `auth.root`, `auth.phone`, `auth.code`, `auth.password` | Supported | Partial | Unavailable | `pixelCenter` fails at lines 254, 95, 95 and 61 respectively. Temporary probes also need `TextButton`, `AuthHeader`, `Label`, page hosting, localization, animation media and the Mac auth services. |
+| `auth.qr` | Supported | Partial | Unavailable | After removing `pixelCenter` in temporary page and skin copies, `QrLoginCard.loom:13` requires `InfiniteProgress`. The `authQr:` image provider, `auth:qr-matrix` and `auth:qr-airplane` media are missing. |
 | State and button actions | Supported | Supported | Supported | Headless taps and reset |
 | Escape | Supported | Supported | Supported | Runtime key event only |
 | Lazy list | Supported | Supported | Partial | 1,000 rows, simulated scroll |

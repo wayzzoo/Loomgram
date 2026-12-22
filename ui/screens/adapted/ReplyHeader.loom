@@ -1,0 +1,19 @@
+component ReplyHeader(title, excerpt, width) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(.accent).frame(width: 2, height: 36).cornerRadius(1)
+        Text(title).font(size: 13, weight: .medium).color(.accent).lineLimit(1)
+            .frame(maxWidth: width - 10).margin(leading: 10, top: 1)
+        Text(excerpt).font(size: 13).color(.text).lineLimit(1)
+            .frame(maxWidth: width - 10).margin(leading: 10, top: 18)
+    }.frame(maxWidth: width, height: 36).clip()
+}
+
+component ComposerAccessoryPreview(title, excerpt, width) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill(.accent).frame(width: 2, height: 34).margin(leading: 10, top: 4)
+        Text(title).font(size: 13, weight: .medium).color(.accent).lineLimit(1)
+            .frame(maxWidth: width - 30).margin(leading: 18, top: 5)
+        Text(excerpt).font(size: 13).color(.text).lineLimit(1)
+            .frame(maxWidth: width - 30).margin(leading: 18, top: 21)
+    }.frame(width: width, height: 42).clip()
+}

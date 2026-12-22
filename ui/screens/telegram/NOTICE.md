@@ -3,6 +3,38 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- `../adapted/ReplyHeader.loom` specializes the text-only branches of
+  desktop-base `ReplyHeader` and `ComposerAccessoryPreview`, with plain
+  text and the single-color stripe from `chat.input.accessory.view`.
+  The accessory dismisses on tap or Escape; menus, thumbnail, rich spans
+  and cross-chat quotes are unavailable.
+
+- `../adapted/MediaBubble.loom` specializes the `c.still` branch of
+  `skins/desktop-base/components/MediaBubble.loom` to one cell. The native
+  `Media` binding supplies a sized TDLib image. Captions and timestamps
+  remain in the existing message layout. Albums and playback are omitted.
+
+- `../adapted/chatlist.list.loom` uses `ChatRowPortrait.loom` in the
+  visible, unmasked state and `prelude.loom`'s `Avatar` circle branch.
+  Windows uses `Media` for the TDLib thumbnail, with the existing initials
+  underneath while the file is unavailable.
+
+- `auth/` preserves the selected `auth.*` pages from
+  `packages/AuthUI/Sources/AuthUI/Loom`, the `auth.loom` family from
+  `packages/LoomTelegram/Sources/LoomTelegram/Resources/families` and
+  `Auth*.loom` and `QrLoginCard.loom` from `skins/desktop-base/components`.
+  `../adapted/auth.loading.loom` specializes the prelude's `BusyIndicator`
+  to the standard variant requested by the loading page.
+- `../auth.loom` mounts the ready QR branch of `auth.qr` and `QrLoginCard`,
+  the password branch of `auth.password`, and the loading page at the root
+  step width. It uses English strings from `Telegram-Mac/en.lproj`, WinUI
+  media and secure text input, and omits unavailable transitions and actions.
+  `auth/*.tgs` are from `Resources/tgs` and `auth/Icon_Eye_*.svg` from
+  `packages/TelegramTheme/Sources/TelegramTheme/Icons`. The Windows media
+  bindings follow `AuthUI/AuthLoomMedia.swift`. `AuthQrImage.cs` ports
+  the cutout, marker geometry and corner rules from `QRCodeGeometry.swift`
+  and `QRCode.swift` in `packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils`.
+  QRCoder supplies the module matrix in place of Core Image.
 - `tabs/` preserves `main.tabs`, `main.tabbar` and `contacts.list` from
   `packages/ChatListUI/Sources/ChatListUI/Loom`, `calls.recent` from
   `packages/CallsUI/Sources/CallsUI/Loom` and four `Resources/tgs/tab_*.tgs`.

@@ -149,6 +149,195 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   The runtime test covers filtering and the appearance event. Set the first
   explicit development version to `0.0.1-alpha` for the next Windows build.
 
-Next: resolve the settings prelude and host bindings. Verify window resizing
+- [Run 51092378807](https://github.com/wayzzoo/Loomgram/actions/runs/51092378807)
+  built `0.0.1-alpha+5fcc1db`. Verified artifact 17560768227 and its manifest,
+  launched the EXE, and confirmed native caption hit tests, maximize and restore.
+  PrintWindow shows light strips along the resize borders. Verify whether
+  these appear on screen before judging the rounded window.
+
+- Confirmed visible gray strips from the extra resize regions. Removed them
+  and applied the new clip to a separate running alpha window. The strips
+  disappeared; hit tests showed the previous resize targets lay outside the
+  clip. Added internal 5-DIP WinUI border regions for the sides and bottom.
+  Rebuild and verify resizing before shipping this change.
+
+- The owner's desktop capture still showed an outer frame after clipping.
+  Removed custom window regions and resize strips. Use Windows 11 rounding
+  and no DWM border color. Only the sidebar's inner corners have a Loom radius.
+  In a separate pre-region WinUI host, DWM excluded 7 pixels per side and
+  bottom from the visible bounds and hit tests retained native resizing.
+  Four chat tests passed. Rebuild the current host and check on the desktop;
+  PrintWindow alone does not capture the outer composition.
+
+- Imported pinned AuthUI pages and desktop skin sources. Only the loading
+  page compiles with its standard prelude branch. See COMPATIBILITY.md.
+  No login screen was mounted or previewed.
+- Added an inactive TDLib JSON C API adapter and authorization state handler
+  for phone, QR updates, Telegram/SMS codes and passwords. The modern C ABI
+  avoids a C++/CLI bridge; JSON conversion costs remain unmeasured. Checked
+  constructor names against `td_api.tl` at the TDLib pin. A single worker
+  must pump `Receive` until closed, including after requesting shutdown.
+  No worker, API credential provisioning or UI binding is active. The app
+  still launches only local fixtures. No account or network login was used.
+- Tested Windows current-user DPAPI database key persistence and missing-key
+  rejection under a temporary project directory with Windows PowerShell.
+  Development and release profiles have separate roots. This protects the
+  database key only, not downloaded files. The .NET 10 SDK and a verified
+  x64 `tdjson.dll` are absent locally. The new package restore, full C#
+  compilation, TDLib lifecycle and live authorization remain unverified.
+
+- Prepared a separate `tests/TdProbe` executable for a single pre-login
+  `getCountryCode` request against production DCs in a disposable profile.
+  The local DPAPI file uses the documented Telegram Desktop test sample;
+  verified its round trip and Git exclusion. No credentials in the project
+  or deployment package. The app still requires its own API registration.
+  No probe compilation, network request to Telegram or account login yet.
+  A successful pre-login response would not verify login eligibility.
+
+- Started [TDLib probe run 51099860911](https://github.com/wayzzoo/Loomgram/actions/runs/51099860911)
+  on the separate `td-probe` branch at `a8bff42`. CI builds the pinned
+  Windows library and starts the standalone probe offline without credentials.
+  Prepared an ignored PowerShell helper for the owner's existing API pair,
+  tested with synthetic values only. Native build and connectivity pending.
+
+- Run 51099860911 succeeded. Verified artifact `17568637004`, its TDLib pin
+  and runtime checksums. The standalone probe passed offline startup and
+  shutdown, then received a production `getCountryCode` response using the
+  owner's local DPAPI configuration. This checks pre-login connectivity only.
+  No account login, code request or chat access occurred. The WinUI app
+  remains disconnected.
+
+- Added a standalone login mode to the WinUI host. A single TDLib worker
+  requests QR authentication and handles a password challenge. Successful
+  authorization closes the login window and TDLib; no live chat UI yet.
+  The adapted QR and password branches compile. A synthetic Loom test passed
+  for navigation, field clearing and submission locking. Native build, QR
+  decoding, visual comparison and the live account flow remain unverified.
+
+- [Run 51118231421](https://github.com/wayzzoo/Loomgram/actions/runs/51118231421)
+  targets the login-only commit `e2ee27b` on `auth-winui`. It does not
+  contain the subsequent local chat integration. The WinUI build failed
+  at `AuthMedia.cs:148` because `IBuffer.AsStream()` needs the
+  `System.Runtime.InteropServices.WindowsRuntime` namespace. Added the import
+  for the follow-up build.
+- Local changes keep TDLib running after authorization and open the existing
+  chat document in read-only mode. `updateChatFolders` supplies folder order,
+  `loadChats` and position updates supply ordered rows in pages of 100, and
+  `getChatHistory` requests up to 50 recent messages for the selected chat.
+  The host handles text, captions, media labels, edits and deletion updates.
+  No send, read receipts, full media, archive or older history yet. Search
+  covers loaded titles. The fixture launch path stays separate.
+- Compiled `chats.loom` and passed five local runtime checks, including a
+  fourth folder, a negative chat ID and stale history rejection. The C#
+  integration has not been exercised with an account. The owner approved a
+  new Windows build on `auth-winui` with the chat integration and native
+  Windows corners. Updating the compiled page alone cannot add the TDLib
+  handlers to an existing executable.
+
+- [Run 51120078833](https://github.com/wayzzoo/Loomgram/actions/runs/51120078833)
+  built `79216c8` on `auth-winui` successfully. Windows x64 artifact:
+  `17571479899`. The default launch still uses fixtures. `--auth-preview`
+  uses a synthetic QR link; `--login` requires a local DPAPI file.
+
+- Verified both downloaded copies of artifact `17571479899` against the
+  GitHub digest. The offline preview rendered the QR card, airplane and
+  English instructions at 540 x 680. Saved `artifacts/auth-preview.png`.
+  The local login shortcut targets the verified `79216c8` executable.
+  No live login or chat access. QR scanning, password input and the
+  corresponding Mac visual comparison are still unverified.
+
+- Both animated and static synthetic WinUI QR captures decoded to the expected
+  preview URL in jsQR 1.4.0. No user QR was decoded. Restored the original
+  animated card and verified the packaged page hash after the owner withdrew
+  the scan issue. No new build.
+
+- The owner confirmed live login and message history. The agent did not
+  access the account. Folder label clipping and unread alignment remain open.
+- Installed the verified .NET 10.0.405 SDK under `artifacts` and restored
+  NuGet locally. Debug x64 with the verified presenter and TDLib took 37 s
+  initially, 18 s unchanged and 28 s after a C# and project change. PRI249
+  warnings refer to the two packaged upstream license names.
+- Verified a visible fixture label change in one WinUI process and checked
+  imported module recompilation in the final local build. Live state retention
+  and auth preview reload remain untested. The development shortcut is
+  separate from the verified login shortcut. Added CI cache definitions
+  for pinned Loom outputs and NuGet; no push or hosted test yet.
+
+- Stage 1 prioritizes the original macOS client modules before any personal
+  redesign. Started with TDLib small chat photos for the list and header.
+  The existing development process locked the first build output; redirected
+  the local helper to `artifacts/dev-stage1`. Live downloads, clipping and
+  comparison against the same macOS state remain unverified.
+  The local build succeeded in 24 s with two PRI249 warnings. All five
+  runtime checks passed after checking the row and header on their separate
+  layout updates. The Dev shortcut points to this build.
+
+- The owner reported initials only. TDLib at the pinned revision puts
+  ProfilePhoto in the secure directory (`database/profile_photos` by
+  default). The original path check excluded it. Allow the specific photo
+  directories and use an elliptical WinUI image fill for the circle mask.
+  Verified a synthetic TDLib reply and JPEG in `--photo-preview` before
+  (square) and after (round) in a native capture. The Dev shortcut now
+  points to `artifacts/dev-photos`. The owner confirmed live chat list
+  photos in this build. Header photos and the F5 accelerator still need
+  interactive confirmation. No account session was accessed by the agent.
+
+- The owner confirmed real avatars. Added single photo and video thumbnail
+  cells to history using the desktop `MediaBubble` still branch. Skip secret,
+  self-destructing and spoiler media. Verified synthetic photo and caption
+  in WinUI (`artifacts/photo-check.png`) and five Loom runtime tests.
+  The Dev shortcut targets `artifacts/dev-media`. Live images, video
+  thumbnails and matching Mac comparison are unverified. No full viewer,
+  album layout, voice or video playback yet. Pinned compiler rejects
+  `BarBlur.loom:3` (`backdrop`) and `VoiceMessage.loom:21` (`flightTarget`).
+  The requested chat header edge blur needs variable backdrop support.
+
+- Owner confirmed live photos in messages. Increased selected row side
+  insets to 8 DIP each using list padding and restored the macOS summary
+  top inset and spacing. Verified symmetric selection in a native fixture
+  capture and passed five chat checks. Custom backdrop work is deferred.
+
+- Aligned row selection to the search field at 10 DIP on each side.
+  `artifacts/dev-text` enables text and same-chat replies for writable
+  private chats and non-topic groups. Double-click a bubble to reply;
+  Escape or tapping the preview cancels it. Drafts are in memory per chat.
+  TDLib confirmation unlocks sending. Local draft text survives errors.
+  View receipts require an active window at the bottom with an incoming
+  non-ephemeral last message. Outgoing checks follow the outbox marker.
+  Older history is requested in 50-message batches near the top.
+- Local x64 build and five Loom checks passed. `tests/ChatStore` exercised
+  two overlapping pages, read requests, reply IDs, pending replacement,
+  failure and permission denial without an account. The capture helper
+  initially picked a small secondary window. Selecting the preview process's
+  largest window confirmed the composer and photo at 1100 x 750.
+  Real sending, read updates, reply gestures and scroll anchoring still
+  need owner verification. No cloud draft sync, formatting or media sending.
+
+- `artifacts/dev-layout` reserves separate scroll viewports for chat rows
+  and history, keeping native photo overlays clear of tabs, header and
+  composer. Expanded the draft hit area and hid the automatic F5 tooltip.
+  Five Loom checks passed. In the offline WinUI fixture with 20 chats
+  and 8 photos, a mouse click moved focus from search to the draft and
+  UI Automation inserted text. Verified clipping at 1100 x 750. The Dev
+  shortcut targets this build. Live behavior remains unverified.
+
+- Adjusted the history layout against `chat.history.text-layout.loom` and
+  the night conversation in `references/tg.png`. Reply headers take their
+  natural width, text starts at the leading edge and the stamp sits at the
+  bottom trailing edge. WinUI fixture `artifacts/bubble-check.png` shows
+  short and wrapped text and two replies. Five runtime checks passed.
+  The pinned engine lacks the Mac last-line measurement here, so wrapped
+  text still reserves a stamp line. Group author lookup remains incomplete.
+
+- Recorded development milestones in `CHANGELOG.md` and added bilingual
+  current-version notes to the README. `v0.0.2-alpha` is a retrospective
+  label for `79216c8`; the build at that commit still used `0.0.1-alpha`.
+  `Version.props` now supplies `0.0.3-alpha` to the app and TDLib probe.
+  Both Debug builds passed. Verified the Windows EXE and DLL product versions
+  and the generated `0.0.3.0` manifest. The WinUI build still reports PRI249
+  for the two upstream license names. No account or hosted CI checks ran.
+
+Next: resolve the remaining original
+AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
 input, shutdown and additional DPI scales during interactive testing.

@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using Loom;
+using Loomgram.Telegram;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,7 +17,7 @@ internal sealed partial class MainWindow : Window
     private readonly Grid root = new();
     private readonly LoomPresenter presenter = new();
     private readonly ChatsView page;
-    private readonly WindowShape shape = new();
+    private readonly LoginWorker worker;
     private bool maximized;
     private double backingScale;
     private bool pickingFile;
@@ -27,12 +28,14 @@ internal sealed partial class MainWindow : Window
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
     };
 
-    public MainWindow()
+    public MainWindow(LoginWorker worker = null, ChatPhotos preview = null)
     {
+        this.worker = worker;
         Title = "Loomgram";
         SetInitialBounds();
         Content = root;
-        page = new ChatsView(ToggleTheme, PickFile);
+        page = new ChatsView(ToggleTheme, PickFile, worker, worker == null ? preview :
+            new ChatPhotos(worker.DownloadPhoto, new TelegramProfile()));
         root.Children.Add(presenter.Element);
         if (AppWindowTitleBar.IsCustomizationSupported())
         {
@@ -46,9 +49,28 @@ internal sealed partial class MainWindow : Window
         Closed += OnClosed;
         ApplyTheme(root, null);
         presenter.Open(page);
+        Activated += (_, args) =>
+        {
+            if (page.IsOpen) page.Active(args.WindowActivationState != WindowActivationState.Deactivated);
+        };
+#if DEBUG && LOOMGRAM_RELOAD
+        DevelopmentReload.Attach(this, page, "chats");
+#endif
         page.SetTheme(root.ActualTheme == ElementTheme.Dark);
         UpdateCaptionLayout();
     }
+
+    internal void Display(ChatSnapshot snapshot)
+    {
+        if (page.IsOpen) page.Display(snapshot);
+    }
+
+#if DEBUG
+    internal void PreviewHistory(ChatSnapshot snapshot)
+    {
+        if (worker == null) page.PreviewHistory(snapshot);
+    }
+#endif
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs args) => UpdateCaptionLayout();
 
@@ -69,8 +91,7 @@ internal sealed partial class MainWindow : Window
         if (root.IsLoaded)
         {
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            shape.Update(hwnd);
-            bool zoomed = WindowShape.IsZoomed(hwnd);
+            bool zoomed = IsZoomed(hwnd);
             if (maximized != zoomed)
             {
                 maximized = zoomed;
@@ -97,6 +118,9 @@ internal sealed partial class MainWindow : Window
     }
 
     [DllImport("user32.dll")]
+    private static extern bool IsZoomed(nint window);
+
+    [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
 
     [DllImport("dwmapi.dll")]
@@ -119,9 +143,13 @@ internal sealed partial class MainWindow : Window
         const int useImmersiveDarkMode = 20;
         const int cornerPreference = 33;
         const int round = 2;
+        const int borderColor = 34;
+        const int noBorder = -2;
         const int captionColor = 35;
         var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
         DwmSetWindowAttribute(window, cornerPreference, round, sizeof(int));
+        if (ExtendsContentIntoTitleBar)
+            DwmSetWindowAttribute(window, borderColor, noBorder, sizeof(int));
         DwmSetWindowAttribute(window, useImmersiveDarkMode, dark ? 1 : 0, sizeof(int));
         if (!ExtendsContentIntoTitleBar)
             DwmSetWindowAttribute(window, captionColor, dark ? 0x362b20 : 0xffffff, sizeof(int));
@@ -189,6 +217,7 @@ internal sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        worker?.Stop();
         if (ExtendsContentIntoTitleBar)
         {
             root.Loaded -= OnRootLoaded;
@@ -202,17 +231,63 @@ internal sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile) : LoomView
+internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, LoginWorker worker, ChatPhotos photos) : LoomView
 {
     protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
+    protected override ILoomContents Contents { get; } = photos;
+    private ChatSnapshot previous;
 
-    protected override void OnOpened()
+    protected override unsafe void OnOpened()
     {
+        if (Contents != null) Send("connected"u8, null, 0);
+        Set("messaging"u8, worker != null);
         Set("hasTextFields"u8, true);
-        Set("canAttach"u8, true);
+        Set("canAttach"u8, Contents == null);
+    }
+
+    public void Active(bool value) => Set("windowActive"u8, value);
+
+    private unsafe void Sent(long id, long ticket, bool success)
+    {
+        if (!IsOpen) return;
+        LoomValue* args = stackalloc LoomValue[3];
+        args[0] = LoomValue.From(id);
+        args[1] = LoomValue.From(ticket);
+        args[2] = LoomValue.From(success);
+        Send("sent"u8, args, 3);
+    }
+
+    internal unsafe void Display(ChatSnapshot snapshot)
+    {
+        LoomValue* args = stackalloc LoomValue[4];
+        if (previous?.Folder != snapshot.Folder ||
+            !previous.Folders.AsSpan().SequenceEqual(snapshot.Folders) ||
+            !previous.Chats.AsSpan().SequenceEqual(snapshot.Chats))
+        {
+            args[0] = LoomArgument.List(Array.ConvertAll(snapshot.Folders, ChatBindings.Folder)).Write(Arena);
+            args[1] = LoomValue.From((long)snapshot.Folder);
+            args[2] = LoomArgument.List(Array.ConvertAll(snapshot.Chats, ChatBindings.Row)).Write(Arena);
+            args[3] = LoomValue.From((long)Array.Find(snapshot.Folders, f => f.Id == 0).Unread);
+            Send("directory"u8, args, 4);
+        }
+        bool sameHistory = previous?.Chat == snapshot.Chat &&
+            previous.History.AsSpan().SequenceEqual(snapshot.History);
+        previous = snapshot;
+        if (snapshot.Chat == 0 || sameHistory) return;
+        args[0] = LoomValue.From(snapshot.Chat);
+        args[1] = LoomArgument.List(Array.ConvertAll(snapshot.History, ChatBindings.Message)).Write(Arena);
+        Send("historyLoaded"u8, args, 2);
     }
 
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
+#if DEBUG
+    internal void PreviewHistory(ChatSnapshot snapshot)
+    {
+        Set("selected"u8, snapshot.Chat);
+        Set("messaging"u8, true);
+        Display(snapshot);
+    }
+#endif
     public void SetMaximized(bool value) => Set("maximized"u8, value);
     public void SetBackingScale(double value) => Set("backingScale"u8, value);
     public void FilePickerFailed() => Set("fileError"u8, true);
@@ -235,7 +310,35 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile) : Loo
     {
         if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "toggleTheme")
             toggleTheme();
-        else if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "pickFile" && e.ArgumentCount == 1)
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("openHistory"u8) && e.ArgumentCount == 1)
+        {
+            previous = null;
+            worker?.OpenChat(e.Arguments[0].ToInt64());
+        }
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("openFolder"u8) && e.ArgumentCount == 1)
+        {
+            previous = null;
+            worker?.OpenFolder((int)e.Arguments[0].ToInt64());
+        }
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("moreChats"u8) && e.ArgumentCount == 1)
+            worker?.NextPage((int)e.Arguments[0].ToInt64());
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("older"u8) && e.ArgumentCount == 2)
+            worker?.Older(e.Arguments[0].ToInt64(), e.Arguments[1].ToInt64());
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("viewed"u8) && e.ArgumentCount == 2)
+            worker?.Viewed(e.Arguments[0].ToInt64(), e.Arguments[1].ToInt64());
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("sendText"u8) && e.ArgumentCount == 4)
+        {
+            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            long id = e.Arguments[0].ToInt64(), ticket = e.Arguments[3].ToInt64();
+            if (worker == null)
+            {
+                queue.TryEnqueue(() => Sent(id, ticket, false));
+                return;
+            }
+            worker.SendText(id, e.Arguments[1].ToText(), e.Arguments[2].ToInt64(),
+                ok => queue.TryEnqueue(() => Sent(id, ticket, ok)));
+        }
+        else if (worker == null && e.Kind == LoomEventKind.Named && e.Name.ToString() == "pickFile" && e.ArgumentCount == 1)
             pickFile(e.Arguments[0].ToInt64());
     }
 }

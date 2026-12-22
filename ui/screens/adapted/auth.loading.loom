@@ -1,0 +1,16 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+// BusyIndicator's standard branch from the Telegram prelude.
+let spinnerToneInks = ["primary": "text", "secondary": "secondary", "accent": "accent", "indicator": "indicator", "onDark": "#ffffff99", "onMedia": "#ffffff"]
+component BusyIndicator(tone = "") {
+    if tone == "" {
+        Spinner()
+    } else {
+        Spinner().color(spinnerToneInks[tone] ?? "text")
+    }
+}
+
+ZStack {
+    BusyIndicator(tone: "primary").frame(width: 40, height: 40).margin(leading: 1, top: 1)
+}.fillWidth().fillHeight()

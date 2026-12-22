@@ -11,19 +11,28 @@ func localRow(c) = [
     "badge": unreadBadge(c.unread, false, false, false)
 ]
 
-component ChatRowSummary(inset, hasSender) {
-    VStack(spacing: hasSender ? 2 : 4, alignment: .leading) { content }
-        .padding(leading: inset, top: hasSender ? 8 : 13, trailing: 11).fillWidth()
+component ChatRowSummary(inset) {
+    VStack(spacing: 2, alignment: .leading) { content }
+        .padding(leading: inset, top: 8, trailing: 11).fillWidth()
+}
+
+component Avatar(image, size = 36) {
+    ZStack {
+        Text(image.initials).font(size: size == 50 ? 18 : size * 0.37, weight: .medium).color("#fffffff0").textAlign(.center)
+            .frame(width: size, height: size).background(image.tint).cornerRadius(size / 2)
+        if (image.photo ?? 0) > 0 {
+            Media("photo:" + str(image.photo)).frame(width: size, height: size).cornerRadius(size / 2).clip()
+        }
+    }.frame(width: size, height: size)
 }
 
 component ChatRowPortrait(image) {
-    Text(image.initials).font(size: 18, weight: .medium).color("#fffffff0").textAlign(.center)
-        .frame(width: 50, height: 50).background(image.tint).cornerRadius(25)
+    Avatar(image: image, size: 50)
 }
 
 component ChatTitleLine(chat, active, date) {
     HStack(spacing: 0, alignment: .center) {
-        Text(chat.title).font(.subtitle, size: 14, weight: .semibold).color(active ? "#f5f9ff" : "#263441|#dee7f0").lineLimit(1)
+        Text(chat.title).font(.subtitle, size: 14, weight: .semibold).color(active ? "#f5f9ff" : "#263441|#dee7f0").lineLimit(1).margin(trailing: 4)
         Spacer()
         Text(date).font(size: 12).color(active ? "#ffffffc2" : "#708090|#98aaba").lineLimit(1).priority(1)
     }.padding(trailing: 2).frame(height: 17).fillWidth()
@@ -52,7 +61,7 @@ component ChatRow(chat, selectedRow, edge) {
             slot detailed {
                 if active { ListHighlight(variant: .row, fill: "#5298cb|#406da0") }
                 ChatRowPortrait(image: chat.avatar).margin(leading: 10, top: 10).id("avatar-" + chat.id)
-                ChatRowSummary(inset: chat.inset, hasSender: hasSender) {
+                ChatRowSummary(inset: chat.inset) {
                     ChatTitleLine(chat: chat, active: active, date: chat.date)
                     HStack(spacing: hasSender ? 3 : 0, alignment: .top) {
                         VStack(spacing: 0, alignment: .leading) {
