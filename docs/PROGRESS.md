@@ -30,5 +30,10 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   The updated page also rendered in the standalone harness. The C# application
   still needs a hosted build and a local launch; no local .NET SDK is installed.
 
-Next: verify the Windows artifact, switch themes, check physical clicks,
-Escape, scrolling, animation, resizing, DPI and clean shutdown.
+- `chats.loom` replaces the counter in the host. The five chats are local
+  fixtures. Messages and drafts last only for the lifetime of the page.
+  The viewer rendered the list and a detail preview. The runtime test
+  verified navigation, unread state, search, draft restoration and local
+  submission across a resize. Physical text entry requires the WinUI host.
+
+Next: verify the Windows artifact, theme changes, keyboard input and shutdown.

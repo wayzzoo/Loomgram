@@ -11,13 +11,13 @@ internal sealed partial class MainWindow : Window
 {
     private readonly Grid root = new();
     private readonly LoomPresenter presenter = new();
-    private readonly BootstrapView page;
+    private readonly ChatsView page;
 
     public MainWindow()
     {
         Title = "Loomgram";
         Content = root;
-        page = new BootstrapView(ToggleTheme);
+        page = new ChatsView(ToggleTheme);
         root.Children.Add(presenter.Element);
         root.ActualThemeChanged += ApplyTheme;
         Closed += OnClosed;
@@ -54,9 +54,11 @@ internal sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class BootstrapView(Action toggleTheme) : LoomView
+internal sealed class ChatsView(Action toggleTheme) : LoomView
 {
-    protected override LoomPage Page { get; } = LoomPage.Load("bootstrap.loomp");
+    protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
+
+    protected override void OnOpened() => Set("hasTextFields"u8, true);
 
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
 

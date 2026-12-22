@@ -13,9 +13,14 @@ git clone --depth 1 --revision=7422edd8182332ec33641d7ab4eb4ad5cb127de1 https://
 New-Item -ItemType Directory -Force artifacts | Out-Null
 cargo build --manifest-path external/loom-rs/Cargo.toml --locked -j 1 --config profile.dev.debug=0 -p loom-compile -p loom-page
 $lib = 'external/loom-rs/target/debug'
-& "$lib/loom-compile.exe" --contract -o artifacts/bootstrap.loomp ui/screens/bootstrap.loom
-rustc --edition 2024 --test tests/bootstrap.rs --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o artifacts/bootstrap-test.exe
-.\artifacts\bootstrap-test.exe
+foreach ($page in 'bootstrap','chats') {
+    & "$lib/loom-compile.exe" --contract -o "artifacts/$page.loomp" "ui/screens/$page.loom"
+    if ($LASTEXITCODE) { throw 'Compilation failed' }
+    rustc --edition 2024 --test "tests/$page.rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$page-test.exe"
+    if ($LASTEXITCODE) { throw 'Test build failed' }
+    & "./artifacts/$page-test.exe"
+    if ($LASTEXITCODE) { throw 'Test failed' }
+}
 ```
 
 ## Native window
@@ -25,7 +30,7 @@ from `external/loom-rs`:
 
 ```powershell
 cargo build --locked -j 1 -p loom-windows --bin loom-window
-.\target\debug\loom-window.exe ..\..\ui\screens\bootstrap.loom
+.\target\debug\loom-window.exe ..\..\ui\screens\chats.loom
 ```
 
 Alternatively, download `loom-window-windows-x64` from [Actions](https://github.com/wayzzoo/Loomgram/actions).
@@ -34,8 +39,8 @@ Verify the archive digest against GitHub, then check `revision.txt` and
 keep its license. From the project root:
 
 ```powershell
-.\artifacts\loom-window.exe --capture artifacts\bootstrap.png ui\screens\bootstrap.loom
-.\artifacts\loom-window.exe ui\screens\bootstrap.loom
+.\artifacts\loom-window.exe --capture artifacts\chats.png ui\screens\chats.loom
+.\artifacts\loom-window.exe ui\screens\chats.loom
 ```
 
 Check text, buttons, Escape, scrolling, animation and resize interactively.
@@ -45,10 +50,11 @@ Capture results separately from compiler tests.
 
 The Windows workflow builds a separate `Loomgram-windows-x64-debug` artifact.
 Verify the archive against the run digest and extract the entire folder.
-Keep `bootstrap.loomp`, `loom_presenter.dll` and the runtime beside `Loomgram.exe`.
+Keep `chats.loomp`, `loom_presenter.dll` and the runtime beside `Loomgram.exe`.
 The app starts in the system theme. Toggle Light/Dark and confirm that the
-button label changes without resetting the counter or the list position.
-The standalone harness intentionally hides that button.
+button label changes without resetting the draft or the list position.
+The standalone harness hides the theme button and native text fields.
+Expand the window to at least 680 logical pixels to see both panes.
 
 For a local build, use .NET 10 SDK, Windows SDK and x64 MSVC Rust. Restore
 NuGet packages before compiling the presenter: its build reads WinRT metadata

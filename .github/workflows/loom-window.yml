@@ -5,9 +5,9 @@ on:
     branches: [main]
     paths:
       - .github/workflows/loom-window.yml
-      - ui/screens/bootstrap.loom
+      - ui/screens/**
       - src/Loomgram.App/**
-      - tests/bootstrap.rs
+      - tests/*.rs
 
 permissions:
   contents: read
@@ -37,13 +37,15 @@ jobs:
         run: |
           rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
           cargo build --locked -j 2 -p loom-windows -p loom-compile -p loom-page --lib --bin loom-window --bin loom-compile
-      - name: Test the bootstrap page
+      - name: Test Loom pages
         run: |
           mkdir -p artifacts
           lib=external/loom-rs/target/debug
-          "$lib/loom-compile.exe" -o artifacts/bootstrap.loomp ui/screens/bootstrap.loom
-          rustc --edition 2024 --test tests/bootstrap.rs --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o artifacts/bootstrap-test.exe
-          ./artifacts/bootstrap-test.exe
+          for page in bootstrap chats; do
+            "$lib/loom-compile.exe" -o "artifacts/$page.loomp" "ui/screens/$page.loom"
+            rustc --edition 2024 --test "tests/$page.rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$page-test.exe"
+            "./artifacts/$page-test.exe"
+          done
       - name: Record provenance
         working-directory: external/loom-rs
         run: |
@@ -73,10 +75,10 @@ jobs:
         run: |
           dotnet build src/Loomgram.App/Loomgram.csproj --no-restore -c Debug -p:Platform=x64 -m:2 -o artifacts/app
           cd artifacts/app
-          for file in Loomgram.exe loom_presenter.dll bootstrap.loomp Microsoft.UI.Xaml.dll coreclr.dll LICENSE.loom-rs.txt; do
+          for file in Loomgram.exe loom_presenter.dll chats.loomp Microsoft.UI.Xaml.dll coreclr.dll LICENSE.loom-rs.txt; do
             test -s "$file" || { echo "Missing $file"; exit 1; }
           done
-          sha256sum Loomgram.exe loom_presenter.dll bootstrap.loomp > SHA256SUMS
+          sha256sum Loomgram.exe loom_presenter.dll chats.loomp > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: Loomgram-windows-x64-debug

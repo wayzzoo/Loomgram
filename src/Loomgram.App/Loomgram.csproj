@@ -15,8 +15,8 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <Engine>$(MSBuildProjectDirectory)\..\..\external\loom-rs</Engine>
     <RuntimeSources>$(Engine)\windows\presenter\app\Loom</RuntimeSources>
-    <PageSource>$(MSBuildProjectDirectory)\..\..\ui\screens\bootstrap.loom</PageSource>
-    <PageOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\bootstrap.loomp</PageOutput>
+    <PageSource>$(MSBuildProjectDirectory)\..\..\ui\screens\chats.loom</PageSource>
+    <PageOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\chats.loomp</PageOutput>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
@@ -27,9 +27,9 @@
     <Compile Include="$(RuntimeSources)\*.cs;$(RuntimeSources)\Modern\*.cs" />
     <Content Include="$(Engine)\target\debug\loom_presenter.dll" Link="loom_presenter.dll" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(Engine)\LICENSE" Link="LICENSE.loom-rs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(PageOutput)" Link="bootstrap.loomp" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(PageOutput)" Link="chats.loomp" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="CompileBootstrap" BeforeTargets="PrepareForBuild"
+  <Target Name="CompileChats" BeforeTargets="PrepareForBuild"
           Inputs="$(PageSource);$(Engine)\target\debug\loom-compile.exe"
           Outputs="$(PageOutput)">
     <MakeDir Directories="$(MSBuildProjectDirectory)\obj\$(Configuration)\loom" />
