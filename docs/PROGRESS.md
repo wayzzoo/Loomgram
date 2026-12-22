@@ -359,6 +359,11 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   handler and nested timer actions. Mixed media and native scrolling still
   need verification. History snapshots still include all loaded messages.
 
+- 2026-12-23: Offline clock checks passed for presence expiry, relative
+  minutes, activity timeout/cancel and group preview names. The latest actor
+  per non-topic chat is shown as text. No outgoing activity is sent. Five
+  runtime checks passed; native reply jumps and live status updates unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

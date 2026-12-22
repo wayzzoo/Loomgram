@@ -5,7 +5,7 @@ var requests = new Queue<JsonObject>();
 var clock = new TestClock();
 var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
-    {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate"},
+    {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
      "permissions":{"can_send_basic_messages":true},"title":"Fixture","unread_count":1,
      "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}}
     """).AsObject());
@@ -57,7 +57,33 @@ store.Apply(JsonNode.Parse("""
     """).AsObject());
 store.SendText(100, "Blocked", 0, ok => Check(!ok));
 Check(requests.Count == 0);
-Console.WriteLine("History, reads, replies, send results and permission checks passed.");
+void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
+Apply("""{"@type":"updateUser","user":{"id":100,"first_name":"Example","status":{"@type":"userStatusOnline","expires":1750000020}}}""");
+Check(store.Snapshot().Chats.Single().Status == "в сети");
+Apply("""{"@type":"updateChatAction","chat_id":100,"sender_id":{"user_id":100},"action":{"@type":"chatActionTyping"}}""");
+Check(store.Snapshot().Chats.Single().Status == "печатает…");
+clock.Advance(6);
+store.Tick();
+Check(store.Dirty && store.Snapshot().Chats.Single().Status == "в сети");
+clock.Advance(14);
+store.Tick();
+Check(store.Dirty && store.Snapshot().Chats.Single().Status == "");
+Apply("""{"@type":"updateUserStatus","user_id":100,"status":{"@type":"userStatusOffline","was_online":1750000021}}""");
+Check(store.Snapshot().Chats.Single().Status == "был(а) только что");
+clock.Advance(60);
+store.Tick();
+Check(store.Dirty && store.Snapshot().Chats.Single().Status == "был(а) 1 минуту назад");
+Apply("""
+    {"@type":"updateNewChat","chat":{"id":-5,"type":{"@type":"chatTypeBasicGroup"},"title":"Group","unread_count":0,
+     "positions":[{"list":{"@type":"chatListMain"},"order":"77"}],
+     "last_message":{"id":1,"sender_id":{"user_id":100},"date":1000000000,"is_outgoing":false}}}
+    """);
+Check(store.Snapshot().Chats.Last().Preview.Author == "Example");
+Apply("""{"@type":"updateChatAction","chat_id":-5,"sender_id":{"user_id":100},"action":{"@type":"chatActionRecordingVoiceNote"}}""");
+Check(store.Snapshot().Chats.Last().Activity == "Example записывает голосовое…");
+Apply("""{"@type":"updateChatAction","chat_id":-5,"sender_id":{"user_id":100},"action":{"@type":"chatActionCancel"}}""");
+Check(store.Snapshot().Chats.Last().Activity == "");
+Console.WriteLine("History, reads, replies, sending, presence and group activities passed.");
 
 JsonObject Take(string type)
 {

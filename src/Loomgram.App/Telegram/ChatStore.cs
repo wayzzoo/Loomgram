@@ -14,18 +14,23 @@ internal sealed record UserRow(
     string LastName,
     string Status,
     long LastOnline,
-    long Expires
-);
+    long Expires,
+    string Kind
+)
+{
+    public string Name => Kind == "userTypeDeleted" ? "Удалённый аккаунт" : $"{FirstName} {LastName}".Trim();
+    public override string ToString() => nameof(UserRow);
+}
 
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
-    long UserId = 0, string Status = "")
+    long UserId = 0, string Status = "", bool Group = false, string Activity = "")
 {
     public override string ToString() => nameof(ChatRow);
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
-    Still Media, bool Ephemeral, string Sending, long Reply)
+    Still Media, bool Ephemeral, string Sending, long Reply, string Author = "")
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -39,6 +44,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, ChatRow> chats = new();
 
     private readonly Dictionary<long, UserRow> users = new();
+    private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
+    private long nextRefresh = long.MaxValue;
     private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
     private readonly Dictionary<int, Dictionary<long, long>> positions = new();
     private readonly Dictionary<int, int> unread = new();
@@ -220,7 +227,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     public void Tick()
     {
-        if (retryAt <= timeSource.GetUtcNow())
+        var now = timeSource.GetUtcNow();
+        if (now.ToUnixTimeSeconds() >= nextRefresh) Dirty = true;
+        if (retryAt <= now)
         {
             retryAt = null;
             RequestHistory(historyCursor);
@@ -380,6 +389,31 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         chats.TryGetValue(id, out var current);
         switch (kind)
         {
+            case "updateChatAction" when current != null && update["topic_id"] == null:
+            {
+                if (update["sender_id"]?["user_id"] is not JsonNode sender) return;
+                long actor = (long)sender;
+                string label = (string)update["action"]?["@type"] switch
+                {
+                    "chatActionTyping" => "печатает…",
+                    "chatActionRecordingVoiceNote" => "записывает голосовое…",
+                    "chatActionRecordingVideoNote" => "записывает видеосообщение…",
+                    "chatActionRecordingVideo" => "записывает видео…",
+                    "chatActionUploadingPhoto" => "отправляет фото…",
+                    "chatActionUploadingDocument" => "отправляет файл…",
+                    "chatActionUploadingVideo" or "chatActionUploadingVideoNote" => "отправляет видео…",
+                    "chatActionUploadingVoiceNote" => "отправляет голосовое…",
+                    "chatActionChoosingSticker" => "выбирает стикер…",
+                    _ => ""
+                };
+                if (label == "")
+                {
+                    if (!activities.TryGetValue(id, out var previous) || previous.Sender != actor) return;
+                    activities.Remove(id);
+                }
+                else activities[id] = (actor, label, timeSource.GetUtcNow().ToUnixTimeSeconds() + 6);
+                break;
+            }
             case "updateUser":
                 {
                     var user = update["user"];
@@ -392,7 +426,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         (string)user["last_name"] ?? "",
                         (string)status?["@type"] ?? "",
                         (int?)status?["was_online"] ?? 0,
-                        (int?)status?["expires"] ?? 0
+                        (int?)status?["expires"] ?? 0,
+                        (string)user["type"]?["@type"] ?? ""
                     );
                     break;
 
@@ -436,7 +471,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     (bool?)c["permissions"]?["can_send_basic_messages"] == true, (long?)c["last_read_outbox_message_id"] ?? 0,
                     type == "chatTypePrivate"
                         ? (long?)c["type"]["user_id"] ?? 0
-                        : 0);
+                        : 0, Group: type == "chatTypeBasicGroup" ||
+                            (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false));
                 ReplacePositions(id, c["positions"]);
                 break;
             case "updateChatPhoto" when current != null:
@@ -466,6 +502,13 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 break;
             case "updateNewMessage" or "updateMessageSendSucceeded" or "updateMessageSendFailed":
                 var message = update["message"];
+                long destination = (long)message["chat_id"];
+                if (activities.TryGetValue(destination, out var activity) &&
+                    activity.Sender == (long?)message["sender_id"]?["user_id"])
+                {
+                    activities.Remove(destination);
+                    Dirty = true;
+                }
                 if ((long?)update["old_message_id"] is long temporary &&
                     pending.Remove(((long)message["chat_id"], temporary), out var done))
                     done(kind == "updateMessageSendSucceeded");
@@ -509,11 +552,13 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         return $"был(а) {minutes} {word} назад";
     }
 
-    private static string FormatLastSeen(long timestamp)
+    private string FormatLastSeen(long timestamp)
     {
         var last = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToLocalTime();
-        var now = DateTimeOffset.Now;
+        var now = timeSource.GetLocalNow();
         var diff = now - last;
+        if (diff.TotalMinutes < 60)
+            nextRefresh = Math.Min(nextRefresh, timestamp + 60 * (1 + Math.Max(0, (int)diff.TotalMinutes)));
 
         if (diff.TotalMinutes < 1)
             return "был(а) только что";
@@ -536,7 +581,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (!users.TryGetValue(userId, out var user))
             return "";
 
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (user.Kind == "userTypeBot") return "бот";
+        if (user.Kind == "userTypeDeleted") return "";
+        long now = timeSource.GetUtcNow().ToUnixTimeSeconds();
+        if (user.Status == "userStatusOnline" && user.Expires > now)
+            nextRefresh = Math.Min(nextRefresh, user.Expires);
 
         return user.Status switch
         {
@@ -550,20 +599,47 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         };
     }
 
+    private string Author(long sender) =>
+        users.TryGetValue(sender, out var user) ? user.Name : chats.GetValueOrDefault(sender)?.Title ?? "";
+
+    private MessageRow WithAuthor(MessageRow message) =>
+        message == null || message.Mine ? message : message with { Author = Author(message.Sender) };
+
+    private ChatRow Present(ChatRow row)
+    {
+        string activity = "";
+        if (activities.TryGetValue(row.Id, out var action))
+        {
+            string name = row.Group ? Author(action.Sender) : "";
+            activity = name == "" ? action.Text : name + " " + action.Text;
+        }
+        return row with
+        {
+            Status = activity != "" ? activity : GetUserStatus(row.UserId),
+            Activity = activity,
+            Preview = row.Group ? WithAuthor(row.Preview) : row.Preview
+        };
+    }
+
     public ChatSnapshot Snapshot()
     {
         Dirty = false;
+        var now = timeSource.GetLocalNow();
+        nextRefresh = new DateTimeOffset(now.Date.AddDays(1)).ToUnixTimeSeconds();
+        foreach (var (key, action) in activities)
+        {
+            if (action.Until <= now.ToUnixTimeSeconds()) activities.Remove(key);
+            else nextRefresh = Math.Min(nextRefresh, action.Until);
+        }
         var tabs = folders.Select(f => new FolderRow(f.Id, f.Title, unread.GetValueOrDefault(f.Id))).ToArray();
         var rows = Orders(folder).Where(p => chats.ContainsKey(p.Key)).OrderByDescending(p => p.Value)
             .ThenByDescending(p => p.Key)
             .Take(visibleLimit)
-            .Select(p => chats[p.Key])
-            .Select(row => row.UserId == 0 ? row : row with
-            {
-                Status = GetUserStatus(row.UserId)
-            })
+            .Select(p => Present(chats[p.Key]))
             .ToArray();
         if (chat != 0 && !rows.Any(c => c.Id == chat)) ClearHistory();
-        return new ChatSnapshot(tabs, folder, rows, chat, history.Values.ToArray());
+        var messages = chat != 0 && chats[chat].Group
+            ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
+        return new ChatSnapshot(tabs, folder, rows, chat, messages);
     }
 }
