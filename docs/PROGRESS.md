@@ -27,8 +27,7 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
 
 - Added the [WinUI host](../src/Loomgram.App) and an optional theme action.
   Three headless tests passed, including the host state and event contract.
-  The updated page also rendered in the standalone harness. The C# application
-  still needs a hosted build and a local launch; no local .NET SDK is installed.
+  The updated page also rendered in the standalone harness.
 
 - `chats.loom` replaces the counter in the host. The five chats are local
   fixtures. Messages and drafts last only for the lifetime of the page.
@@ -39,4 +38,11 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
 - The WinUI window requests 1100 × 750 logical pixels, centered and
   constrained to the current monitor work area. Verify on physical displays.
 
-Next: verify the Windows artifact, theme changes, keyboard input and shutdown.
+- [Build 51066330897](https://github.com/wayzzoo/Loomgram/actions/runs/51066330897)
+  succeeded at `b4a4d08`. Verified artifact 17551032794 against GitHub and
+  checked the EXE, presenter and page against SHA256SUMS. The self-contained
+  WinUI app launched locally. A window-only capture confirmed both panes,
+  search, composer and Cyrillic text in dark mode at 1100 × 750, 96 DPI.
+
+Next: review desktop visuals against the Mac client. Check theme switching,
+input, shutdown and additional DPI scales during interactive testing.

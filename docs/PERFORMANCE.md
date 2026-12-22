@@ -10,3 +10,11 @@ cumulative process CPU time 0.15625 seconds. Windows reported a responsive
 window. `WaitForInputIdle` raised an exception, so no startup time is reported.
 The process exited normally. This sample covers only the test viewer.
 Idle CPU, GPU, frame times, scroll performance and release benchmarks remain open.
+
+## Loomgram WinUI host — 2026-12-22
+
+Same machine, `b4a4d08`, self-contained Debug x64, 1100 × 750 at 96 DPI.
+About four seconds after starting the local demo, the process reported
+192,114,688 bytes working set and 122,372,096 private bytes. This is a
+single startup sample. The ZIP is 73,266,731 bytes, extracted files total
+191,738,567 bytes. No TDLib or live account was involved.
