@@ -5,6 +5,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+## [0.0.4-alpha] - 2026-12-23
+
 ### Added
 
 - Browse Telegram contacts with avatars and presence, and open their private

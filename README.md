@@ -5,12 +5,12 @@ powered by [Loom](https://github.com/TelegramMessenger/loom-rs) and inspired by 
 
 *In development.*
 
-## What's new in 0.0.3-alpha
+## What's new in 0.0.4-alpha
 
-- Send text and reply to messages. Drafts stay in each chat until you exit.
-- See chat avatars, photos and video thumbnails.
-- Scroll up for older messages and check read status.
-- Short messages and replies take up less space.
+- Open conversations from Contacts and search across folders.
+- See last-seen times, typing activity and group authors in previews.
+- Scroll through folders and older messages with the mouse wheel.
+- Jump from a reply to its original message in loaded history.
 
 [Full changelog](CHANGELOG.md)
 
@@ -21,11 +21,11 @@ Loomgram — неофициальный нативный клиент Telegram �
 
 *В разработке.*
 
-## Что нового в 0.0.3-alpha
+## Что нового в 0.0.4-alpha
 
-- Отправка текста и ответы на сообщения. Черновики хранятся в каждом чате до выхода из приложения.
-- Аватарки чатов, фотографии и миниатюры видео.
-- Подгрузка истории при прокрутке вверх и отметки о прочтении.
-- Короткие сообщения и ответы занимают меньше места.
+- Переход к переписке из контактов и поиск по всем папкам.
+- Время последнего посещения, индикатор «печатает…» и имена авторов в превью групп.
+- Прокрутка папок и истории колёсиком мыши.
+- Переход от ответа к исходному сообщению в загруженной истории.
 
 [Полная история изменений](CHANGELOG.md)
