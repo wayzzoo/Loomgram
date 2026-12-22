@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -8,8 +9,12 @@ using System.Threading;
 namespace Loomgram.Telegram;
 
 // The only receiver for this process. No chat updates are forwarded during login.
-internal sealed class LoginWorker(string credentialFile, Action<LoginState> publish)
+internal sealed class LoginWorker(string credentialFile, Action<LoginState> publish, Action<ChatSnapshot> display)
 {
+    private readonly ConcurrentQueue<Action<ChatStore>> commands = new();
+    public void OpenFolder(int id) => commands.Enqueue(store => store.SelectFolder(id));
+    public void NextPage(int id) => commands.Enqueue(store => store.NextPage(id));
+    public void OpenChat(long id) => commands.Enqueue(store => store.SelectChat(id));
     private volatile bool stopping;
     private string password;
 
@@ -60,12 +65,30 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
     private void Pump(TdJsonClient client, TelegramProfile profile)
     {
         var auth = client.Auth;
-        bool configured = false, requested = false;
+        bool configured = false, requested = false, ready = false;
         LoginState previous = null;
+        var refresh = Stopwatch.StartNew();
         var startup = Stopwatch.StartNew();
         while (!stopping && client.Receive())
         {
             if (stopping) return;
+            if (auth.Stage == "ready")
+            {
+                if (!ready)
+                {
+                    ready = true;
+                    client.Chats.Start();
+                    publish(new LoginState("ready"));
+                }
+                while (commands.TryDequeue(out var command)) command(client.Chats);
+                if (client.Chats.Dirty && refresh.ElapsedMilliseconds >= 100)
+                {
+                    display(client.Chats.Snapshot());
+                    refresh.Restart();
+                }
+                continue;
+            }
+            if (ready) throw new InvalidOperationException("Authorization ended.");
             if (auth.Error != "" && auth.Stage != "passwordEntry")
                 throw new InvalidOperationException("TDLib rejected initialization.");
             if (!configured && auth.Stage == "parameters")
@@ -94,6 +117,7 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
         }
         if (!stopping) publish(new LoginState("failed"));
     }
+
 }
 
 internal sealed record LoginState(string Stage, string Token = null, string Hint = null, string Error = "", bool Locked = false)

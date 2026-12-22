@@ -15,6 +15,7 @@ internal sealed class TdJsonClient
     private bool closing;
     private bool closed;
     public TdAuthorization Auth { get; }
+    public ChatStore Chats { get; }
     public bool IsClosed => closed;
 
 #if TD_PROBE
@@ -50,6 +51,7 @@ internal sealed class TdJsonClient
             var result = Read(td_execute("""{"@type":"setLogStream","log_stream":{"@type":"logStreamEmpty"}}"""));
             if ((string)result?["@type"] != "ok") throw new InvalidOperationException("Cannot disable TDLib logging.");
             Auth = new TdAuthorization(Send);
+            Chats = new ChatStore(Send);
             id = td_create_client_id();
             td_send(id, """{"@type":"getOption","name":"version"}""");
         }
@@ -90,6 +92,7 @@ internal sealed class TdJsonClient
         }
 #endif
         Auth.Apply(message);
+        if (!closing) Chats.Apply(message);
         if (Auth.Stage != "closed") return true;
         closed = true;
         Interlocked.Exchange(ref active, 0);

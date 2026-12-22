@@ -58,15 +58,18 @@ component FolderTab(tab, index, selected) {
         .accessibilityLabel(tab.title + " " + tab.badgeText)
 }
 
-component FolderStrip(tabs, selected) {
+component FolderStrip(tabs, selected, online = false) {
     ZStack(alignment: .bottomLeading) {
         Divider().color(.separator)
         ScrollView(.horizontal, reveal: "folder." + tabs[selected].id) {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 0) {
-                    for t, i in slice(tabs, 0, 3) key t.id {
+                    for t, i in slice(tabs, 0, 32) key t.id {
                         FolderTab(tab: t, index: i, selected: selected)
-                            .id("folder." + t.id).onTap { selected = i }
+                            .id("folder." + t.id).onTap {
+                                selected = i
+                                if online { emit("openFolder", t.listId) }
+                            }
                     }
                 }
                 FolderIndicator(tabs: tabs, position: selected)

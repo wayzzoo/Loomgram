@@ -8,6 +8,57 @@ fn state<'a>(view: &'a View, name: &str) -> &'a Value {
 }
 
 #[test]
+fn live_folders_route_by_id_and_ignore_late_history() {
+    fn record(pairs: &[(&str, Value)]) -> Value {
+        Value::Record(loom_page::Record::from_pairs(
+            pairs.iter().map(|(key, value)| ((*key).into(), value.clone())),
+        ))
+    }
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.resize(1100., 750., 1.);
+    view.update(0.);
+    assert!(view.send("connected", &[]));
+    view.update(1.);
+    assert!(!view.tap("chat-0"));
+    let tabs = Value::list([7, 0, 9, 42].map(|id| record(&[
+        ("id", Value::string(&id.to_string())), ("listId", Value::Int(id)),
+        ("title", Value::string("Test")), ("titleWidth", Value::Int(30)),
+        ("titleHeight", Value::Int(16)), ("badgeText", Value::string("")),
+        ("badgeWidth", Value::Int(0)), ("badgeHeight", Value::Int(0)),
+    ])).to_vec());
+    let chat = -1001234567890;
+    let rows = Value::list(vec![record(&[
+        ("id", Value::Int(chat)), ("name", Value::string("Example")),
+        ("initials", Value::string("E")), ("tint", Value::string("#4097c9")),
+        ("unread", Value::Int(2)), ("status", Value::string("")),
+        ("messages", Value::list(vec![record(&[("text", Value::string("Preview")), ("at", Value::string("12:00"))])])),
+    ])]);
+    assert!(view.send("directory", &[tabs.clone(), Value::Int(0), Value::list(vec![]), Value::Int(2)]));
+    view.update(2.);
+    assert_eq!(state(&view, "folder"), &Value::Int(1));
+    assert!(view.tap("folder.42"));
+    view.update(3.);
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| {
+        matches!(event, loom_page::view::Event::Named { name, .. } if &*name == "openFolder")
+    }));
+    assert!(view.send("directory", &[tabs, Value::Int(42), rows, Value::Int(2)]));
+    view.update(4.);
+    assert!(view.tap("chat--1001234567890"));
+    view.update(5.);
+    assert_eq!(state(&view, "selected"), &Value::Int(chat));
+    assert!(!view.tap("send"));
+    let history = Value::list(vec![record(&[("id", Value::Int(123)), ("text", Value::string("Example")),
+        ("mine", Value::Bool(false)), ("at", Value::string("11:30"))])]);
+    assert!(view.send("historyLoaded", &[Value::Int(chat), history.clone()]));
+    view.update(6.);
+    assert!(view.send("historyLoaded", &[Value::Int(777), Value::list(vec![])]));
+    view.update(7.);
+    assert_eq!(state(&view, "historyRows"), &history);
+}
+
+#[test]
 fn bottom_tabs_preserve_navigation_and_drafts() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

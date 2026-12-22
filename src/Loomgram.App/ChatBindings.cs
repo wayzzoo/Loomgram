@@ -1,0 +1,41 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using Loom;
+using Loomgram.Telegram;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+
+namespace Loomgram;
+
+internal static class ChatBindings
+{
+    private static readonly string[] Colors = ["#8b77d8", "#dc8656", "#4097c9", "#4cad90", "#d5638e"];
+
+    internal static LoomArgument Folder(FolderRow folder)
+    {
+        var label = new TextBlock { FontSize = 13, FontFamily = new FontFamily("Open Sans, Segoe UI"), Text = folder.Title };
+        label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        string count = folder.Unread == 0 ? "" : folder.Unread.ToString(CultureInfo.InvariantCulture);
+        return LoomArgument.Record(("id", folder.Id.ToString(CultureInfo.InvariantCulture)), ("listId", (long)folder.Id),
+            ("title", folder.Title), ("titleWidth", Math.Ceiling(label.DesiredSize.Width)), ("titleHeight", 16L),
+            ("badgeText", count), ("badgeWidth", count == "" ? 0L : Math.Max(20L, 8L * count.Length + 8)),
+            ("badgeHeight", 20L));
+    }
+
+    internal static LoomArgument Row(ChatRow row)
+    {
+        string initials = string.Concat(row.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(word => StringInfo.GetNextTextElement(word)));
+        var last = row.Preview;
+        var preview = LoomArgument.Record(("at", last?.Time ?? ""), ("text", last?.Text ?? ""), ("file", ""));
+        return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", initials),
+            ("tint", Colors[Math.Abs(row.Id % Colors.Length)]), ("status", ""),
+            ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
+    }
+
+    internal static LoomArgument Message(MessageRow message) => LoomArgument.Record(
+        ("id", message.Id), ("text", message.Text), ("at", message.Time),
+        ("mine", message.Mine), ("sender", message.Sender));
+}

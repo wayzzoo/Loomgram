@@ -17,6 +17,7 @@ internal sealed partial class LoginWindow : Window
     private readonly Grid root = new();
     private readonly LoginWorker worker;
     private readonly LoginView view;
+    private MainWindow chats;
     private bool closed;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -28,7 +29,8 @@ internal sealed partial class LoginWindow : Window
         Title = "Loomgram";
         var dispatcher = DispatcherQueue;
         if (credentialFile != null)
-            worker = new LoginWorker(credentialFile, state => dispatcher.TryEnqueue(() => Apply(state)));
+            worker = new LoginWorker(credentialFile, state => dispatcher.TryEnqueue(() => Apply(state)),
+                snapshot => dispatcher.TryEnqueue(() => chats?.Display(snapshot)));
         view = new LoginView(value => worker?.Submit(value), () => dispatcher.TryEnqueue(() => Finish(3)));
         Content = root;
         root.Children.Add(presenter.Element);
@@ -65,8 +67,20 @@ internal sealed partial class LoginWindow : Window
 
     private void Apply(LoginState state)
     {
+        if (chats != null)
+        {
+            chats.Close();
+            return;
+        }
         if (closed) return;
-        if (state.Stage == "ready") { Finish(0); return; }
+        if (state.Stage == "ready")
+        {
+            chats = new MainWindow(worker);
+            chats.Closed += (_, _) => chats = null;
+            chats.Activate();
+            Finish(0);
+            return;
+        }
         if (state.Stage is not ("displayToken" or "passwordEntry")) { Finish(2); return; }
         try { view.Apply(state); }
         catch (Exception) { Finish(3); }
@@ -82,7 +96,7 @@ internal sealed partial class LoginWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
-        worker?.Stop();
+        if (chats == null) worker?.Stop();
         root.ActualThemeChanged -= Theme;
         root.Children.Remove(presenter.Element);
         presenter.Dispose();

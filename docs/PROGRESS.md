@@ -214,6 +214,26 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   for navigation, field clearing and submission locking. Native build, QR
   decoding, visual comparison and the live account flow remain unverified.
 
+- [Run 51118231421](https://github.com/wayzzoo/Loomgram/actions/runs/51118231421)
+  targets the login-only commit `e2ee27b` on `auth-winui`. It does not
+  contain the subsequent local chat integration. The WinUI build failed
+  at `AuthMedia.cs:148` because `IBuffer.AsStream()` needs the
+  `System.Runtime.InteropServices.WindowsRuntime` namespace. Added the import
+  for the follow-up build.
+- Local changes keep TDLib running after authorization and open the existing
+  chat document in read-only mode. `updateChatFolders` supplies folder order,
+  `loadChats` and position updates supply ordered rows in pages of 100, and
+  `getChatHistory` requests up to 50 recent messages for the selected chat.
+  The host handles text, captions, media labels, edits and deletion updates.
+  No send, read receipts, full media, archive or older history yet. Search
+  covers loaded titles. The fixture launch path stays separate.
+- Compiled `chats.loom` and passed five local runtime checks, including a
+  fourth folder, a negative chat ID and stale history rejection. The C#
+  integration has not been exercised with an account. The owner approved a
+  new Windows build on `auth-winui` with the chat integration and native
+  Windows corners. Updating the compiled page alone cannot add the TDLib
+  handlers to an existing executable.
+
 Next: verify the WinUI login preview and resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
