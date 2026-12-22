@@ -9,6 +9,13 @@ import "./adapted/chatlist.folders.loom"
 import "./adapted/chatlist.list.loom"
 import "./adapted/SearchFieldFrame.loom"
 import "./adapted/MessageBubbleMask.loom"
+import "./adapted/ComposerButtonGlyph.loom"
+import "./telegram/ChatInputStagedTile.loom"
+import "./telegram/RoundedFill.loom"
+import "./adapted/main.tabbar.loom"
+import "./adapted/contacts.list.loom"
+import "./adapted/calls.recent.loom"
+import "./adapted/settings.root.loom"
 import ui
 import "./telegram/chat.input.motion.loom"
 import "./adapted/chat.input.send.view.loom"
@@ -17,7 +24,14 @@ import "./adapted/ChatInputSendBody.loom"
 state viewport = ["width": 0, "height": 0]
 state captionHeight = 0
 state captionRight = 0
+state maximized = false
+state canAttach = false
+state fileError = false
 state selected = 0
+state mainTab = "chats"
+state settingsQuery = ""
+state settingsFocused = false
+state backingScale = 1
 state detail = false
 state query = ""
 state searchFocused = false
@@ -25,7 +39,6 @@ state folder = 0
 state draft = ""
 state themeAction = ""
 state hasTextFields = false
-state hasGlass = false
 state now = 0 from time.now(60000)
 
 state chats = [
@@ -60,6 +73,7 @@ func headerTop() = stackCaption() ? captionHeight + 10 : 10
 func headerWidth() = min(390, max(0, historyWidth() - 24 - (stackCaption() ? 0 : captionRight)))
 func headerShift() = stackCaption() ? 0 : min(0, (historyWidth() - headerWidth()) / 2 - captionRight - 12)
 func composer() = ["composer": "floating"]
+func fileName() = chats[selected].attachment ?? ""
 func sendState() = sendInks(["key": "send", "w": composerRowHeight(), "h": composerRowHeight(), "hidden": false, "sparkles": false, "morph": false])
 func today() = dateLayout(["w": 160, "h": 32, "floating": false, "vertical": false, "text": ["w": 60, "h": 16]], ["fullWidth": true, "dateInset": 12, "pillX": 10, "pillY": 4])
 func showChat() = wide() || detail
@@ -68,6 +82,13 @@ func surface() = "#ffffff|#202b36"
 func line() = "#e2e8ed|#32404d"
 func active(c) = showChat() && selected == c.id
 func group(c) = c.id == 1 || c.id == 3
+func contactsList() = filter(chats, c => !group(c))
+func mainTabs() = [
+    ["key": "contacts", "title": "Контакты", "available": true, "badge": ""],
+    ["key": "calls", "title": "Звонки", "available": true, "badge": ""],
+    ["key": "chats", "title": "Чаты", "available": true, "badge": compactBadge(reduce(chats, 0, (total, c) => total + c.unread))],
+    ["key": "settings", "title": "Настройки", "available": true, "badge": ""]
+]
 func visibleChats() = filter(chats, c => (folder == 0 || (folder == 1 ? group(c) : c.unread > 0)) && contains(lower(c.name), lower(trim(query))))
 func folderData(id, title, width, unread) = ["id": id, "title": title, "titleWidth": width, "titleHeight": 16, "badgeWidth": unread > 0 ? 20 : 0, "badgeHeight": 20, "badgeText": unread > 0 ? str(unread) : ""]
 func folderTabs() = [
@@ -77,6 +98,7 @@ func folderTabs() = [
 ]
 
 func openChat(id) {
+    fileError = false
     chats[selected].draft = draft
     selected = id
     draft = chats[id].draft
@@ -87,12 +109,18 @@ func openChat(id) {
 
 func sendMessage() {
     let body = trim(draft)
-    if body != "" {
-        chats[selected].messages.append(["text": body, "at": format.date(now, "time") ?? "", "mine": true])
+    if body != "" || fileName() != "" {
+        fileError = false
+        chats[selected].messages.append(["text": body, "file": fileName(), "at": format.date(now, "time") ?? "", "mine": true])
+        chats[selected].attachment = ""
         draft = ""
         chats[selected].draft = ""
         scroll.to("history", "bottom")
     }
+}
+
+on pickedFile(chat, filename) {
+    if chat >= 0 && chat < count(chats) { chats[chat].attachment = filename }
 }
 
 on key(name) {
@@ -106,20 +134,36 @@ component Avatar(chat, diameter) {
         .frame(width: diameter, height: diameter).background(chat.tint).cornerRadius(diameter / 2)
 }
 
-component Glass(height) {
-    ZStack {
-        if hasGlass {
-            Media("chat.glass").fillWidth().frame(height: height)
-        }
-        Rect().fill(hasGlass ? "#ffffff92|#15243698" : "#fffffff2|#202b36f2")
-            .gradient(colors: ["#ffffff35", "#ffffff00", "#ffffff0c"], stops: [0, 0.32, 1])
-            .border("#ffffffa0|#ffffff45", 1).cornerRadius(height / 2, curve: "continuous")
-            .fillWidth().frame(height: height)
-    }.fillWidth().frame(height: height).cornerRadius(height / 2, curve: "continuous").clip()
-}
-
 HStack(spacing: 0) {
     if wide() || !detail {
+        ZStack(alignment: .bottom) {
+        if mainTab == "settings" {
+            VStack(spacing: 0) {
+                SettingsRootHeader(title: "Настройки") {
+                    if hasTextFields {
+                        SearchFieldFrame(width: max(0, sidebarWidth() - 20), editing: settingsFocused || settingsQuery != "") {
+                            TextField("Поиск", text: $settingsQuery).font(size: 13).id("settings-search").fillWidth()
+                                .onFocus { settingsFocused = focused }
+                        }.onTap { ui.focus("settings-search") }
+                    }
+                }
+                SettingsSections(query: settingsQuery, themeAction: themeAction)
+            }.fillWidth().fillHeight()
+        } else if mainTab == "contacts" {
+            let peers = contactsList()
+            ScrollView {
+                List(spacing: 0) {
+                    for peer, index in peers key peer.id {
+                        ContactListRow(peer: peer, selected: active(peer), divider: index + 1 < count(peers), secondary: muted())
+                            .onTap { openChat(peer.id) }.id("contact-\(peer.id)")
+                    }
+                }.padding(bottom: 64)
+            }.fillHeight().fillWidth().id("contacts")
+        } else if mainTab == "calls" {
+            ColumnPage(title: "Звонки") {
+                CallListStart(title: "Новый звонок", emptyText: "Нет недавних звонков", width: sidebarWidth())
+            }
+        } else {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text("Чаты").font(.title, size: 18, weight: .semibold).color("#263441|#dee7f0")
@@ -130,7 +174,7 @@ HStack(spacing: 0) {
                         Path(pathAppearanceSettings()).fill(.accent).fillRule(.evenOdd).frame(width: 24, height: 24)
                     }.frame(width: 36, height: 36).accessibilityLabel("Сменить тему").onTap { emit("toggleTheme") }.id("theme")
                 }
-            }.padding(h: 16).frame(height: 52).fillWidth().margin(top: wide() ? 0 : captionHeight)
+            }.padding(h: 16).frame(height: 52).fillWidth()
             if hasTextFields {
                 SearchFieldFrame(width: max(0, sidebarWidth() - 20), editing: searchFocused || query != "") {
                     TextField("Поиск", text: $query).font(size: 13).id("search").fillWidth()
@@ -148,11 +192,14 @@ HStack(spacing: 0) {
                             ChatRow(chat: localRow(c), selectedRow: active(c), edge: showChat() && visibleChats()[i + 1]?.id == selected)
                                 .hoverColor("#80808018").onTap { openChat(c.id) }.id("chat-\(c.id)")
                         }
-                    }.padding(top: 5)
-                }.fillHeight().fillWidth()
+                    }.padding(top: 5, bottom: 64)
+                }.fillHeight().fillWidth().id("chatList")
             }
-        }.frame(width: sidebarWidth()).fillHeight().background(surface())
-            .cornerRadius(wide() ? 20 : 0).border(line(), 1).clip()
+        }.fillHeight().fillWidth()
+        }
+        MainTabBar(width: sidebarWidth(), tabs: mainTabs(), selected: $mainTab, scale: backingScale).margin(bottom: 16)
+        }.padding(top: wide() ? 0 : captionHeight).frame(width: sidebarWidth()).fillHeight().background(surface())
+            .cornerRadius(wide() && !maximized ? 20 : 0).border(line(), 1).clip()
     }
     if showChat() {
         ZStack(alignment: .top) {
@@ -168,7 +215,8 @@ HStack(spacing: 0) {
                             if m.mine { Spacer() }
                             MessageBubbleMask(incoming: !m.mine, neighbors: bubbleNeighbors(chats[selected].messages, i),
                                               ink: m.mine ? "#dcf8c6|#2b5278" : surface()) {
-                                Text(m.text).font(size: 15).color("#24303c|#dfe8f1")
+                                if (m.file ?? "") != "" { Text(m.file).font(.subtitle).lineLimit(2) }
+                                if m.text != "" { Text(m.text).font(size: 15).color("#24303c|#dfe8f1") }
                                 HStack(spacing: 4) {
                                     Text(m.at).font(size: 11).color(m.mine ? "#448754|#a0d5ff" : muted())
                                     if m.mine {
@@ -184,10 +232,9 @@ HStack(spacing: 0) {
                             if !m.mine { Spacer() }
                         }.fillWidth()
                     }
-                }.padding(top: headerTop() + 62, bottom: hasTextFields ? 68 : 14, leading: 14, trailing: 14)
+                }.padding(top: headerTop() + 62, bottom: hasTextFields ? (fileName() != "" ? 140 : 68) : 14, leading: 14, trailing: 14)
             }.fillWidth().fillHeight().id("history")
-            ZStack {
-                Glass(height: 48)
+            RoundedFill(color: surface(), radius: 24) {
                 HStack(spacing: 9) {
                     if !wide() {
                         ZStack {
@@ -207,16 +254,36 @@ HStack(spacing: 0) {
             if hasTextFields {
                 VStack(spacing: 0) {
                     Spacer()
-                    HStack(spacing: composerGap(composer(), 8)) {
-                        ZStack {
-                            Glass(height: composerRowHeight())
+                    if fileName() != "" {
+                        HStack {
+                            ChatInputStagedTile(s: ["bg": surface()], id: "tile.file", width: 200) {
+                                Text(fileName()).lineLimit(2).frame(width: 148, height: 64).margin(leading: 12)
+                                Text("×").font(size: 18).textAlign(.center).frame(width: 20, height: 20)
+                                    .background("#0000008c").color("#fff").cornerRadius(10).margin(leading: 176, top: 4)
+                                    .accessibilityLabel("Убрать вложение").onTap { chats[selected].attachment = "" }.id("remove.file")
+                            }
+                            Spacer()
+                        }.padding(h: 12).fillWidth()
+                    }
+                    if fileError { Text("Не удалось открыть выбор файла").padding(6).background(surface()).onTap { fileError = false } }
+                    HStack(spacing: composerGap(composer(), 10)) {
+                        RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
+                            ComposerButtonGlyph(attach: true, ink: .text)
+                        }.frame(width: 40, height: 40).accessibilityLabel("Прикрепить файл")
+                            .disabled(!canAttach).onTap {
+                                fileError = false
+                                emit("pickFile", selected)
+                            }.id("attach")
+                        RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             HStack(spacing: 4) {
                                 TextField("Сообщение", text: $draft).onTap { sendMessage() }.id("draft").fillWidth()
-                            }.padding(leading: composerTextInset(composer()), trailing: 6).fillWidth()
+                                ComposerButtonGlyph(attach: false, ink: muted())
+                                    .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
+                            }.padding(leading: composerTextInset(composer())).fillWidth()
                         }.fillWidth().frame(height: composerRowHeight())
                         ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
                             capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
-                            .opacity(trim(draft) == "" ? 0.55 : 1)
+                            .opacity(trim(draft) == "" && fileName() == "" ? 0.55 : 1)
                             .accessibilityLabel("Отправить").onTap { sendMessage() }.id("send")
                     }.padding(h: composerEdge(composer(), 12), v: composerBottomInset(composer(), 12)).fillWidth()
                 }.fillWidth().fillHeight()

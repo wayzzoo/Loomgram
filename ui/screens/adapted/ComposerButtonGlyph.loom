@@ -1,0 +1,16 @@
+import "../telegram/composer-icons.loom"
+import "../telegram/icons.loom"
+
+component ComposerButtonGlyph(attach, ink) {
+    ZStack {
+        if attach {
+            Path(pathChatAttach()).fill(ink).frame(width: 21, height: 23)
+        } else {
+            Circle().border(ink, 1.1).frame(width: 24, height: 24)
+            Circle().fill(ink).frame(width: 3.9, height: 3.9).scale(x: 2.9 / 3.9, y: 1).offset(x: -3.5, y: -3)
+            Circle().fill(ink).frame(width: 3.9, height: 3.9).scale(x: 2.9 / 3.9, y: 1).offset(x: 3.5, y: -3)
+            Path(pathEntertainments()).border(ink, 1.1).lineCap(.round).lineJoin(.round)
+                .frame(width: 12.8, height: 4.25).offset(y: 4.2)
+        }
+    }.frame(width: 40, height: 40)
+}

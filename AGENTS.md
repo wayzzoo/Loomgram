@@ -1,5 +1,14 @@
 # Loomgram
 
+**ONLY ORIGINAL TELEGRAM FOR MACOS UI COMPONENTS. NEVER BUILD, PREVIEW OR
+SHIP A HOMEMADE SUBSTITUTE. IF THE ORIGINAL COMPONENT IS BLOCKED, REPORT
+THE MISSING DEPENDENCY AND LEAVE THE FEATURE UNAVAILABLE.**
+
+This applies to entire screens, popovers, menus, emoji and sticker pickers,
+and their contents. Original icons on a custom layout do not qualify.
+Keep Windows host adaptations and explicitly approved Loomgram details
+within their agreed scope.
+
 Start each session with this file, [progress](docs/PROGRESS.md), and the
 [architecture decision](docs/ARCHITECTURE_DECISION.md). Speak Russian with
 the owner. Keep README.md concise, in English and Russian, without first-person plural. Write other project
@@ -12,6 +21,11 @@ No messenger implementation until the official renderer works.
 
 ## Loomgram visual direction
 
+- Prioritize assembling a working client from the original modules. Defer
+  personal styling and new visual experiments until the client is assembled.
+- Approved exception: use capsule shapes for action buttons across screens.
+  Set the radius to half the button height. Preserve original list rows,
+  message geometry and icon artwork.
 - Use Telegram for macOS as the foundation for layout, proportions and
   navigation. Consult Telegram for iPhone for glass, motion and message
   interactions. Use Unigram for Windows input, accessibility and shell
@@ -21,6 +35,8 @@ No messenger implementation until the official renderer works.
   motion, and adjustable glass that picks up the chat wallpaper. Preserve
   readability and keyboard access. Keep messages and list rows free of glass.
   Agree on other original visual changes with the owner before implementing.
+- Keep glass disabled for now. Use original opaque rounded surfaces and
+  full capsule radii on the floating header and composer.
 - The owner allows reading and reusing the Liquid Glass implementation from
   `C:\MacOS-Windows-Style` for Loomgram. Only access relevant files there,
   leave that project unchanged and sample only Loomgram content.

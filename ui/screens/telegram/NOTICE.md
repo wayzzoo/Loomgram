@@ -3,10 +3,37 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- `tabs/` preserves `main.tabs`, `main.tabbar` and `contacts.list` from
+  `packages/ChatListUI/Sources/ChatListUI/Loom`, `calls.recent` from
+  `packages/CallsUI/Sources/CallsUI/Loom` and four `Resources/tgs/tab_*.tgs`.
+  Run `node tools/tab-stills.mjs` to extract final vector frames into
+  `tab-stills.loom`. No animation player is bundled.
+- `../adapted/main.tabbar.loom` ports the four single-account slots and
+  badge from `main.tabbar` and `LoomTelegram/Resources/families/chatList.loom`.
+  Local bindings replace the Swift host. The selection uses the resting
+  geometry and tint from Swift Loom `TabGroup.swift`. The capsule is opaque;
+  the scrim, menus, gestures, drag reordering and animated counters are absent.
+- `../adapted/contacts.list.loom` and `../adapted/calls.recent.loom` use
+  the plain contact and empty history branches of the original pages and
+  `LoomTelegram/Resources/prelude.loom`. Local peers use initial avatars;
+  the disabled call action uses the approved full capsule radius.
+- `tabs/settings*.loom` comes from `packages/SettingsUI/Sources/SettingsUI/Loom`.
+  The local root uses the default nine preferences, header and row metrics
+  from `settings.root`, `families/settings` and the prelude. Search filters
+  local Russian titles; appearance toggles the host theme. Account controls
+  and detail pages are unavailable. `node tools/settings-icons.mjs` extracts
+  the paired TelegramTheme SVG paths listed in `Appearance.swift`.
 - `packages/TelegramTheme/Sources/TelegramTheme/Icons`: unchanged SVG files.
   `icons.loom` and `emoji.loom` extract paths and apply SVG matrices.
   The experimental `msg_emoji_*` icons are not used as reaction media.
   Colors and placement are local.
+- `composer-icons.loom` applies the matrix from `Icon_ChatAttach.svg`.
+  `../adapted/ComposerButtonGlyph.loom` uses that path and the circle,
+  ellipses and mouth from `Icon_Entertainments.svg` for the shared picker
+  control. `ChatInputStagedTile.loom` is unchanged from desktop-base.
+  The local filename preview omits thumbnails and the Mac context menu.
+- `RoundedFill.loom` is unchanged from `skins/desktop-base/components`.
+  The header and composer use it while glass is disabled.
 - `packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.folders.loom`:
   `../adapted/chatlist.folders.loom` ports the text-only tab layout, badge
   placement and indicator calculations. It takes local tab data and a selection

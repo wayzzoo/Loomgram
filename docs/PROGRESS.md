@@ -106,8 +106,49 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   WinUI title bar with a native drag region and DPI-aware caption insets.
   The page compiled. Both chat tests passed, including header clearance at
   five widths from 400 to 1100 with a simulated 138 × 32 caption at 125%.
-  The new C# host is unbuilt. Verify native dragging, double-click, caption
-  buttons, theme control access and monitor changes in the next Windows build.
+- [Run 51083956524](https://github.com/wayzzoo/Loomgram/actions/runs/51083956524)
+  built `d5d3a04`. Verified archive 17556319631 and all four manifest hashes.
+  At 1100 × 750 the separate caption is gone. Compared with the dark Mac
+  reference, the chat header is shorter horizontally and centered; Windows
+  controls sit on the right. Native hit tests identified the drag region,
+  client sidebar and all three buttons. A synthetic caption double-click
+  maximized the window; restoring succeeded. Physical dragging, theme control
+  access and monitor changes remain untested.
 
-Next: verify backdrop behavior and licensing. Check theme switching,
+- Applied a 20-DIP Win32 window region to a separate preview of 17556319631
+  and captured the updated composer. The blue corner wedge is gone at 96 DPI.
+  Region edges are binary; shadow, resizing, DPI changes and automatic reset
+  on maximize need a new host build. The native file picker is also unbuilt.
+  The local attachment flow stores only a display name. Three chat tests passed.
+- Removed the rejected picker and its Unicode fixture. The shared emoji and
+  sticker button stays disabled pending the original Mac panel. With explicit
+  skin imports, `PickerShell.loom:4` stops on unsupported `.glass`. Rewriting
+  isolated skin tone literals as `fromCodepoints` in a scratch copy exposes
+  missing `pickerFillInks` in `entertainment.emojies.loom:116` and the `app`
+  library in `entertainment.stickers.loom:53`. The host must also supply
+  `entertainment.page:` child pages and Telegram sticker media.
+
+- Disabled glass at the owner's request. Removed the backdrop media and
+  highlight gradient, disconnected `GlassContents`, and used the unchanged
+  desktop-base `RoundedFill` with 24/20 DIP radii. All three chat tests passed.
+  Captured `artifacts/opaque-rounded.png` in a copy of the previous WinUI
+  host with the region applied externally. The host changes await a rebuild.
+
+- Mounted the original tab bar's single-account layout, plain contact rows
+  and empty calls branch in the sidebar. Four chat tests passed including
+  narrow contact navigation and draft retention. Captured each tab using
+  the previous WinUI binary. Compared with the Mac reference: the bar is
+  opaque, icons use static final TGS frames and the badge uses local counts.
+  Separate matching Mac captures for contacts and calls are still needed.
+  The new call button uses the approved half-height radius. Calls, settings details,
+  account data, Lottie playback, menus and reordering remain unavailable.
+  See COMPATIBILITY.md for the full document diagnostics.
+
+- Mounted the default settings preference rows and header. Captured the
+  dark WinUI list; a matching Mac settings capture remains unavailable.
+  The runtime test covers filtering and the appearance event. Set the first
+  explicit development version to `0.0.1-alpha` for the next Windows build.
+
+Next: resolve the settings prelude and host bindings. Verify window resizing
+and file selection. Check theme switching,
 input, shutdown and additional DPI scales during interactive testing.

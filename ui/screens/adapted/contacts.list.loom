@@ -1,0 +1,27 @@
+component ContactListFace(avatar, title, status, statusColor, selected) {
+    HStack(spacing: 0) {
+        Text(avatar.initials).font(size: 13, weight: .medium).color("#fff").textAlign(.center)
+            .frame(width: 36, height: 36).background(avatar.tint).cornerRadius(18)
+        VStack(spacing: 1, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                Text(title).font(size: 14, weight: .medium).color(selected ? "#fff" : .text).lineLimit(1)
+            }
+            if selected || status != "" {
+                Text(status).font(size: 13).color(selected ? "#fff" : statusColor).lineLimit(1)
+            }
+        }.padding(leading: 10)
+        Spacer()
+    }.padding(leading: 10, top: selected ? 0 : 2, trailing: 10).frame(height: selected ? 50 : 49).fillWidth()
+}
+
+component ContactListRow(peer, selected, divider, secondary) {
+    VStack(spacing: 0) {
+        ContactListFace(avatar: peer, title: peer.name, status: peer.status, statusColor: secondary, selected: selected)
+            .background(selected ? .accent : "#00000000")
+        if !selected {
+            ZStack(alignment: .bottom) {
+                if divider { Divider().color(.separator).padding(leading: 56) }
+            }.frame(height: 1).fillWidth()
+        }
+    }.frame(height: 50).fillWidth()
+}

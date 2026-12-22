@@ -1,0 +1,64 @@
+import scroll
+import "../telegram/tab-stills.loom"
+
+func capsuleWidth(width) = max(0, min(500, width - 40))
+func slotLeft(width, n, i, scale) = floor((4 + max(0, width - 8) * i / max(1, n)) * scale) / scale
+func slotWidth(width, n, i, scale) = slotLeft(width, n, i + 1, scale) - slotLeft(width, n, i, scale)
+func iconLeft(width, w) = round((width - w) / 2)
+func iconTop(h) = round((40 - h) / 2)
+func compactBadge(n) = n <= 0 ? "" : n < 1000 ? str(n) : n < 1000000 ? str(round(n / 100) / 10) + "K" : str(round(n / 100000) / 10) + "M"
+
+component TabBarCapsule(width) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            content
+        }.id("tabs.items").frame(width: width, height: 48).background("#00000000")
+    }.frame(width: width, height: 48).background("#f0f2f5|#17222d").cornerRadius(24)
+}
+
+component TabBarItemSurface(width, leading) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.frame(width: width, height: 40).margin(leading: leading, top: 4).background("#00000000")
+}
+
+component TabBarCountBadge(text, ink, fill) {
+    HStack(spacing: 0) {
+        Text(text).font(size: 11, weight: .bold).color(ink).lineLimit(1)
+    }.padding(h: 4).frame(minWidth: 20, height: 20).background(fill).cornerRadius(10)
+}
+
+component MainTabBar(width, tabs, selected, scale) {
+    let w = capsuleWidth(width)
+    let n = count(tabs)
+    HStack(spacing: 0) {
+        TabBarCapsule(width: w) {
+            for tab, i in slice(tabs, 0, 4) key tab.key {
+                let itemWidth = slotWidth(w, n, i, scale)
+                TabBarItemSurface(width: itemWidth, leading: slotLeft(w, n, i, scale)) {
+                    if selected == tab.key {
+                        Rect().fill("#19232d14|#f1f5f91f").frame(width: itemWidth, height: 40).cornerRadius(20)
+                    }
+                    ZStack(alignment: .topLeading) {
+                        TabStill(key: tab.key, ink: selected == tab.key ? .accent : .text)
+                            .margin(leading: iconLeft(itemWidth, 48), top: iconTop(48))
+                    }.frame(width: itemWidth, height: 40)
+                    if tab.badge != "" {
+                        TabBarCountBadge(text: tab.badge, ink: "#ffffff", fill: "#ff3b30|#ff453a")
+                            .margin(leading: floor(itemWidth / 2), top: 4).animation(duration: 0.25, curve: "easeOut")
+                            .id("tabs.badge." + tab.key)
+                    }
+                }.id("tabs.item." + tab.key)
+                    .accessibilityLabel(tab.title).disabled(!tab.available)
+                    .onTap {
+                        if tab.available {
+                            if selected == tab.key {
+                                if selected == "chats" { scroll.to("chatList", "top") }
+                                if selected == "contacts" { scroll.to("contacts", "top") }
+                            } else { selected = tab.key }
+                        }
+                    }
+            }
+        }.id("tabs").accessibilityLabel("Вкладки")
+    }.fillWidth()
+}

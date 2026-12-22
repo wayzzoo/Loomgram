@@ -16,7 +16,11 @@
 | `chat.history.date-pill.layout.loom` | Supported | Partial | Partial | Imported unchanged. The viewer rendered the date pill. |
 | Chat input | Supported | Partial | Partial | [Source and adaptations](ui/screens/telegram/NOTICE.md). `imageSize` and `timeOffset` rejected by compiler. |
 | `chatlist.folders.loom` | Supported | Partial | Partial | Line 6 rejects `telegram:entities`. Text-only adapter uses fixture widths and a local binding; no entity measurement, reorder or menus. |
-| `main.tabbar.loom` | Supported | Missing | Pending | Line 45 rejects `formatCompactNumber`. |
+| `main.tabbar.loom` | Supported | Partial | Partial | `formatCompactNumber`, `.counter()` and the native Swift tab group are unavailable. Bound local selection and rendered the four TGS resting frames. |
+| `main.tabs.loom` | Supported | Partial | Partial | `HostedPane` requires embedded pages. The sidebar currently switches the mounted list directly. |
+| `contacts.list.loom` | Supported | Partial | Partial | Cannot import `telegram:presence`. The local directory uses fixture names and statuses. |
+| `calls.recent.loom` | Supported | Partial | Partial | Line 30 rejects `datePattern`. Only the empty history branch is mounted. |
+| `settings.root.loom` | Supported | Partial | Partial | With `accountInfoLayout` from the prelude, `formatUnits` fails in `tonAmount`. Local preference rows, title filter and host theme toggle only. |
 | `chatlist.list.loom` | Supported | Partial | Partial | `chatlist.banners.loom:1` cannot resolve `telegram:entities`. Detailed text rows use the original `ChatListRowContent` and `ListHighlight`; no full list bindings. |
 
 Based on the pinned `docs/FEATURES.md` and local tests. Track Supported,

@@ -8,6 +8,70 @@ fn state<'a>(view: &'a View, name: &str) -> &'a Value {
 }
 
 #[test]
+fn bottom_tabs_preserve_navigation_and_drafts() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.resize(400., 720., 1.);
+    view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
+    view.update(0.);
+    assert!(view.tap("tabs.item.contacts"));
+    view.update(1.);
+    assert_eq!(state(&view, "mainTab"), &Value::string("contacts"));
+    assert!(!view.tap("contact-1"));
+    assert!(view.tap("contact-2"));
+    view.update(2.);
+    assert_eq!(state(&view, "selected"), &Value::Int(2));
+    assert!(!view.tap("tabs.item.calls"));
+    view.set(view.slot("draft").unwrap(), Value::string("draft"));
+    assert!(view.tap("back"));
+    view.update(3.);
+    assert!(view.tap("tabs.item.calls"));
+    view.update(4.);
+    assert_eq!(state(&view, "mainTab"), &Value::string("calls"));
+    assert!(!view.tap("contact-2"));
+    view.resize(1100., 750., 1.);
+    view.update(5.);
+    assert!(view.tap("tabs.item.settings"));
+    view.set(view.slot("themeAction").unwrap(), Value::string("Dark"));
+    view.set(view.slot("settingsQuery").unwrap(), Value::string("ОФОРМ"));
+    view.update(5.5);
+    assert!(!view.tap("settings.general"));
+    assert!(view.tap("settings.appearance"));
+    view.update(5.75);
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| {
+        matches!(event, loom_page::view::Event::Named { name, .. } if &*name == "toggleTheme")
+    }));
+    assert!(view.tap("tabs.item.chats"));
+    view.update(6.);
+    assert!(view.tap("chat-2"));
+    view.update(7.);
+    assert_eq!(state(&view, "draft"), &Value::string("draft"));
+}
+
+#[test]
+fn picked_file_stays_in_the_intended_chat() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.resize(1100., 750., 1.);
+    view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
+    view.set(view.slot("canAttach").unwrap(), Value::Bool(true));
+    view.update(0.);
+    assert!(view.tap("attach"));
+    assert!(view.tap("chat-1"));
+    view.update(2.);
+    assert!(view.send("pickedFile", &[Value::Int(0), Value::string("sample.txt")]));
+    view.update(3.);
+    assert!(!view.tap("remove.file"));
+    assert!(view.tap("chat-0"));
+    view.update(4.);
+    assert!(view.tap("remove.file"));
+    view.update(5.);
+    assert!(!view.tap("remove.file"));
+}
+
+#[test]
 fn chat_header_clears_window_buttons() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
@@ -36,7 +100,6 @@ fn local_conversation_survives_search_navigation_and_resize() {
     view.set_theme(Theme::default());
     view.resize(400.0, 720.0, 1.0);
     view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
-    view.set(view.slot("hasGlass").unwrap(), Value::Bool(true));
     view.update(0.0);
     assert!(view.tap("folder.unread"));
     view.update(1.0);

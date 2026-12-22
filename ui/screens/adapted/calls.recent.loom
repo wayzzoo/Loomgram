@@ -1,0 +1,26 @@
+component ColumnPage(title) {
+    VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
+            Text(title).font(.subtitle).lineLimit(1)
+                .textAlign(.center).fillWidth().frame(height: 50).offset(x: -0.5, y: -0.5)
+            Divider().color(.separator).frame(height: 1).fillWidth()
+        }.frame(height: 50).fillWidth()
+        ZStack(alignment: .trailing) {
+            content
+            Rect().fill(.separator).frame(width: 1).fillHeight()
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}
+
+component CallListStart(title, emptyText, width) {
+    ZStack(alignment: .center) {
+        let buttonHeight = 40
+        let buttonSpacing = 15
+        VStack(spacing: buttonSpacing, alignment: .center) {
+            Text(emptyText).font(.body).textAlign(.center).padding(h: 30).fillWidth().id("emptyTitle")
+            Text(title).font(size: 13).color("#fff").lineLimit(1).textAlign(.center).opacity(0.5)
+                .frame(width: max(0, min(260, width - 40)), height: buttonHeight).background(.accent)
+                .cornerRadius(buttonHeight / 2).disabled(true).accessibilityLabel(title).id("emptyNewCall")
+        }.padding(top: buttonHeight + buttonSpacing).fillWidth()
+    }.fillWidth().fillHeight()
+}

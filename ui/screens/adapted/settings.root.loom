@@ -1,0 +1,58 @@
+import "../telegram/settings-icons.loom"
+
+func preferences(query) = filter([
+    ["id": "general", "title": "Основные"],
+    ["id": "notifications", "title": "Уведомления и звуки"],
+    ["id": "privacy", "title": "Конфиденциальность"],
+    ["id": "data", "title": "Данные и память"],
+    ["id": "sessions", "title": "Устройства"],
+    ["id": "appearance", "title": "Оформление"],
+    ["id": "language", "title": "Язык", "value": "Русский"],
+    ["id": "stickers", "title": "Стикеры и эмодзи"],
+    ["id": "filters", "title": "Папки с чатами"]
+], row => contains(lower(row.title), lower(trim(query))))
+
+component SettingsRootHeader(title) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .top) {
+            Text(title).font(.subtitle).lineLimit(1).margin(top: 14).id("title")
+        }.frame(height: 40).fillWidth()
+        HStack(spacing: 0) {
+            ZStack {
+                ZStack { content }.frame(height: 30).fillWidth()
+            }.frame(height: 30).fillWidth().margin(h: 10)
+        }.frame(height: 50).fillWidth().margin(top: 40)
+    }.frame(height: 90).fillWidth().id("header")
+}
+
+component SettingsSectionRowFrame() {
+    HStack(spacing: 0) { content }.padding(h: 14).frame(height: 41).fillWidth()
+        .background("#00000000").cornerRadius(20)
+}
+
+component SettingsSections(query, themeAction) {
+    let rows = preferences(query)
+    if count(rows) == 0 {
+        Text("Ничего не найдено").font(.body).textAlign(.center).padding(h: 30, top: 1).fillWidth()
+    } else {
+        ScrollView {
+            VStack(spacing: 0) {
+                for row in slice(rows, 0, 9) key row.id {
+                    let enabled = row.id == "appearance" && themeAction != ""
+                    SettingsSectionRowFrame {
+                        SettingsSectionIcon(id: row.id)
+                        Text(row.title).font(.body).color(.text).lineLimit(1).padding(bottom: 1)
+                        Spacer()
+                        if row.value != nil {
+                            Text(row.value).font(.body).color(.secondary).lineLimit(1).padding(leading: 16, bottom: 1)
+                        }
+                        if row.id != "sessions" {
+                            Path(generalNextPath()).fill("#76859280|#9caec080").frame(width: 7, height: 12).margin(leading: 6)
+                        }
+                    }.disabled(!enabled).accessibilityLabel(enabled ? "Сменить тему" : row.title)
+                        .onTap { if enabled { emit("toggleTheme") } }.id("settings." + row.id)
+                }
+            }.padding(h: 12, bottom: 64).fillWidth()
+        }.fillWidth().fillHeight().id("settings-list")
+    }
+}

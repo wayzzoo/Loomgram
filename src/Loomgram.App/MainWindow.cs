@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using Windows.UI;
+using Windows.Storage.Pickers;
 
 namespace Loomgram;
 
@@ -15,6 +16,10 @@ internal sealed partial class MainWindow : Window
     private readonly Grid root = new();
     private readonly LoomPresenter presenter = new();
     private readonly ChatsView page;
+    private readonly WindowShape shape = new();
+    private bool maximized;
+    private double backingScale;
+    private bool pickingFile;
     private (long Height, long Right) captionInsets;
     private readonly Grid dragArea = new()
     {
@@ -27,7 +32,7 @@ internal sealed partial class MainWindow : Window
         Title = "Loomgram";
         SetInitialBounds();
         Content = root;
-        page = new ChatsView(ToggleTheme);
+        page = new ChatsView(ToggleTheme, PickFile);
         root.Children.Add(presenter.Element);
         if (AppWindowTitleBar.IsCustomizationSupported())
         {
@@ -61,8 +66,24 @@ internal sealed partial class MainWindow : Window
         if (!ExtendsContentIntoTitleBar || !page.IsOpen)
             return;
 
+        if (root.IsLoaded)
+        {
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            shape.Update(hwnd);
+            bool zoomed = WindowShape.IsZoomed(hwnd);
+            if (maximized != zoomed)
+            {
+                maximized = zoomed;
+                page.SetMaximized(zoomed);
+            }
+        }
         var bar = AppWindow.TitleBar;
         double scale = root.XamlRoot?.RasterizationScale ?? 1;
+        if (backingScale != scale)
+        {
+            backingScale = scale;
+            page.SetBackingScale(scale);
+        }
         double height = bar.Height > 0 ? Math.Ceiling(bar.Height / scale) : 32;
         double right = bar.RightInset > 0 ? Math.Ceiling(bar.RightInset / scale) : 138;
         double left = root.ActualWidth >= 680 ? 324 : 0;
@@ -123,6 +144,26 @@ internal sealed partial class MainWindow : Window
             width, height));
     }
 
+    private async void PickFile(long chat)
+    {
+        if (pickingFile) return;
+        pickingFile = true;
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.FileTypeFilter.Add("*");
+            var file = await picker.PickSingleFileAsync();
+            if (file != null && page.IsOpen)
+                page.PickedFile(chat, file.Name);
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            if (page.IsOpen) page.FilePickerFailed();
+        }
+        finally { pickingFile = false; }
+    }
+
     private void ToggleTheme()
     {
         root.RequestedTheme = root.ActualTheme == ElementTheme.Dark
@@ -161,20 +202,28 @@ internal sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class ChatsView(Action toggleTheme) : LoomView
+internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile) : LoomView
 {
     protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
-
-    private readonly GlassContents glass = new();
-    protected override ILoomContents Contents => glass;
 
     protected override void OnOpened()
     {
         Set("hasTextFields"u8, true);
-        Set("hasGlass"u8, glass.Initialize(Presenter.Element));
+        Set("canAttach"u8, true);
     }
 
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
+    public void SetMaximized(bool value) => Set("maximized"u8, value);
+    public void SetBackingScale(double value) => Set("backingScale"u8, value);
+    public void FilePickerFailed() => Set("fileError"u8, true);
+
+    public unsafe void PickedFile(long chat, string name)
+    {
+        LoomValue* args = stackalloc LoomValue[2];
+        args[0] = LoomValue.From(chat);
+        args[1] = LoomValue.From(Arena.String(name));
+        Send("pickedFile"u8, args, 2);
+    }
 
     public void SetCaptionInsets(long height, long right)
     {
@@ -182,9 +231,11 @@ internal sealed class ChatsView(Action toggleTheme) : LoomView
         Set("captionRight"u8, right);
     }
 
-    protected override void OnEvent(in LoomEvent e)
+    protected override unsafe void OnEvent(in LoomEvent e)
     {
         if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "toggleTheme")
             toggleTheme();
+        else if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "pickFile" && e.ArgumentCount == 1)
+            pickFile(e.Arguments[0].ToInt64());
     }
 }

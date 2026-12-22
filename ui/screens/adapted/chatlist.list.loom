@@ -6,7 +6,7 @@ func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : c
 
 func localRow(c) = [
     "id": "chat-" + str(c.id), "title": c.name, "avatar": c,
-    "inset": 70, "date": c.messages.last.at, "text": c.messages.last.text,
+    "inset": 70, "date": c.messages.last.at, "text": c.messages.last.text == "" ? c.messages.last.file : c.messages.last.text,
     "sender": c.messages.last.sender ?? "",
     "badge": unreadBadge(c.unread, false, false, false)
 ]
