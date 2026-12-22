@@ -7,13 +7,24 @@ using System.Text.Json.Nodes;
 namespace Loomgram.Telegram;
 
 internal sealed record FolderRow(int Id, string Title, int Unread);
+
+internal sealed record UserRow(
+    long Id,
+    string FirstName,
+    string LastName,
+    string Status,
+    long LastOnline,
+    long Expires
+);
+
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
-    bool SupportsText, bool Allowed, long Outbox)
+    bool SupportsText, bool Allowed, long Outbox,
+    long UserId = 0, string Status = "")
 {
     public override string ToString() => nameof(ChatRow);
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
-internal sealed record MessageRow(long Id, string Text, string Time, bool Mine, long Sender,
+internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
     Still Media, bool Ephemeral, string Sending, long Reply)
 {
     public override string ToString() => nameof(MessageRow);
@@ -25,6 +36,8 @@ internal sealed class ChatStore(Action<JsonObject> send)
 {
     private const int PageSize = 100, HistoryLimit = 50;
     private readonly Dictionary<long, ChatRow> chats = new();
+
+    private readonly Dictionary<long, UserRow> users = new();
     private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
     private readonly Dictionary<int, Dictionary<long, long>> positions = new();
     private readonly Dictionary<int, int> unread = new();
@@ -113,8 +126,27 @@ internal sealed class ChatStore(Action<JsonObject> send)
         });
     }
 
+    private void OpenChat(long chatId)
+    {
+        send(new JsonObject
+        {
+            ["@type"] = "openChat",
+            ["chat_id"] = chatId
+        });
+    }
+
+    private void CloseChat(long chatId)
+    {
+        send(new JsonObject
+        {
+            ["@type"] = "closeChat",
+            ["chat_id"] = chatId
+        });
+    }
+
     private void ClearHistory()
     {
+        if (chat != 0) CloseChat(chat);
         chat = historyRequest = 0;
         historyTarget = HistoryLimit;
         exhausted = false;
@@ -125,8 +157,10 @@ internal sealed class ChatStore(Action<JsonObject> send)
     public void SelectChat(long id)
     {
         if (!ready || !Orders(folder).ContainsKey(id)) return;
+        if (chat == id) return;
         ClearHistory();
         chat = id;
+        OpenChat(chat);
         RequestHistory(0);
     }
 
@@ -234,7 +268,7 @@ internal sealed class ChatStore(Action<JsonObject> send)
         bool ephemeral = message["self_destruct_type"] != null;
         var time = DateTimeOffset.FromUnixTimeSeconds((long)message["date"]).ToLocalTime();
         return new MessageRow((long)message["id"], Text(message["content"]),
-            time.ToString(time.Date == DateTime.Today ? "HH:mm" : "dd.MM.yy HH:mm", CultureInfo.InvariantCulture),
+            time,
             (bool)message["is_outgoing"], (long?)sender?["user_id"] ?? (long?)sender?["chat_id"] ?? 0,
             ReadStill(message["content"], ephemeral), ephemeral, (string)message["sending_state"]?["@type"] ?? "",
             (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
@@ -317,6 +351,40 @@ internal sealed class ChatStore(Action<JsonObject> send)
         chats.TryGetValue(id, out var current);
         switch (kind)
         {
+            case "updateUser":
+                {
+                    var user = update["user"];
+                    var status = user["status"];
+                    long userId = (long)user["id"];
+
+                    users[userId] = new UserRow(
+                        userId,
+                        (string)user["first_name"] ?? "",
+                        (string)user["last_name"] ?? "",
+                        (string)status?["@type"] ?? "",
+                        (int?)status?["was_online"] ?? 0,
+                        (int?)status?["expires"] ?? 0
+                    );
+                    break;
+
+                }
+
+            case "updateUserStatus":
+                {
+                    long userId = (long)update["user_id"];
+                    var status = update["status"];
+
+                    if (users.TryGetValue(userId, out var user))
+                    {
+                        users[userId] = user with
+                        {
+                            Status = (string)status?["@type"] ?? "",
+                            LastOnline = (int?)status?["was_online"] ?? 0,
+                            Expires = (int?)status?["expires"] ?? 0,
+                        };
+                    }
+                    break;
+                }
             case "updateChatFolders":
                 folders.Clear();
                 foreach (var f in update["chat_folders"].AsArray())
@@ -336,7 +404,10 @@ internal sealed class ChatStore(Action<JsonObject> send)
                      (bool?)c["view_as_topics"] != true);
                 chats[id] = new ChatRow(id, (string)c["title"] ?? "", (int)c["unread_count"],
                     ReadMessage(c["last_message"]), SmallPhoto(c["photo"]), supports,
-                    (bool?)c["permissions"]?["can_send_basic_messages"] == true, (long?)c["last_read_outbox_message_id"] ?? 0);
+                    (bool?)c["permissions"]?["can_send_basic_messages"] == true, (long?)c["last_read_outbox_message_id"] ?? 0,
+                    type == "chatTypePrivate"
+                        ? (long?)c["type"]["user_id"] ?? 0
+                        : 0);
                 ReplacePositions(id, c["positions"]);
                 break;
             case "updateChatPhoto" when current != null:
@@ -393,12 +464,76 @@ internal sealed class ChatStore(Action<JsonObject> send)
         Dirty = true;
     }
 
+    private static string MinutesAgo(int minutes)
+    {
+        string word = (minutes % 100) switch
+        {
+            11 or 12 or 13 or 14 => "минут",
+            _ => (minutes % 10) switch
+            {
+                1 => "минуту",
+                2 or 3 or 4 => "минуты",
+                _ => "минут"
+            }
+        };
+
+        return $"был(а) {minutes} {word} назад";
+    }
+
+    private static string FormatLastSeen(long timestamp)
+    {
+        var last = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToLocalTime();
+        var now = DateTimeOffset.Now;
+        var diff = now - last;
+
+        if (diff.TotalMinutes < 1)
+            return "был(а) только что";
+
+        if (diff.TotalMinutes < 60)
+            return MinutesAgo((int)diff.TotalMinutes);
+
+        if (last.Date == now.Date)
+            return $"был(а) сегодня в {last:HH:mm}";
+
+        if (last.Date == now.Date.AddDays(-1))
+            return $"был(а) вчера в {last:HH:mm}";
+
+        var ru = CultureInfo.GetCultureInfo("ru-RU");
+        return "был(а) " + last.ToString("d MMMM 'в' HH:mm", ru);
+    }
+
+    private string GetUserStatus(long userId)
+    {
+        if (!users.TryGetValue(userId, out var user))
+            return "";
+
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        return user.Status switch
+        {
+            "userStatusOnline" when user.Expires > now => "в сети",
+            "userStatusRecently" => "был(а) недавно",
+            "userStatusLastWeek" => "был(а) на этой неделе",
+            "userStatusLastMonth" => "был(а) в этом месяце",
+            "userStatusOffline" when user.LastOnline > 0 =>
+                FormatLastSeen(user.LastOnline),
+            _ => ""
+        };
+    }
+
     public ChatSnapshot Snapshot()
     {
         Dirty = false;
         var tabs = folders.Select(f => new FolderRow(f.Id, f.Title, unread.GetValueOrDefault(f.Id))).ToArray();
         var rows = Orders(folder).Where(p => chats.ContainsKey(p.Key)).OrderByDescending(p => p.Value)
-            .ThenByDescending(p => p.Key).Take(visibleLimit).Select(p => chats[p.Key]).ToArray();
+            .ThenByDescending(p => p.Key)
+            .Take(visibleLimit)
+            .Select(p => chats[p.Key])
+            .Select(row => row.UserId == 0 ? row : row with
+            {
+                Status = GetUserStatus(row.UserId)
+            })
+            .ToArray();
         if (chat != 0 && !rows.Any(c => c.Id == chat)) ClearHistory();
         return new ChatSnapshot(tabs, folder, rows, chat, history.Values.ToArray());
     }

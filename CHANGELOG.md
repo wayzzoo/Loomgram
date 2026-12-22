@@ -5,8 +5,19 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Added
+
+- Show online and last-seen status in private conversations.
+
+### Changed
+
+- Show weekdays for recent chats, compact dates for older chats and only the
+  time inside conversations. Center previews and round the chat hover highlight.
+
 ### Fixed
 
+- Open and close TDLib chats on selection changes and keep history on repeated clicks.
+- Scroll the folder strip with the mouse wheel without showing a scrollbar.
 - Restore mouse-wheel scrolling in the conversation history on Windows.
 
 ## [0.0.3-alpha] - 2026-12-22

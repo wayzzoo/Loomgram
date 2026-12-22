@@ -11,7 +11,10 @@ store.Apply(JsonNode.Parse("""
 store.Start();
 Take("loadChats");
 store.SelectChat(100);
+Take("openChat");
 Page(0, 51, 100);
+store.SelectChat(100);
+Check(requests.Count == 0);
 store.Older(100, 51);
 Page(51, 1, 51);
 Check(store.Snapshot().History.Select(m => m.Id).SequenceEqual(Enumerable.Range(1, 100).Select(i => (long)i)));

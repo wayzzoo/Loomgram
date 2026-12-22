@@ -30,6 +30,7 @@ state maximized = false
 state canAttach = false
 state fileError = false
 state selected = 0
+state hoveredChat = 0
 state live = false
 state remoteFolders = []
 state remoteUnread = 0
@@ -39,6 +40,7 @@ state historyRows = []
 state messaging = false
 state windowActive = false
 state historyGeometry = [:]
+state folderGeometry = [:]
 state requestedOldest = 0
 state viewedLast = 0
 state localDrafts = []
@@ -134,6 +136,13 @@ func replyTo(m) {
 }
 
 on historyWheel(x, y, delta) {
+    let f = folderGeometry
+
+    if f.width > 0 && x >= f.rootX && x < f.rootX + f.width &&
+        y >= f.rootY && y < f.rootY + f.height {
+            scroll.toOffset("folderStrip", max(0, f.x - delta * 0.6), false)
+            return
+        }
     let g = historyGeometry
     if showChat() && g.height > 0 && x >= g.rootX && x < g.rootX + g.width && y >= g.rootY && y < g.rootY + g.height {
         if delta < 0 && g.fromBottom <= -delta * 0.6 {
@@ -186,6 +195,10 @@ func folderTabs() = [
 func openChat(id) {
     fileError = false
     if live {
+        if selected == id {
+            detail = true
+            return
+        }
         remember()
         selected = id
         restoreDraft(id)
@@ -344,7 +357,7 @@ HStack(spacing: 0) {
                 }.onTap { ui.focus("search") }.margin(v: 4)
             }
             if !live || count(remoteFolders) > 1 {
-                FolderStrip(tabs: live ? remoteFolders : folderTabs(), selected: $folder, online: live)
+                FolderStrip(tabs: live ? remoteFolders : folderTabs(), selected: $folder, geometry: $folderGeometry ,online: live)
             }
             if count(visibleChats()) == 0 {
                 Text(!live && folder == 2 ? "Нет непрочитанных чатов" : "Чаты не найдены").color(muted()).padding(20)
@@ -353,8 +366,12 @@ HStack(spacing: 0) {
                 ScrollView {
                     List(spacing: 0) {
                         for c, i in visibleChats() key c.id {
-                            ChatRow(chat: localRow(c), selectedRow: active(c), edge: showChat() && visibleChats()[i + 1]?.id == selected)
-                                .hoverColor("#80808018").onTap { openChat(c.id) }.id("chat-\(c.id)")
+                            ChatRow(chat : localRow(c), selectedRow: active(c),
+                            edge: showChat() && visibleChats()[i + 1]?.id == selected,
+                            hovered: hoveredChat == c.id)
+                            .onHover { hoveredChat = hovering ? c.id : 0}
+                            .onTap { openChat(c.id) }
+                            .id("chat-\(c.id)")
                         }
                     }.padding(leading: sidebarInset() - 3, trailing: sidebarInset() - 4, top: 5, bottom: 4)
                 }.fillHeight().fillWidth().clip().id("chatList")
@@ -444,7 +461,11 @@ HStack(spacing: 0) {
                     Avatar(image: current, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(current.name).font(.subtitle, size: 14, weight: .semibold).color("#263441|#dee7f0").lineLimit(1)
-                        if current.status != "" { Text(current.status).font(size: 12).color(muted()) }
+                        if current.status != "" {
+                            Text(current.status)
+                                .font(size: 12)
+                                .color(current.status == "в сети" ? .accent: muted())
+                        }
                     }
                     Spacer()
                     if !live { Text("Демо").font(size: 12).color(muted()) }

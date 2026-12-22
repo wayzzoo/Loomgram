@@ -13,7 +13,10 @@ func localRow(c) = [
 
 component ChatRowSummary(inset) {
     VStack(spacing: 2, alignment: .leading) { content }
-        .padding(leading: inset, top: 8, trailing: 11).fillWidth()
+        .padding(leading: inset, trailing: 11)
+        .fillWidth()
+        .fillHeight()
+        .justify(.center)
 }
 
 component Avatar(image, size = 36) {
@@ -51,7 +54,7 @@ component UnreadCount(text) {
         .padding(h: 5).frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10)
 }
 
-component ChatRow(chat, selectedRow, edge) {
+component ChatRow(chat, selectedRow, edge, hovered) {
     let active = selectedRow
     let hasSender = chat.sender != ""
     let unread = chat.badge != ""
@@ -59,7 +62,7 @@ component ChatRow(chat, selectedRow, edge) {
     ZStack(alignment: .topLeading) {
         ChatListRowContent(compact: false, height: rowHeight) {
             slot detailed {
-                if active { ListHighlight(variant: .row, fill: "#5298cb|#406da0") }
+                if active || hovered { ListHighlight(variant: .row, fill: active ? "#5298cb|#406da0" : "#80808018") }
                 ChatRowPortrait(image: chat.avatar).margin(leading: 10, top: 10).id("avatar-" + chat.id)
                 ChatRowSummary(inset: chat.inset) {
                     ChatTitleLine(chat: chat, active: active, date: chat.date)
@@ -73,12 +76,9 @@ component ChatRow(chat, selectedRow, edge) {
                             ChatPreviewMessage(chat: chat, active: active, lines: hasSender ? 1 : 2)
                         }.grow()
                         if unread {
-                            VStack(spacing: 0, alignment: .trailing) {
-                                Spacer()
-                                UnreadCount(text: chat.badge).margin(bottom: -1)
-                            }.padding(trailing: 3).frame(minWidth: 25).fillHeight()
+                            UnreadCount(text: chat.badge).margin(trailing: 3)
                         }
-                    }.frame(height: hasSender ? 35 : 34).fillWidth()
+                    }.fillWidth()
                 }
                 if !active && !edge {
                     VStack(spacing: 0) {

@@ -346,6 +346,11 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   up/down scrolling and unchanged history over the sidebar and header.
   Precision touchpad and real-account behavior still need owner confirmation.
 
+- 2026-12-23: Owner verified private presence, rounded hover and folder wheel
+  scrolling. Debug build, Loom compilation and offline store checks passed.
+  The pinned engine rejects `wheel: "horizontal"`; the adapted strip forwards
+  the existing mouse event using `.geometry(geometry)` on the bound parameter.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
