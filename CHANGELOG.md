@@ -16,6 +16,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Fetch up to 100 messages at a time, retry temporary server failures and
+  retain the reading position when earlier history arrives.
 - Open and close TDLib chats on selection changes and keep history on repeated clicks.
 - Scroll the folder strip with the mouse wheel without showing a scrollbar.
 - Restore mouse-wheel scrolling in the conversation history on Windows.

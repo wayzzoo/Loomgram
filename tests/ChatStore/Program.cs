@@ -2,7 +2,8 @@ using System.Text.Json.Nodes;
 using Loomgram.Telegram;
 
 var requests = new Queue<JsonObject>();
-var store = new ChatStore(requests.Enqueue);
+var clock = new TestClock();
+var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate"},
      "permissions":{"can_send_basic_messages":true},"title":"Fixture","unread_count":1,
@@ -12,11 +13,22 @@ store.Start();
 Take("loadChats");
 store.SelectChat(100);
 Take("openChat");
-Page(0, 51, 100);
+store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = Message(100) });
+Page(0, 100, 100);
+Page(100, 51, 100);
+Page(51, 1, 51);
 store.SelectChat(100);
 Check(requests.Count == 0);
-store.Older(100, 51);
-Page(51, 1, 51);
+store.Older(100, 1);
+store.Apply(new JsonObject { ["@type"] = "error", ["code"] = 503,
+    ["@extra"] = Take("getChatHistory")["@extra"].DeepClone() });
+store.Tick();
+Check(requests.Count == 0);
+clock.Advance(1);
+store.Tick();
+Page(1, 1, 1);
+store.Older(100, 1);
+Check(requests.Count == 0);
 Check(store.Snapshot().History.Select(m => m.Id).SequenceEqual(Enumerable.Range(1, 100).Select(i => (long)i)));
 store.Viewed(100, 50);
 store.Viewed(100, 100);
@@ -58,6 +70,7 @@ void Page(long cursor, long first, long last)
 {
     var request = Take("getChatHistory");
     Check((long)request["from_message_id"] == cursor);
+    Check((int)request["limit"] <= 100 && (int)request["limit"] >= last - first + 1);
     var rows = new JsonArray();
     for (long i = last; i >= first; i--) rows.Add(Message(i));
     store.Apply(new JsonObject
@@ -75,4 +88,11 @@ static JsonObject Message(long id) => new()
 static void Check(bool condition)
 {
     if (!condition) throw new InvalidOperationException("Unexpected chat store state.");
+}
+
+sealed class TestClock : TimeProvider
+{
+    private DateTimeOffset now = DateTimeOffset.FromUnixTimeSeconds(1750000000);
+    public override DateTimeOffset GetUtcNow() => now;
+    public void Advance(int seconds) => now = now.AddSeconds(seconds);
 }

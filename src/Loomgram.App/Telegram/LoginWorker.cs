@@ -87,6 +87,7 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
                     publish(new LoginState("ready"));
                 }
                 while (commands.TryDequeue(out var command)) command(client.Chats);
+                client.Chats.Tick();
                 if (client.Chats.Dirty && refresh.ElapsedMilliseconds >= 100)
                 {
                     display(client.Chats.Snapshot());

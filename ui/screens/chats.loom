@@ -42,6 +42,8 @@ state windowActive = false
 state historyGeometry = [:]
 state folderGeometry = [:]
 state requestedOldest = 0
+state restoreDistance = -1
+state restoreHeight = 0
 state viewedLast = 0
 state localDrafts = []
 state replying = 0
@@ -49,7 +51,7 @@ state replyText = ""
 state ticket = 0
 state pendingTicket = 0
 state failedSend = false
-state historyTick = 0 from time.now(400, live && messaging && windowActive && selected != 0)
+state historyTick = 0 from time.now(200, live && messaging && selected != 0)
 state mainTab = "chats"
 state settingsQuery = ""
 state settingsFocused = false
@@ -120,6 +122,7 @@ func restoreDraft(id) {
     pendingTicket = saved?.pending ?? 0
     failedSend = saved?.failed ?? false
     requestedOldest = 0
+    restoreDistance = -1
     viewedLast = 0
 }
 
@@ -153,15 +156,26 @@ on historyWheel(x, y, delta) {
     }
 }
 
-on change(historyTick) {
-    if live && messaging && windowActive && showChat() && historyChat == selected && count(historyRows) > 0 && historyGeometry.height > 0 {
+on change(source) {
+    if source != "historyTick" { return }
+    if restoreDistance >= 0 {
+        if historyGeometry.contentHeight == restoreHeight {
+            restoreHeight = -1
+            return
+        }
+        let target = historyGeometry.contentHeight - historyGeometry.height - restoreDistance
+        restoreDistance = -1
+        scroll.toOffset("history", max(0, target), false)
+        return
+    }
+    if live && messaging && showChat() && historyChat == selected && count(historyRows) > 0 && historyGeometry.height > 0 {
         let oldest = historyRows.first.id
         let latest = historyRows.last
-        if historyGeometry.y < 240 && requestedOldest != oldest {
+        if historyGeometry.y < max(640, historyGeometry.height) && requestedOldest != oldest {
             requestedOldest = oldest
             emit("older", selected, oldest)
         }
-        if historyGeometry.fromBottom <= 1 && currentChat().unread > 0 && !latest.mine && viewedLast != latest.id {
+        if windowActive && historyGeometry.fromBottom <= 1 && currentChat().unread > 0 && !latest.mine && viewedLast != latest.id {
             viewedLast = latest.id
             emit("viewed", selected, latest.id)
         }
@@ -249,6 +263,17 @@ on directory(tabs, listId, rows, unread) {
 on historyLoaded(chat, rows) {
     if live && selected == chat {
         let changed = historyChat != chat
+        if !changed && count(historyRows) > 0 && count(rows) > count(historyRows) && rows.first.id < historyRows.first.id && historyGeometry.fromBottom > 1 {
+            restoreHeight = historyGeometry.contentHeight
+            restoreDistance = historyGeometry.fromBottom
+            after(0.016) {
+                if restoreDistance >= 0 && historyChat == chat && restoreHeight > 0 && historyGeometry.contentHeight != restoreHeight {
+                    let target = historyGeometry.contentHeight - historyGeometry.height - restoreDistance
+                    restoreDistance = -1
+                    scroll.toOffset("history", max(0, target), false)
+                }
+            }
+        }
         historyChat = chat
         historyRows = rows
         if changed { scroll.to("history", "bottom", false) }

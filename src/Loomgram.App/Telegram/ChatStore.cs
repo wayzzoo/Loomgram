@@ -32,9 +32,10 @@ internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, boo
 internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat, MessageRow[] History);
 
 // Owned exclusively by the TDLib receive thread. UI snapshots never retain JSON updates.
-internal sealed class ChatStore(Action<JsonObject> send)
+internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = null)
 {
-    private const int PageSize = 100, HistoryLimit = 50;
+    private const int PageSize = 100, HistoryLimit = 100;
+    private readonly TimeProvider timeSource = clock ?? TimeProvider.System;
     private readonly Dictionary<long, ChatRow> chats = new();
 
     private readonly Dictionary<long, UserRow> users = new();
@@ -48,6 +49,9 @@ internal sealed class ChatStore(Action<JsonObject> send)
     private int visibleLimit = PageSize;
     private long chat, serial, listRequest, historyRequest;
     private int historyTarget;
+    private long historyCursor;
+    private int retryCount;
+    private DateTimeOffset? retryAt;
     private bool exhausted;
     private long viewed;
     private readonly Dictionary<long, (long Chat, Action<bool> Done)> sends = new();
@@ -149,6 +153,8 @@ internal sealed class ChatStore(Action<JsonObject> send)
         if (chat != 0) CloseChat(chat);
         chat = historyRequest = 0;
         historyTarget = HistoryLimit;
+        retryCount = 0;
+        retryAt = null;
         exhausted = false;
         viewed = 0;
         history.Clear();
@@ -166,9 +172,9 @@ internal sealed class ChatStore(Action<JsonObject> send)
 
     public void Older(long id, long oldest)
     {
-        if (id != chat || chat == 0 || exhausted || historyRequest != 0 ||
+        if (id != chat || chat == 0 || exhausted || historyRequest != 0 || retryAt != null ||
             history.Count == 0 || history.First().Key != oldest) return;
-        historyTarget = history.Count + HistoryLimit;
+        historyTarget = history.Count + HistoryLimit - 1;
         RequestHistory(oldest);
     }
 
@@ -212,13 +218,24 @@ internal sealed class ChatStore(Action<JsonObject> send)
         });
     }
 
+    public void Tick()
+    {
+        if (retryAt <= timeSource.GetUtcNow())
+        {
+            retryAt = null;
+            RequestHistory(historyCursor);
+        }
+    }
+
     private void RequestHistory(long before)
     {
+        historyCursor = before;
         historyRequest = --serial;
         send(new JsonObject
         {
             ["@type"] = "getChatHistory", ["chat_id"] = chat, ["from_message_id"] = before,
-            ["offset"] = 0, ["limit"] = Math.Min(HistoryLimit + 1, historyTarget - history.Count + (before == 0 ? 0 : 1)), ["only_local"] = false,
+            ["offset"] = 0, ["limit"] = Math.Clamp(historyTarget - history.Count + (before == 0 ? 0 : 1), 2, HistoryLimit),
+            ["only_local"] = false,
             ["@extra"] = historyRequest
         });
     }
@@ -336,12 +353,24 @@ internal sealed class ChatStore(Action<JsonObject> send)
             historyRequest = 0;
             if (update["messages"] is JsonArray rows)
             {
-                int previous = history.Count;
+                retryCount = 0;
+                long next = historyCursor;
                 foreach (var row in rows)
-                    if ((long)row["chat_id"] == chat) history.TryAdd((long)row["id"], ReadMessage(row));
-                if (history.Count == previous) exhausted = true;
+                {
+                    if ((long)row["chat_id"] != chat) continue;
+                    long key = (long)row["id"];
+                    history.TryAdd(key, ReadMessage(row));
+                    if (next == 0 || key < next) next = key;
+                }
+                // A live update can arrive before the first history page.
+                if (next == historyCursor) exhausted = true;
                 else if (history.Count < historyTarget)
-                    RequestHistory(history.First().Key);
+                    RequestHistory(next);
+            }
+            else if (kind == "error" && (int?)update["code"] is 500 or 502 or 503 or 504 &&
+                     retryCount < 3)
+            {
+                retryAt = timeSource.GetUtcNow().AddSeconds(1 << retryCount++);
             }
             Dirty = true;
             return;

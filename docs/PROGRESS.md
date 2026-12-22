@@ -351,6 +351,14 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   The pinned engine rejects `wheel: "horizontal"`; the adapted strip forwards
   the existing mouse event using `.geometry(geometry)` on the bound parameter.
 
+- 2026-12-23: A live message overlapping the first result used to mark
+  history exhausted. Use cursor progress and retry transient server errors
+  after 1/2/4 seconds on the receiver. Offline store checks passed. The
+  100-to-200-row runtime case reproduced a 1700 DIP jump; restoring distance
+  after layout passed all five checks. Loom rejects a second `change`
+  handler and nested timer actions. Mixed media and native scrolling still
+  need verification. History snapshots still include all loaded messages.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

@@ -97,6 +97,33 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     view.update(14.);
     assert_eq!(state(&view, "draft"), &Value::string(""));
     assert_eq!(state(&view, "replying"), &Value::Int(0));
+
+    let page = |start: i64| Value::list((start..=200).map(|id| record(&[
+        ("id", Value::Int(id)), ("text", Value::string("History")),
+        ("at", Value::string("10:30")), ("mine", Value::Bool(false)),
+    ])).collect());
+    assert!(view.send("historyLoaded", &[Value::Int(chat), page(101)]));
+    view.update(15.);
+    view.update(16.);
+    assert!(view.send("historyWheel", &[Value::Int(500), Value::Int(300), Value::Int(20000)]));
+    view.update(17.);
+    view.update(18.);
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, args } if &*name == "older" &&
+        args == [Value::Int(chat), Value::Int(101)])), "{:?}", state(&view, "historyGeometry"));
+    let distance = |v: &View| {
+        let Value::Record(g) = state(v, "historyGeometry") else { panic!() };
+        g.get("fromBottom").unwrap().as_finite_double().unwrap()
+    };
+    let before = distance(&view);
+    assert!(view.send("historyLoaded", &[Value::Int(chat), page(1)]));
+    view.update(19.);
+    view.update(20.);
+    view.update(20.1);
+    assert!((distance(&view) - before).abs() < 60., "{before} -> {}", distance(&view));
+    assert!(view.tap("chat--1001234567890"));
+    view.update(21.);
+    assert_eq!(state(&view, "historyRows"), &page(1));
 }
 
 #[test]
