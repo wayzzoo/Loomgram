@@ -84,6 +84,7 @@ Check(store.Snapshot().Chats.Last().Activity == "Example записывает г
 Apply("""{"@type":"updateChatAction","chat_id":-5,"sender_id":{"user_id":100},"action":{"@type":"chatActionCancel"}}""");
 Check(store.Snapshot().Chats.Last().Activity == "");
 Apply("""{"@type":"updateOption","name":"my_id","value":{"value":"100"}}""");
+Check(store.Snapshot().Account is { Id: 100, Name: "Example" });
 Apply("""{"@type":"updateUser","user":{"id":200,"first_name":"Contact","is_contact":true,"profile_photo":{"small":{"id":44}}}}""");
 store.ShowContacts(true);
 store.Apply(new JsonObject { ["@type"] = "users", ["@extra"] = Take("getContacts")["@extra"].DeepClone(),

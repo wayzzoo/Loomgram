@@ -59,7 +59,10 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - `tabs/settings*.loom` comes from `packages/SettingsUI/Sources/SettingsUI/Loom`.
   The local root uses the default nine preferences, header and row metrics
   from `settings.root`, `families/settings` and the prelude. Search filters
-  local Russian titles; appearance toggles the host theme. Account controls
+  local Russian titles; appearance toggles the host theme. On 2026-12-23
+  the read-only header added desktop-base `ProfileAvatarFrame` and the
+  plain branches of `AccountHeader`, `AccountCover` and `RowSurface`
+  (summary). It omits the phone, chevron and unavailable actions. Account controls
   and detail pages are unavailable. `node tools/settings-icons.mjs` extracts
   the paired TelegramTheme SVG paths listed in `Appearance.swift`.
 - `packages/TelegramTheme/Sources/TelegramTheme/Icons`: unchanged SVG files.

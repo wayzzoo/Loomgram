@@ -54,6 +54,7 @@ state failedSend = false
 state historyTick = 0 from time.now(200, live && messaging && selected != 0)
 state mainTab = "chats"
 state settingsQuery = ""
+state myAccount = nil
 state settingsFocused = false
 state backingScale = 1
 state detail = false
@@ -274,6 +275,8 @@ on directory(tabs, listId, rows, unread) {
 
 on contactsLoaded(peers) { contacts = peers }
 
+on accountLoaded(account) { myAccount = account }
+
 on callsLoaded(rows, ready, more, failed) {
     recentCalls = rows
     callsFailed = failed
@@ -401,7 +404,7 @@ HStack(spacing: 0) {
                         }.onTap { ui.focus("settings-search") }
                     }
                 }
-                SettingsSections(query: settingsQuery, themeAction: themeAction)
+                SettingsSections(query: settingsQuery, themeAction: themeAction, account: myAccount)
             }.fillWidth().fillHeight()
         } else if mainTab == "contacts" {
             let peers = contactsList()

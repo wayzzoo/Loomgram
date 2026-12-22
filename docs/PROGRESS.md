@@ -392,6 +392,12 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   in the runtime test; the immediate jump passed. All five checks and x64
   Debug build passed. Native keyboard focus and icon appearance unverified.
 
+- 2026-12-23: Bound the read-only settings header to `my_id` and the
+  corresponding user update. Verified the synthetic username in the framed
+  Loom layout, all five runtime checks and the store suite. No phone number
+  is forwarded. Editing, stories, trust marks and profile video remain off.
+  Windows/macOS visual parity has not been checked.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

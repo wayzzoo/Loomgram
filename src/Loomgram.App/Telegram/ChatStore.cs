@@ -15,7 +15,7 @@ internal sealed record UserRow(
     string Status,
     long LastOnline,
     long Expires,
-    string Kind, bool Contact, int Photo
+    string Kind, bool Contact, int Photo, string Username
 )
 {
     public string Name => Kind == "userTypeDeleted" ? "Удалённый аккаунт" : $"{FirstName} {LastName}".Trim();
@@ -40,7 +40,8 @@ internal sealed record ContactRow(long Id, string Name, int Photo, string Status
     public override string ToString() => nameof(ContactRow);
 }
 internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat,
-    MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches, CallPage Calls)
+    MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches, CallPage Calls,
+    UserRow Account)
 {
     public override string ToString() => nameof(ChatSnapshot);
 }
@@ -429,7 +430,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     public void DownloadPhoto(int file, Action<string> done)
     {
         if (!ready || file <= 0 || (!chats.Values.Any(c => c.Photo == file) &&
-            !users.Values.Any(u => u.Contact && u.Photo == file) &&
+            !users.Values.Any(u => (u.Contact || u.Id == self) && u.Photo == file) &&
             !history.Values.Any(m => m.Media?.File == file)))
         {
             done(null);
@@ -586,7 +587,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         (int?)status?["was_online"] ?? 0,
                         (int?)status?["expires"] ?? 0,
                         (string)user["type"]?["@type"] ?? "",
-                        (bool?)user["is_contact"] == true, SmallPhoto(user["profile_photo"])
+                        (bool?)user["is_contact"] == true, SmallPhoto(user["profile_photo"]),
+                        user["usernames"]?["active_usernames"] is JsonArray { Count: > 0 } names
+                            ? (string)names[0] ?? "" : ""
                     );
                     break;
 
@@ -824,6 +827,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var messages = chat != 0 && chats[chat].Group
             ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
         return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, messages, contacts,
-            resolvedContact, query, matches, calls.Snapshot(chats));
+            resolvedContact, query, matches, calls.Snapshot(chats), users.GetValueOrDefault(self));
     }
 }

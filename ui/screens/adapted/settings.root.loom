@@ -1,4 +1,42 @@
 import "../telegram/settings-icons.loom"
+import "../telegram/ProfileAvatarFrame.loom"
+import "./chatlist.list.loom"
+
+component AccountCover() {
+    ZStack(alignment: .leading) {
+        HStack(spacing: 0) {
+            Spacer().frame(width: 85)
+            VStack(spacing: 2, alignment: .leading) {
+                slot title("title", false) { }
+                slot details(false) { }
+            }.fillWidth()
+            Spacer().frame(width: 31)
+        }
+        if true { slot avatar(60, 16) { } }
+    }.frame(height: 90).fillWidth().background(.card).cornerRadius(20).margin(h: 12)
+}
+
+component AccountHeader(header) {
+    AccountCover {
+        slot title(role, aligned) {
+            HStack(spacing: 0, alignment: .top) {
+                Text(header.name).font(.subtitle).color(.text).lineLimit(1).id("info-name")
+            }
+        }
+        slot details(split) {
+            if header.username != "" {
+                Text("@" + header.username).font(.body).color(.secondary).lineLimit(4).id("info-details")
+            }
+        }
+        slot avatar(size, leading) {
+            ProfileAvatarFrame(width: size, height: size, move: 0, interactive: false) {
+                ZStack {
+                    Avatar(image: header, size: size).id("info-avatar")
+                }.frame(width: size, height: size)
+            }.margin(leading: leading)
+        }
+    }.id("info")
+}
 
 func preferences(query) = filter([
     ["id": "general", "title": "Основные"],
@@ -30,12 +68,14 @@ component SettingsSectionRowFrame() {
         .background("#00000000").cornerRadius(20)
 }
 
-component SettingsSections(query, themeAction) {
+component SettingsSections(query, themeAction, account) {
     let rows = preferences(query)
     if count(rows) == 0 {
         Text("Ничего не найдено").font(.body).textAlign(.center).padding(h: 30, top: 1).fillWidth()
     } else {
         ScrollView {
+            VStack(spacing: 0) {
+            if query == "" && account != nil { AccountHeader(header: account) }
             VStack(spacing: 0) {
                 for row in slice(rows, 0, 9) key row.id {
                     let enabled = row.id == "appearance" && themeAction != ""
@@ -53,6 +93,7 @@ component SettingsSections(query, themeAction) {
                         .onTap { if enabled { emit("toggleTheme") } }.id("settings." + row.id)
                 }
             }.padding(h: 12, bottom: 64).fillWidth()
+            }.fillWidth()
         }.fillWidth().fillHeight().id("settings-list")
     }
 }

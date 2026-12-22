@@ -157,6 +157,16 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     view.update(27.);
     view.update(28.);
     assert!(distance(&view) <= 1.);
+    assert!(view.send("shortcut", &[Value::string("settings")]));
+    let account = record(&[("name", Value::string("Example")), ("username", Value::string("fixture")),
+        ("initials", Value::string("E")), ("tint", Value::string("#4097c9")), ("photo", Value::Int(1234))]);
+    assert!(view.send("accountLoaded", &[account]));
+    view.update(29.);
+    assert_eq!(state(&view, "mainTab"), &Value::string("settings"));
+    assert!(view.layout().unwrap().framed().iter().any(|&item| {
+        view.items().value_of(view.document(), item, PropKey::Text).as_ref().and_then(Value::as_str)
+            == Some("@fixture")
+    }));
 }
 
 #[test]

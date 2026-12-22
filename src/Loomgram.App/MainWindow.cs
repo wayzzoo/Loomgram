@@ -319,6 +319,11 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[3] = LoomValue.From((long)Array.Find(snapshot.Folders, f => f.Id == 0).Unread);
             Send("directory"u8, args, 4);
         }
+        if (previous?.Account != snapshot.Account)
+        {
+            args[0] = ChatBindings.Account(snapshot.Account).Write(Arena);
+            Send("accountLoaded"u8, args, 1);
+        }
         if (previous == null || !previous.Contacts.AsSpan().SequenceEqual(snapshot.Contacts))
         {
             args[0] = LoomArgument.List(Array.ConvertAll(snapshot.Contacts, ChatBindings.Contact)).Write(Arena);

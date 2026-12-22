@@ -44,6 +44,10 @@ internal static class ChatBindings
         ("id", peer.Id), ("name", peer.Name), ("initials", Initials(peer.Name)),
         ("tint", Colors[Math.Abs(peer.Id % Colors.Length)]), ("photo", (long)peer.Photo), ("status", peer.Status));
 
+    internal static LoomArgument Account(UserRow user) => user == null ? default : LoomArgument.Record(
+        ("name", user.Name), ("initials", Initials(user.Name)), ("username", user.Username),
+        ("tint", Colors[Math.Abs(user.Id % Colors.Length)]), ("photo", (long)user.Photo));
+
     internal static LoomArgument Call(CallRow call)
     {
         string status = call.Group ? "Групповой звонок" : call.Failed ? "Пропущенный" :
