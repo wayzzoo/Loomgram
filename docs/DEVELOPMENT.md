@@ -5,15 +5,13 @@ and Rust 1.100.1 (tested GNU host). From the repository root:
 
 ```powershell
 .\scripts\check-env.ps1
-.\scripts\bootstrap.ps1
-.\scripts\build.ps1
-.\scripts\test.ps1
+.\scripts\build.ps1 -Test
 ```
 
-Bootstrap downloads one pinned checkout if missing and checks its origin,
-revision and Git status. Build uses one Cargo job, the locked dependency
-graph and the incremental dev profile without debug symbols. Test also
-builds the page. Outputs live in `artifacts` and `external/loom-rs/target`.
+`build.ps1` fetches the pinned checkout if missing and verifies its origin,
+revision and Git status. `-FetchOnly` stops there. The default build compiles
+the page with one Cargo job, locked dependencies and no debug symbols.
+`-Test` also runs the runtime tests. Outputs live in `artifacts` and `external/loom-rs/target`.
 The headless test uses the upstream default theme without Windows text metrics.
 
 ## Native window
@@ -42,7 +40,7 @@ cargo build --locked -j 1 -p loom-windows --bin loom-window
 ```
 
 The GitHub workflow builds the harness on a hosted machine on manual dispatch
-or when the workflow, bootstrap script or bootstrap page changes on main.
+or when the workflow, build script or bootstrap page changes on main.
 It also checks that the Windows compiler accepts the page.
 Get permission before publishing or running it. Check build origin, SHA
 and artifact integrity before running any binary. Test on a clean Windows

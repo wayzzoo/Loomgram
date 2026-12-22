@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/loom-window.yml
-      - scripts/bootstrap.ps1
+      - scripts/build.ps1
       - ui/screens/bootstrap.loom
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch pinned sources
-        run: ./scripts/bootstrap.ps1
+        run: ./scripts/build.ps1 -FetchOnly
       - name: Build Windows x64 harness
         working-directory: external/loom-rs
         run: |

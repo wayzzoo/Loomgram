@@ -2,7 +2,7 @@
 
 Start each session with this file, [progress](docs/PROGRESS.md), and the
 [architecture decision](docs/ARCHITECTURE_DECISION.md). Speak Russian with
-the owner. Keep README.md in English and Russian. Write other project
+the owner. Keep README.md concise, in English and Russian, without first-person plural. Write other project
 documentation, code and commit messages in English.
 
 Build an unofficial Windows x64 Telegram client using official Loom.
@@ -11,8 +11,8 @@ window is the next gate. WinUI 3, C# and TDLib are provisional.
 No messenger implementation until the official renderer works.
 
 - Work only in this project. Never access other projects or user sessions.
-- Run `.\scripts\check-env.ps1`, `.\scripts\bootstrap.ps1`,
-  `.\scripts\build.ps1`, `.\scripts\test.ps1`. See
+- Run `.\scripts\check-env.ps1`, `.\scripts\build.ps1 -Test` and
+  `.\scripts\run.ps1 -Capture`. See
   [development](docs/DEVELOPMENT.md) for native build and run commands.
 - Core i3-1215U, 8 GiB RAM, integrated graphics: use one incremental debug
   build at a time, one job by default, two at most. Check disk and available

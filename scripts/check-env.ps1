@@ -28,4 +28,4 @@ if (!$sdk) { $sdk = "${env:ProgramFiles(x86)}\Windows Kits\10" }
 $winrt = Get-ChildItem "$sdk\bin\10.*\x64\cppwinrt.exe" -ErrorAction SilentlyContinue
 if ($winrt) { $winrt.FullName } else { Write-Host 'Windows SDK: no x64 cppwinrt.exe found.' }
 if ($missing.Count) { throw "Required tools unavailable: $missing" }
-Write-Host 'Compiler prerequisites detected. Run test.ps1 to verify the build.'
+Write-Host 'Compiler prerequisites detected. Run build.ps1 -Test to verify the build.'
