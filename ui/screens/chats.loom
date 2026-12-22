@@ -9,6 +9,8 @@ import "./adapted/chatlist.folders.loom"
 import "./adapted/chatlist.list.loom"
 import "./adapted/SearchFieldFrame.loom"
 import "./adapted/MessageBubbleMask.loom"
+import "./adapted/MediaBubble.loom"
+import "./adapted/ReplyHeader.loom"
 import "./adapted/ComposerButtonGlyph.loom"
 import "./telegram/ChatInputStagedTile.loom"
 import "./telegram/RoundedFill.loom"
@@ -34,6 +36,18 @@ state remoteUnread = 0
 state loadedFolder = 0
 state historyChat = 0
 state historyRows = []
+state messaging = false
+state windowActive = false
+state historyGeometry = [:]
+state requestedOldest = 0
+state viewedLast = 0
+state localDrafts = []
+state replying = 0
+state replyText = ""
+state ticket = 0
+state pendingTicket = 0
+state failedSend = false
+state historyTick = 0 from time.now(400, live && messaging && windowActive && selected != 0)
 state mainTab = "chats"
 state settingsQuery = ""
 state settingsFocused = false
@@ -73,13 +87,66 @@ state chats = [
 
 func wide() = viewport.width >= 680
 func sidebarWidth() = wide() ? 324 : viewport.width
+func sidebarInset() = 10
 func historyWidth() = viewport.width - (wide() ? sidebarWidth() : 0)
 func stackCaption() = !wide() || historyWidth() - captionRight < 280
 func headerTop() = stackCaption() ? captionHeight + 10 : 10
 func headerWidth() = min(390, max(0, historyWidth() - 24 - (stackCaption() ? 0 : captionRight)))
 func headerShift() = stackCaption() ? 0 : min(0, (historyWidth() - headerWidth()) / 2 - captionRight - 12)
 func composer() = ["composer": "floating"]
-func fileName() = chats[selected].attachment ?? ""
+func fileName() = live ? "" : chats[selected].attachment ?? ""
+func writable() = !live || (messaging && currentChat()?.writable == true)
+func canCompose() = hasTextFields && writable()
+func excerpt(m) = m.preview ?? m.text ?? ""
+func quoted(id) = first(historyRows, m => m.id == id)
+
+func remember() {
+    if selected != 0 {
+        localDrafts = filter(localDrafts, d => d.chat != selected)
+        if draft != "" || replying != 0 || pendingTicket != 0 {
+            localDrafts.append(["chat": selected, "body": draft, "reply": replying, "excerpt": replyText,
+                "pending": pendingTicket, "failed": failedSend])
+        }
+    }
+}
+
+func restoreDraft(id) {
+    let saved = first(localDrafts, d => d.chat == id)
+    draft = saved?.body ?? ""
+    replying = saved?.reply ?? 0
+    replyText = saved?.excerpt ?? ""
+    pendingTicket = saved?.pending ?? 0
+    failedSend = saved?.failed ?? false
+    requestedOldest = 0
+    viewedLast = 0
+}
+
+func cancelReply() {
+    if pendingTicket == 0 { replying = 0; replyText = "" }
+}
+
+func replyTo(m) {
+    if live && writable() && pendingTicket == 0 && m.sending == "" {
+        replying = m.id
+        replyText = excerpt(m)
+        ui.focus("draft")
+    }
+}
+
+on change(historyTick) {
+    if live && messaging && windowActive && showChat() && historyChat == selected && count(historyRows) > 0 && historyGeometry.height > 0 {
+        let oldest = historyRows.first.id
+        let latest = historyRows.last
+        if historyGeometry.y < 240 && requestedOldest != oldest {
+            requestedOldest = oldest
+            emit("older", selected, oldest)
+        }
+        if historyGeometry.fromBottom <= 1 && currentChat().unread > 0 && !latest.mine && viewedLast != latest.id {
+            viewedLast = latest.id
+            emit("viewed", selected, latest.id)
+        }
+    }
+}
 func sendState() = sendInks(["key": "send", "w": composerRowHeight(), "h": composerRowHeight(), "hidden": false, "sparkles": false, "morph": false])
 func today() = dateLayout(["w": 160, "h": 32, "floating": false, "vertical": false, "text": ["w": 60, "h": 16]], ["fullWidth": true, "dateInset": 12, "pillX": 10, "pillY": 4])
 func currentChat() = live ? first(chats, c => c.id == selected) : chats[selected]
@@ -108,7 +175,9 @@ func folderTabs() = [
 func openChat(id) {
     fileError = false
     if live {
+        remember()
         selected = id
+        restoreDraft(id)
         historyRows = []
         historyChat = 0
         emit("openHistory", id)
@@ -143,7 +212,9 @@ on directory(tabs, listId, rows, unread) {
         remoteUnread = unread
         chats = rows
         if currentChat() == nil {
+            remember()
             selected = 0
+            restoreDraft(0)
             detail = false
             historyRows = []
             historyChat = 0
@@ -166,6 +237,12 @@ on loadMore(id) {
 
 func sendMessage() {
     let body = trim(draft)
+    if live && writable() && body != "" && pendingTicket == 0 && selected == historyChat {
+        ticket = ticket + 1
+        pendingTicket = ticket
+        failedSend = false
+        emit("sendText", selected, body, replying, ticket)
+    }
     if !live && (body != "" || fileName() != "") {
         fileError = false
         chats[selected].messages.append(["text": body, "file": fileName(), "at": format.date(now, "time") ?? "", "mine": true])
@@ -176,19 +253,36 @@ func sendMessage() {
     }
 }
 
+on sent(chat, number, success) {
+    if live && chat == selected && pendingTicket == number {
+        pendingTicket = 0
+        failedSend = !success
+        if success {
+            draft = ""
+            cancelReply()
+            scroll.to("history", "bottom")
+        }
+        ui.focus("draft")
+    } else {
+        let saved = first(localDrafts, d => d.chat == chat && d.pending == number)
+        if saved != nil {
+            localDrafts = filter(localDrafts, d => d.chat != chat)
+            if !success {
+                localDrafts.append(["chat": chat, "body": saved.body, "reply": saved.reply,
+                    "excerpt": saved.excerpt, "pending": 0, "failed": true])
+            }
+        }
+    }
+}
+
 on pickedFile(chat, filename) {
     if !live && chat >= 0 && chat < count(chats) { chats[chat].attachment = filename }
 }
 
 on key(name) {
     if name == "escape" {
-        if query != "" { query = "" } else { detail = false }
+        if replying != 0 { cancelReply() } else if query != "" { query = "" } else { detail = false }
     }
-}
-
-component Avatar(chat, diameter) {
-    Text(chat.initials).font(size: diameter * 0.37, weight: .medium).color("#fffffff0").textAlign(.center)
-        .frame(width: diameter, height: diameter).background(chat.tint).cornerRadius(diameter / 2)
 }
 
 HStack(spacing: 0) {
@@ -233,7 +327,7 @@ HStack(spacing: 0) {
                 }
             }.padding(h: 16).frame(height: 52).fillWidth()
             if hasTextFields {
-                SearchFieldFrame(width: max(0, sidebarWidth() - 20), editing: searchFocused || query != "") {
+                SearchFieldFrame(width: max(0, sidebarWidth() - 2 * sidebarInset()), editing: searchFocused || query != "") {
                     TextField("Поиск", text: $query).font(size: 13).id("search").fillWidth()
                         .onFocus { searchFocused = focused }
                 }.onTap { ui.focus("search") }.margin(v: 4)
@@ -251,9 +345,10 @@ HStack(spacing: 0) {
                             ChatRow(chat: localRow(c), selectedRow: active(c), edge: showChat() && visibleChats()[i + 1]?.id == selected)
                                 .hoverColor("#80808018").onTap { openChat(c.id) }.id("chat-\(c.id)")
                         }
-                    }.padding(top: 5, bottom: 64)
-                }.fillHeight().fillWidth().id("chatList")
+                    }.padding(leading: sidebarInset() - 3, trailing: sidebarInset() - 4, top: 5, bottom: 4)
+                }.fillHeight().fillWidth().clip().id("chatList")
                     .loadMore(id: "folderChats", threshold: 560, enabled: live && query == "", token: "\(loadedFolder):\(count(chats))")
+                Spacer().frame(height: 68)
             }
         }.fillHeight().fillWidth()
         }
@@ -268,6 +363,8 @@ HStack(spacing: 0) {
             if showChat() {
             let current = currentChat()
             let items = messages()
+            VStack(spacing: 0) {
+            Spacer().frame(height: headerTop() + 52)
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
                     if !live {
@@ -277,29 +374,54 @@ HStack(spacing: 0) {
                     }.fillWidth()
                     }
                     for m, i in items key (m.id ?? i) {
+                        let read = live ? m.id <= current.outbox : i + 1 < count(items)
+                        let checks = !live || m.sending == ""
                         HStack(alignment: .bottom, spacing: 0) {
                             if m.mine { Spacer() }
                             MessageBubbleMask(incoming: !m.mine, neighbors: bubbleNeighbors(items, i),
+                                              message: m, read: read, checks: checks, mutedInk: muted(),
                                               ink: m.mine ? "#dcf8c6|#2b5278" : surface()) {
+                                if live && (m.reply ?? 0) > 0 {
+                                    let original = quoted(m.reply)
+                                    ReplyHeader(title: original?.mine ? "Вы" : original?.sender == current.id ? current.name : "Ответ",
+                                        excerpt: original == nil ? "Сообщение" : excerpt(original),
+                                        width: max(40, min(280, historyWidth() * 0.78 - 24)))
+                                }
                                 if (m.file ?? "") != "" { Text(m.file).font(.subtitle).lineLimit(2) }
-                                if m.text != "" { Text(m.text).font(size: 15).color("#24303c|#dfe8f1") }
-                                HStack(spacing: 4) {
-                                    Text(m.at).font(size: 11).color(m.mine ? "#448754|#a0d5ff" : muted())
-                                    if m.mine && !live {
-                                        ZStack {
-                                            Path(pathMessageCheckMark1()).fill("#448754|#a0d5ff").frame(width: 12, height: 9)
-                                            if i + 1 < count(items) {
-                                                Path(pathMessageCheckmark2()).fill("#448754|#a0d5ff").frame(width: 10, height: 9).offset(x: 4)
-                                            }
-                                        }.frame(width: 18, height: 12)
+                                if m.above && m.text != "" { Text(m.text).font(size: 15).color("#24303c|#dfe8f1") }
+                                if (m.still ?? 0) > 0 {
+                                    let fit = min(1, min(max(1, min(440, historyWidth() * 0.78) - 24) / m.mw, 400 / m.mh))
+                                    let w = max(1, round(m.mw * fit))
+                                    let h = max(1, round(m.mh * fit))
+                                    MediaBubble(b: ["w": w, "h": h, "cells": [["img": "still:" + str(m.still), "still": true,
+                                        "x": 0, "y": 0, "w": w, "h": h]]])
+                                }
+                                if !m.above && m.text != "" {
+                                    ViewThatFits {
+                                        HStack(spacing: 8, alignment: .bottom) {
+                                            Text(m.text).font(size: 15).color("#24303c|#dfe8f1")
+                                            MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
+                                        }
+                                        VStack(spacing: 1, alignment: .leading) {
+                                            Text(m.text).font(size: 15).color("#24303c|#dfe8f1")
+                                            MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
+                                        }
                                     }
+                                } else {
+                                    MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                 }
                             }.frame(maxWidth: min(440, historyWidth() * 0.78))
+                                .onTap { if live { failedSend = false } }.onDoubleTap { replyTo(m) }
                             if !m.mine { Spacer() }
                         }.fillWidth()
                     }
-                }.padding(top: headerTop() + 62, bottom: hasTextFields && !live ? (fileName() != "" ? 140 : 68) : 14, leading: 14, trailing: 14)
-            }.fillWidth().fillHeight().id("history")
+                }.padding(top: 10, bottom: canCompose() ? 4 : 14, leading: 14, trailing: 14)
+            }.fillWidth().fillHeight().clip().id("history").geometry($historyGeometry)
+            if canCompose() {
+                Spacer().frame(height: composerRowHeight() + 2 * composerBottomInset(composer(), 12)
+                    + (replying != 0 ? 46 : 0) + (fileName() != "" ? 72 : 0) + (failedSend || fileError ? 36 : 0))
+            }
+            }.fillWidth().fillHeight()
             RoundedFill(color: surface(), radius: 24) {
                 HStack(spacing: 9) {
                     if !wide() {
@@ -308,7 +430,7 @@ HStack(spacing: 0) {
                         }.frame(width: 32, height: 36).accessibilityLabel("Назад к чатам")
                             .onTap { detail = false }.id("back")
                     }
-                    Avatar(chat: current, diameter: 36)
+                    Avatar(image: current, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(current.name).font(.subtitle, size: 14, weight: .semibold).color("#263441|#dee7f0").lineLimit(1)
                         if current.status != "" { Text(current.status).font(size: 12).color(muted()) }
@@ -317,9 +439,13 @@ HStack(spacing: 0) {
                     if !live { Text("Демо").font(size: 12).color(muted()) }
                 }.padding(leading: 6, trailing: 16).frame(height: 48).fillWidth()
             }.frame(width: headerWidth(), height: 48).margin(top: headerTop()).offset(x: headerShift()).id("chat-header")
-            if hasTextFields && !live {
+            if canCompose() {
                 VStack(spacing: 0) {
                     Spacer()
+                    if live && replying != 0 {
+                        ComposerAccessoryPreview(title: "Ответ", excerpt: replyText, width: max(64, historyWidth() - 32))
+                            .background(surface()).accessibilityLabel("Отменить ответ").onTap { cancelReply() }.id("reply.cancel")
+                    }
                     if fileName() != "" {
                         HStack {
                             ChatInputStagedTile(s: ["bg": surface()], id: "tile.file", width: 200) {
@@ -332,6 +458,7 @@ HStack(spacing: 0) {
                         }.padding(h: 12).fillWidth()
                     }
                     if fileError { Text("Не удалось открыть выбор файла").padding(6).background(surface()).onTap { fileError = false } }
+                    if failedSend { Text("Не удалось отправить сообщение").padding(6).background(surface()).onTap { failedSend = false } }
                     HStack(spacing: composerGap(composer(), 10)) {
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             ComposerButtonGlyph(attach: true, ink: .text)
@@ -342,14 +469,16 @@ HStack(spacing: 0) {
                             }.id("attach")
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             HStack(spacing: 4) {
-                                TextField("Сообщение", text: $draft).onTap { sendMessage() }.id("draft").fillWidth()
+                                TextField("Сообщение", text: $draft).disabled(pendingTicket != 0).onTap { sendMessage() }.id("draft").fillWidth().frame(height: composerRowHeight())
                                 ComposerButtonGlyph(attach: false, ink: muted())
                                     .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
                             }.padding(leading: composerTextInset(composer())).fillWidth()
-                        }.fillWidth().frame(height: composerRowHeight())
+                        }.fillWidth().frame(height: composerRowHeight()).onTap {
+                            if pendingTicket == 0 { ui.focus("draft") }
+                        }
                         ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
                             capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
-                            .opacity(trim(draft) == "" && fileName() == "" ? 0.55 : 1)
+                            .disabled(pendingTicket != 0).opacity(pendingTicket != 0 || (trim(draft) == "" && fileName() == "") ? 0.55 : 1)
                             .accessibilityLabel("Отправить").onTap { sendMessage() }.id("send")
                     }.padding(h: composerEdge(composer(), 12), v: composerBottomInset(composer(), 12)).fillWidth()
                 }.fillWidth().fillHeight()

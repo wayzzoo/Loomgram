@@ -3,6 +3,22 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- `../adapted/ReplyHeader.loom` specializes the text-only branches of
+  desktop-base `ReplyHeader` and `ComposerAccessoryPreview`, with plain
+  text and the single-color stripe from `chat.input.accessory.view`.
+  The accessory dismisses on tap or Escape; menus, thumbnail, rich spans
+  and cross-chat quotes are unavailable.
+
+- `../adapted/MediaBubble.loom` specializes the `c.still` branch of
+  `skins/desktop-base/components/MediaBubble.loom` to one cell. The native
+  `Media` binding supplies a sized TDLib image. Captions and timestamps
+  remain in the existing message layout. Albums and playback are omitted.
+
+- `../adapted/chatlist.list.loom` uses `ChatRowPortrait.loom` in the
+  visible, unmasked state and `prelude.loom`'s `Avatar` circle branch.
+  Windows uses `Media` for the TDLib thumbnail, with the existing initials
+  underneath while the file is unavailable.
+
 - `auth/` preserves the selected `auth.*` pages from
   `packages/AuthUI/Sources/AuthUI/Loom`, the `auth.loom` family from
   `packages/LoomTelegram/Sources/LoomTelegram/Resources/families` and

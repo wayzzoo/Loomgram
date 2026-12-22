@@ -32,10 +32,14 @@ internal static class ChatBindings
         var preview = LoomArgument.Record(("at", last?.Time ?? ""), ("text", last?.Text ?? ""), ("file", ""));
         return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", initials),
             ("tint", Colors[Math.Abs(row.Id % Colors.Length)]), ("status", ""),
-            ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
+            ("writable", row.SupportsText && row.Allowed), ("outbox", row.Outbox),
+            ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }
 
     internal static LoomArgument Message(MessageRow message) => LoomArgument.Record(
-        ("id", message.Id), ("text", message.Text), ("at", message.Time),
+        ("id", message.Id), ("text", message.Media?.Caption ?? message.Text), ("at", message.Time),
+        ("preview", message.Text), ("reply", message.Reply), ("sending", message.Sending),
+        ("still", (long)(message.Media?.File ?? 0)), ("above", message.Media?.Above ?? false),
+        ("mw", (long)(message.Media?.Width ?? 0)), ("mh", (long)(message.Media?.Height ?? 0)),
         ("mine", message.Mine), ("sender", message.Sender));
 }

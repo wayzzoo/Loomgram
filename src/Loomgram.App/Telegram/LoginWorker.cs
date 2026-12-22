@@ -15,6 +15,12 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
     public void OpenFolder(int id) => commands.Enqueue(store => store.SelectFolder(id));
     public void NextPage(int id) => commands.Enqueue(store => store.NextPage(id));
     public void OpenChat(long id) => commands.Enqueue(store => store.SelectChat(id));
+    public void Older(long id, long oldest) => commands.Enqueue(store => store.Older(id, oldest));
+    public void Viewed(long id, long last) => commands.Enqueue(store => store.Viewed(id, last));
+    public void SendText(long id, string body, long reply, Action<bool> done) =>
+        commands.Enqueue(store => store.SendText(id, body, reply, done));
+    public void DownloadPhoto(int file, Action<string> done) =>
+        commands.Enqueue(store => store.DownloadPhoto(file, done));
     private volatile bool stopping;
     private string password;
 

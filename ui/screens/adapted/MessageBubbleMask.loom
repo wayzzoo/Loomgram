@@ -1,3 +1,5 @@
+import "../telegram/icons.loom"
+
 func bubbleNeighbors(messages, i) {
     let m = messages[i]
     let attached = i > 0 && messages[i - 1].mine == m.mine && (m.mine || messages[i - 1].sender == m.sender)
@@ -5,7 +7,22 @@ func bubbleNeighbors(messages, i) {
     return attached ? (next ? "both" : "bottom") : (next ? "top" : "none")
 }
 
-component MessageBubbleMask(incoming, neighbors, ink) {
+component MessageStamp(m, read, checks, mutedInk) {
+    HStack(spacing: 4, alignment: .center) {
+        Text(m.at).font(size: 11).lineLimit(1).color(m.mine ? "#448754|#a0d5ff" : mutedInk)
+        if m.sending == "messageSendingStateFailed" { Text("Не отправлено").font(size: 11).color(.text) }
+        if m.mine && checks {
+            ZStack {
+                Path(pathMessageCheckMark1()).fill("#448754|#a0d5ff").frame(width: 12, height: 9)
+                if read {
+                    Path(pathMessageCheckmark2()).fill("#448754|#a0d5ff").frame(width: 10, height: 9).offset(x: 4)
+                }
+            }.frame(width: 16, height: 12)
+        }
+    }
+}
+
+component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mutedInk) {
     let radius = 16
     let small = 8
     let attached = neighbors == "both" || neighbors == "bottom"
@@ -18,8 +35,11 @@ component MessageBubbleMask(incoming, neighbors, ink) {
                 .fill(ink).frame(width: 20.75, height: 14)
                 .scale(x: incoming ? -1 : 1, y: 1).offset(x: incoming ? -4.75 : 4.75)
         }
-        VStack(alignment: .trailing, spacing: 2) { content }
-            .padding(h: 12, v: 7).background(ink)
+        ZStack(alignment: .bottomTrailing) {
+            VStack(alignment: .leading, spacing: 3) { content }
+            MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+        }
+            .padding(h: 11, v: 6).background(ink)
             .cornerRadius(topLeading: incoming ? top : radius, topTrailing: incoming ? radius : top,
                           bottomLeading: incoming ? outer : radius, bottomTrailing: incoming ? radius : outer)
     }

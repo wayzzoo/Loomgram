@@ -15,6 +15,7 @@ public partial class App : Application
         window = System.Environment.GetCommandLineArgs() switch
         {
 #if DEBUG
+            [_, "--photo-preview"] => PhotoPreview.Open(),
             [_, "--auth-preview"] => new LoginWindow(null),
 #endif
             [_, "--login", var config] => new LoginWindow(System.IO.Path.GetFullPath(config)),

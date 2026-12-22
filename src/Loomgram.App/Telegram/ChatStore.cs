@@ -7,11 +7,14 @@ using System.Text.Json.Nodes;
 namespace Loomgram.Telegram;
 
 internal sealed record FolderRow(int Id, string Title, int Unread);
-internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview)
+internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
+    bool SupportsText, bool Allowed, long Outbox)
 {
     public override string ToString() => nameof(ChatRow);
 }
-internal sealed record MessageRow(long Id, string Text, string Time, bool Mine, long Sender)
+internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
+internal sealed record MessageRow(long Id, string Text, string Time, bool Mine, long Sender,
+    Still Media, bool Ephemeral, string Sending, long Reply)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -22,6 +25,7 @@ internal sealed class ChatStore(Action<JsonObject> send)
 {
     private const int PageSize = 100, HistoryLimit = 50;
     private readonly Dictionary<long, ChatRow> chats = new();
+    private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
     private readonly Dictionary<int, Dictionary<long, long>> positions = new();
     private readonly Dictionary<int, int> unread = new();
     private readonly List<(int Id, string Title)> folders = [(0, "Все чаты")];
@@ -30,6 +34,11 @@ internal sealed class ChatStore(Action<JsonObject> send)
     private int folder;
     private int visibleLimit = PageSize;
     private long chat, serial, listRequest, historyRequest;
+    private int historyTarget;
+    private bool exhausted;
+    private long viewed;
+    private readonly Dictionary<long, (long Chat, Action<bool> Done)> sends = new();
+    private readonly Dictionary<(long Chat, long Message), Action<bool>> pending = new();
     private bool ready;
     public bool Dirty { get; private set; }
 
@@ -107,6 +116,9 @@ internal sealed class ChatStore(Action<JsonObject> send)
     private void ClearHistory()
     {
         chat = historyRequest = 0;
+        historyTarget = HistoryLimit;
+        exhausted = false;
+        viewed = 0;
         history.Clear();
     }
 
@@ -118,13 +130,61 @@ internal sealed class ChatStore(Action<JsonObject> send)
         RequestHistory(0);
     }
 
+    public void Older(long id, long oldest)
+    {
+        if (id != chat || chat == 0 || exhausted || historyRequest != 0 ||
+            history.Count == 0 || history.First().Key != oldest) return;
+        historyTarget = history.Count + HistoryLimit;
+        RequestHistory(oldest);
+    }
+
+    public void Viewed(long id, long last)
+    {
+        if (id != chat || chat == 0 || last <= viewed || history.Count == 0 ||
+            history.Last().Key != last || history[last].Ephemeral || history[last].Mine ||
+            chats[id].Unread == 0) return;
+        viewed = last;
+        send(new JsonObject
+        {
+            ["@type"] = "viewMessages", ["chat_id"] = id, ["message_ids"] = new JsonArray(JsonValue.Create(last)),
+            ["source"] = new JsonObject { ["@type"] = "messageSourceChatHistory" }, ["force_read"] = true
+        });
+    }
+
+    public void SendText(long id, string body, long reply, Action<bool> done)
+    {
+        if (!ready || id == 0 || id != chat || !chats.TryGetValue(id, out var row) ||
+            !row.SupportsText || !row.Allowed || string.IsNullOrWhiteSpace(body) ||
+            (reply != 0 && (!history.TryGetValue(reply, out var target) || target.Sending != "" || target.Ephemeral)) ||
+            sends.Values.Any(s => s.Chat == id) || pending.Keys.Any(s => s.Chat == id))
+        {
+            done(false);
+            return;
+        }
+        long request = --serial;
+        sends.Add(request, (id, done));
+        send(new JsonObject
+        {
+            ["@type"] = "sendMessage", ["@extra"] = request, ["chat_id"] = id,
+            ["reply_to"] = reply == 0 ? null : new JsonObject
+            {
+                ["@type"] = "inputMessageReplyToMessage", ["message_id"] = reply
+            },
+            ["input_message_content"] = new JsonObject
+            {
+                ["@type"] = "inputMessageText", ["clear_draft"] = false,
+                ["text"] = new JsonObject { ["@type"] = "formattedText", ["text"] = body, ["entities"] = new JsonArray() }
+            }
+        });
+    }
+
     private void RequestHistory(long before)
     {
         historyRequest = --serial;
         send(new JsonObject
         {
             ["@type"] = "getChatHistory", ["chat_id"] = chat, ["from_message_id"] = before,
-            ["offset"] = 0, ["limit"] = HistoryLimit - history.Count, ["only_local"] = false,
+            ["offset"] = 0, ["limit"] = Math.Min(HistoryLimit + 1, historyTarget - history.Count + (before == 0 ? 0 : 1)), ["only_local"] = false,
             ["@extra"] = historyRequest
         });
     }
@@ -145,20 +205,90 @@ internal sealed class ChatStore(Action<JsonObject> send)
         };
     }
 
+    private static Still ReadStill(JsonNode content, bool ephemeral)
+    {
+        if (ephemeral || (bool?)content?["has_spoiler"] == true || (bool?)content?["is_secret"] == true)
+            return null;
+        bool video = (string)content?["@type"] == "messageVideo";
+        JsonNode size;
+        if (video)
+            size = content["video"]?["thumbnail"];
+        else if ((string)content?["@type"] == "messagePhoto" && content["photo"]?["sizes"] is JsonArray sizes)
+            size = sizes.Where(s => s?["photo"] != null && (int)s["width"] > 0 && (int)s["height"] > 0)
+                .OrderBy(s => Math.Abs(Math.Max((int)s["width"], (int)s["height"]) - 800)).FirstOrDefault();
+        else return null;
+        var source = size?[video ? "file" : "photo"];
+        if (source == null || (long?)source["size"] > 4194304 || (long?)source["expected_size"] > 4194304)
+            return null;
+        int width = (int)size["width"], height = (int)size["height"];
+        if (width <= 0 || height <= 0 || width > 4096 || height > 4096) return null;
+        string caption = (string)content["caption"]?["text"] ?? "";
+        if (video) caption = caption.Length == 0 ? "Видео" : "Видео\n" + caption;
+        return new Still((int)source["id"], width, height, caption, (bool?)content["show_caption_above_media"] == true);
+    }
+
     private static MessageRow ReadMessage(JsonNode message)
     {
         if (message == null) return null;
         var sender = message["sender_id"];
+        bool ephemeral = message["self_destruct_type"] != null;
         var time = DateTimeOffset.FromUnixTimeSeconds((long)message["date"]).ToLocalTime();
         return new MessageRow((long)message["id"], Text(message["content"]),
             time.ToString(time.Date == DateTime.Today ? "HH:mm" : "dd.MM.yy HH:mm", CultureInfo.InvariantCulture),
-            (bool)message["is_outgoing"], (long?)sender?["user_id"] ?? (long?)sender?["chat_id"] ?? 0);
+            (bool)message["is_outgoing"], (long?)sender?["user_id"] ?? (long?)sender?["chat_id"] ?? 0,
+            ReadStill(message["content"], ephemeral), ephemeral, (string)message["sending_state"]?["@type"] ?? "",
+            (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
+                (long?)message["reply_to"]?["message_id"] ?? 0 : 0);
+    }
+
+    private static int SmallPhoto(JsonNode photo) => (int?)photo?["small"]?["id"] ?? 0;
+
+    public void DownloadPhoto(int file, Action<string> done)
+    {
+        if (!ready || file <= 0 || (!chats.Values.Any(c => c.Photo == file) &&
+            !history.Values.Any(m => m.Media?.File == file)))
+        {
+            done(null);
+            return;
+        }
+        long request = --serial;
+        downloads.Add(request, (file, done));
+        send(new JsonObject
+        {
+            ["@type"] = "downloadFile", ["@extra"] = request, ["file_id"] = file,
+            ["priority"] = 4, ["offset"] = 0, ["limit"] = 0, ["synchronous"] = true
+        });
     }
 
     public void Apply(JsonObject update)
     {
         string kind = (string)update["@type"];
         long request = (long?)update["@extra"] ?? 0;
+        if (request < 0 && sends.Remove(request, out var outgoing))
+        {
+            if (kind != "message" || (long?)update["chat_id"] != outgoing.Chat)
+            {
+                outgoing.Done(false);
+                return;
+            }
+            var sent = ReadMessage(update);
+            if (sent.Sending == "messageSendingStatePending")
+                pending[(outgoing.Chat, sent.Id)] = outgoing.Done;
+            else outgoing.Done(sent.Sending == "");
+            if (outgoing.Chat == chat)
+            {
+                history[sent.Id] = sent;
+                Dirty = true;
+            }
+            return;
+        }
+        if (request < 0 && downloads.Remove(request, out var download))
+        {
+            var local = update["local"];
+            download.Done(kind == "file" && (int?)update["id"] == download.File &&
+                (bool?)local?["is_downloading_completed"] == true ? (string)local["path"] : null);
+            return;
+        }
         if (request < 0 && request == listRequest)
         {
             listRequest = 0;
@@ -175,7 +305,8 @@ internal sealed class ChatStore(Action<JsonObject> send)
                 int previous = history.Count;
                 foreach (var row in rows)
                     if ((long)row["chat_id"] == chat) history.TryAdd((long)row["id"], ReadMessage(row));
-                if (history.Count > previous && history.Count < HistoryLimit)
+                if (history.Count == previous) exhausted = true;
+                else if (history.Count < historyTarget)
                     RequestHistory(history.First().Key);
             }
             Dirty = true;
@@ -199,8 +330,17 @@ internal sealed class ChatStore(Action<JsonObject> send)
             case "updateNewChat":
                 var c = update["chat"];
                 id = (long)c["id"];
-                chats[id] = new ChatRow(id, (string)c["title"] ?? "", (int)c["unread_count"], ReadMessage(c["last_message"]));
+                var type = (string)c["type"]?["@type"];
+                bool supports = type is "chatTypePrivate" or "chatTypeBasicGroup" ||
+                    (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false &&
+                     (bool?)c["view_as_topics"] != true);
+                chats[id] = new ChatRow(id, (string)c["title"] ?? "", (int)c["unread_count"],
+                    ReadMessage(c["last_message"]), SmallPhoto(c["photo"]), supports,
+                    (bool?)c["permissions"]?["can_send_basic_messages"] == true, (long?)c["last_read_outbox_message_id"] ?? 0);
                 ReplacePositions(id, c["positions"]);
+                break;
+            case "updateChatPhoto" when current != null:
+                chats[id] = current with { Photo = SmallPhoto(update["photo"]) };
                 break;
             case "updateChatPosition":
                 Position(id, update["position"]);
@@ -218,8 +358,17 @@ internal sealed class ChatStore(Action<JsonObject> send)
             case "updateChatReadInbox" when current != null:
                 chats[id] = current with { Unread = (int)update["unread_count"] };
                 break;
+            case "updateChatPermissions" when current != null:
+                chats[id] = current with { Allowed = (bool)update["permissions"]["can_send_basic_messages"] };
+                break;
+            case "updateChatReadOutbox" when current != null:
+                chats[id] = current with { Outbox = (long)update["last_read_outbox_message_id"] };
+                break;
             case "updateNewMessage" or "updateMessageSendSucceeded" or "updateMessageSendFailed":
                 var message = update["message"];
+                if ((long?)update["old_message_id"] is long temporary &&
+                    pending.Remove(((long)message["chat_id"], temporary), out var done))
+                    done(kind == "updateMessageSendSucceeded");
                 if (chat == 0 || (long)message["chat_id"] != chat) return;
                 if ((long?)update["old_message_id"] is long old) history.Remove(old);
                 history[(long)message["id"]] = ReadMessage(message);
@@ -228,11 +377,13 @@ internal sealed class ChatStore(Action<JsonObject> send)
                 long mid = (long)update["message_id"];
                 var text = Text(update["new_content"]);
                 if (current.Preview?.Id == mid) chats[id] = current with { Preview = current.Preview with { Text = text } };
-                if (chat == id && history.TryGetValue(mid, out var existing)) history[mid] = existing with { Text = text };
+                if (chat == id && history.TryGetValue(mid, out var existing))
+                    history[mid] = existing with { Text = text, Media = ReadStill(update["new_content"], existing.Ephemeral) };
                 break;
             case "updateDeleteMessages" when current != null:
                 foreach (var deleted in update["message_ids"].AsArray())
                 {
+                    if (pending.Remove((id, (long)deleted), out var cancelled)) cancelled(false);
                     if (chat == id) history.Remove((long)deleted);
                     if (current.Preview?.Id == (long)deleted) chats[id] = current with { Preview = null };
                 }
@@ -249,7 +400,6 @@ internal sealed class ChatStore(Action<JsonObject> send)
         var rows = Orders(folder).Where(p => chats.ContainsKey(p.Key)).OrderByDescending(p => p.Value)
             .ThenByDescending(p => p.Key).Take(visibleLimit).Select(p => chats[p.Key]).ToArray();
         if (chat != 0 && !rows.Any(c => c.Id == chat)) ClearHistory();
-        while (history.Count > HistoryLimit) history.Remove(history.First().Key);
         return new ChatSnapshot(tabs, folder, rows, chat, history.Values.ToArray());
     }
 }
