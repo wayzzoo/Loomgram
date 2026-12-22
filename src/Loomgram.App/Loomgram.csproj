@@ -18,9 +18,13 @@
     <RuntimeSources>$(Engine)\windows\presenter\app\Loom</RuntimeSources>
     <PageSource>$(MSBuildProjectDirectory)\..\..\ui\screens\chats.loom</PageSource>
     <PageOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\chats.loomp</PageOutput>
+    <AuthOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\auth.loomp</AuthOutput>
+    <TdDir Condition="'$(TdDir)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\TdProbe-17568637004</TdDir>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="SkiaSharp.Skottie" Version="3.119.4" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
@@ -29,6 +33,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4129.50" />
     <Compile Include="$(RuntimeSources)\*.cs;$(RuntimeSources)\Modern\*.cs" />
     <Content Include="Fonts/OpenSans.ttc;Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="LICENSE.QRCoder.txt;LICENSE.SkiaSharp.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(Engine)\target\debug\loom_presenter.dll" Link="loom_presenter.dll" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(Engine)\LICENSE" Link="LICENSE.loom-rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../ui/screens/telegram/LICENSE" Link="LICENSE.telegram-macos.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -36,7 +41,16 @@
     <TelegramModule Include="../../ui/screens/telegram/*.loom;../../ui/screens/adapted/*.loom" />
     <Content Include="../../ui/screens/telegram/tabs/*.tgs" Link="ui/screens/telegram/tabs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PageOutput)" Link="chats.loomp" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(AuthOutput)" Link="auth.loomp" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../ui/screens/telegram/auth/*.tgs" Link="ui/screens/telegram/auth/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Condition="Exists('$(TdDir)\tdjson.dll')" Include="$(TdDir)\tdjson.dll;$(TdDir)\libcrypto-3-x64.dll;$(TdDir)\libssl-3-x64.dll;$(TdDir)\libz.dll;$(TdDir)\LICENSE.*.txt;$(TdDir)\td-revision.txt" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="CompileLogin" BeforeTargets="PrepareForBuild"
+          Inputs="../../ui/screens/auth.loom;../../ui/screens/telegram/auth/AuthField.loom;$(Engine)\target\debug\loom-compile.exe"
+          Outputs="$(AuthOutput)">
+    <MakeDir Directories="$(MSBuildProjectDirectory)\obj\$(Configuration)\loom" />
+    <Exec Command="&quot;$(Engine)\target\debug\loom-compile.exe&quot; -o &quot;$(AuthOutput)&quot; &quot;$(MSBuildProjectDirectory)\..\..\ui\screens\auth.loom&quot;" />
+  </Target>
   <Target Name="CompileChats" BeforeTargets="PrepareForBuild"
           Inputs="$(PageSource);@(TelegramModule);$(Engine)\target\debug\loom-compile.exe"
           Outputs="$(PageOutput)">

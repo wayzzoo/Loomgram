@@ -149,6 +149,72 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   The runtime test covers filtering and the appearance event. Set the first
   explicit development version to `0.0.1-alpha` for the next Windows build.
 
-Next: resolve the settings prelude and host bindings. Verify window resizing
+- [Run 51092378807](https://github.com/wayzzoo/Loomgram/actions/runs/51092378807)
+  built `0.0.1-alpha+5fcc1db`. Verified artifact 17560768227 and its manifest,
+  launched the EXE, and confirmed native caption hit tests, maximize and restore.
+  PrintWindow shows light strips along the resize borders. Verify whether
+  these appear on screen before judging the rounded window.
+
+- Confirmed visible gray strips from the extra resize regions. Removed them
+  and applied the new clip to a separate running alpha window. The strips
+  disappeared; hit tests showed the previous resize targets lay outside the
+  clip. Added internal 5-DIP WinUI border regions for the sides and bottom.
+  Rebuild and verify resizing before shipping this change.
+
+- The owner's desktop capture still showed an outer frame after clipping.
+  Removed custom window regions and resize strips. Use Windows 11 rounding
+  and no DWM border color. Only the sidebar's inner corners have a Loom radius.
+  In a separate pre-region WinUI host, DWM excluded 7 pixels per side and
+  bottom from the visible bounds and hit tests retained native resizing.
+  Four chat tests passed. Rebuild the current host and check on the desktop;
+  PrintWindow alone does not capture the outer composition.
+
+- Imported pinned AuthUI pages and desktop skin sources. Only the loading
+  page compiles with its standard prelude branch. See COMPATIBILITY.md.
+  No login screen was mounted or previewed.
+- Added an inactive TDLib JSON C API adapter and authorization state handler
+  for phone, QR updates, Telegram/SMS codes and passwords. The modern C ABI
+  avoids a C++/CLI bridge; JSON conversion costs remain unmeasured. Checked
+  constructor names against `td_api.tl` at the TDLib pin. A single worker
+  must pump `Receive` until closed, including after requesting shutdown.
+  No worker, API credential provisioning or UI binding is active. The app
+  still launches only local fixtures. No account or network login was used.
+- Tested Windows current-user DPAPI database key persistence and missing-key
+  rejection under a temporary project directory with Windows PowerShell.
+  Development and release profiles have separate roots. This protects the
+  database key only, not downloaded files. The .NET 10 SDK and a verified
+  x64 `tdjson.dll` are absent locally. The new package restore, full C#
+  compilation, TDLib lifecycle and live authorization remain unverified.
+
+- Prepared a separate `tests/TdProbe` executable for a single pre-login
+  `getCountryCode` request against production DCs in a disposable profile.
+  The local DPAPI file uses the documented Telegram Desktop test sample;
+  verified its round trip and Git exclusion. No credentials in the project
+  or deployment package. The app still requires its own API registration.
+  No probe compilation, network request to Telegram or account login yet.
+  A successful pre-login response would not verify login eligibility.
+
+- Started [TDLib probe run 51099860911](https://github.com/wayzzoo/Loomgram/actions/runs/51099860911)
+  on the separate `td-probe` branch at `a8bff42`. CI builds the pinned
+  Windows library and starts the standalone probe offline without credentials.
+  Prepared an ignored PowerShell helper for the owner's existing API pair,
+  tested with synthetic values only. Native build and connectivity pending.
+
+- Run 51099860911 succeeded. Verified artifact `17568637004`, its TDLib pin
+  and runtime checksums. The standalone probe passed offline startup and
+  shutdown, then received a production `getCountryCode` response using the
+  owner's local DPAPI configuration. This checks pre-login connectivity only.
+  No account login, code request or chat access occurred. The WinUI app
+  remains disconnected.
+
+- Added a standalone login mode to the WinUI host. A single TDLib worker
+  requests QR authentication and handles a password challenge. Successful
+  authorization closes the login window and TDLib; no live chat UI yet.
+  The adapted QR and password branches compile. A synthetic Loom test passed
+  for navigation, field clearing and submission locking. Native build, QR
+  decoding, visual comparison and the live account flow remain unverified.
+
+Next: verify the WinUI login preview and resolve the remaining original
+AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
 input, shutdown and additional DPI scales during interactive testing.

@@ -5,14 +5,21 @@ namespace Loomgram;
 
 public partial class App : Application
 {
-    private MainWindow window;
+    private Window window;
 
     public App() => InitializeComponent();
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         LoomPages.UseFonts("Fonts/OpenSans.ttc");
-        window = new MainWindow();
+        window = System.Environment.GetCommandLineArgs() switch
+        {
+#if DEBUG
+            [_, "--auth-preview"] => new LoginWindow(null),
+#endif
+            [_, "--login", var config] => new LoginWindow(System.IO.Path.GetFullPath(config)),
+            _ => new MainWindow()
+        };
         window.Activate();
     }
 }
