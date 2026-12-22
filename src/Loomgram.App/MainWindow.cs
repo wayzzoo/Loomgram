@@ -15,6 +15,12 @@ internal sealed partial class MainWindow : Window
     private readonly Grid root = new();
     private readonly LoomPresenter presenter = new();
     private readonly ChatsView page;
+    private (long Height, long Right) captionInsets;
+    private readonly Grid dragArea = new()
+    {
+        VerticalAlignment = VerticalAlignment.Top,
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+    };
 
     public MainWindow()
     {
@@ -23,11 +29,50 @@ internal sealed partial class MainWindow : Window
         Content = root;
         page = new ChatsView(ToggleTheme);
         root.Children.Add(presenter.Element);
+        if (AppWindowTitleBar.IsCustomizationSupported())
+        {
+            ExtendsContentIntoTitleBar = true;
+            root.Children.Add(dragArea);
+            SetTitleBar(dragArea);
+            root.SizeChanged += OnRootSizeChanged;
+            root.Loaded += OnRootLoaded;
+        }
         root.ActualThemeChanged += ApplyTheme;
         Closed += OnClosed;
         ApplyTheme(root, null);
         presenter.Open(page);
         page.SetTheme(root.ActualTheme == ElementTheme.Dark);
+        UpdateCaptionLayout();
+    }
+
+    private void OnRootSizeChanged(object sender, SizeChangedEventArgs args) => UpdateCaptionLayout();
+
+    private void OnRootLoaded(object sender, RoutedEventArgs args)
+    {
+        root.Loaded -= OnRootLoaded;
+        root.XamlRoot.Changed += OnXamlRootChanged;
+        UpdateCaptionLayout();
+    }
+
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateCaptionLayout();
+
+    private void UpdateCaptionLayout()
+    {
+        if (!ExtendsContentIntoTitleBar || !page.IsOpen)
+            return;
+
+        var bar = AppWindow.TitleBar;
+        double scale = root.XamlRoot?.RasterizationScale ?? 1;
+        double height = bar.Height > 0 ? Math.Ceiling(bar.Height / scale) : 32;
+        double right = bar.RightInset > 0 ? Math.Ceiling(bar.RightInset / scale) : 138;
+        double left = root.ActualWidth >= 680 ? 324 : 0;
+        dragArea.Height = height;
+        dragArea.Margin = new Thickness(left, 0, right, 0);
+        if (captionInsets != ((long)height, (long)right))
+        {
+            captionInsets = ((long)height, (long)right);
+            page.SetCaptionInsets(captionInsets.Height, captionInsets.Right);
+        }
     }
 
     [DllImport("user32.dll")]
@@ -38,6 +83,15 @@ internal sealed partial class MainWindow : Window
 
     private void ApplyWindowChrome(bool dark)
     {
+        if (ExtendsContentIntoTitleBar)
+        {
+            var bar = AppWindow.TitleBar;
+            bar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+            bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+            bar.ButtonForegroundColor = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+            bar.ButtonInactiveForegroundColor = dark
+                ? Color.FromArgb(255, 164, 182, 199) : Color.FromArgb(255, 74, 91, 102);
+        }
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
             return;
 
@@ -48,7 +102,8 @@ internal sealed partial class MainWindow : Window
         var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
         DwmSetWindowAttribute(window, cornerPreference, round, sizeof(int));
         DwmSetWindowAttribute(window, useImmersiveDarkMode, dark ? 1 : 0, sizeof(int));
-        DwmSetWindowAttribute(window, captionColor, dark ? 0x362b20 : 0xffffff, sizeof(int));
+        if (!ExtendsContentIntoTitleBar)
+            DwmSetWindowAttribute(window, captionColor, dark ? 0x362b20 : 0xffffff, sizeof(int));
     }
 
     private void SetInitialBounds()
@@ -93,6 +148,13 @@ internal sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        if (ExtendsContentIntoTitleBar)
+        {
+            root.Loaded -= OnRootLoaded;
+            if (root.XamlRoot is { } xamlRoot)
+                xamlRoot.Changed -= OnXamlRootChanged;
+            root.SizeChanged -= OnRootSizeChanged;
+        }
         root.ActualThemeChanged -= ApplyTheme;
         root.Children.Remove(presenter.Element);
         presenter.Dispose();
@@ -113,6 +175,12 @@ internal sealed class ChatsView(Action toggleTheme) : LoomView
     }
 
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
+
+    public void SetCaptionInsets(long height, long right)
+    {
+        Set("captionHeight"u8, height);
+        Set("captionRight"u8, right);
+    }
 
     protected override void OnEvent(in LoomEvent e)
     {
