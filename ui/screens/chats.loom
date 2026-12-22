@@ -362,6 +362,23 @@ on pickedFile(chat, filename) {
     if !live && chat >= 0 && chat < count(chats) { chats[chat].attachment = filename }
 }
 
+on shortcut(command) {
+    if command == "latest" {
+        if showChat() {
+            restoreDistance = -1
+            scroll.to("history", "bottom", false)
+        }
+        return
+    }
+    let tab = command == "find" ? "chats" : command
+    if mainTab != tab {
+        mainTab = tab
+        emit("sidebarTab", tab)
+    }
+    if !wide() { detail = false }
+    if command == "find" && hasTextFields { ui.focus("search") }
+}
+
 on key(name) {
     if name == "escape" {
         if replying != 0 { cancelReply() } else if query != "" {

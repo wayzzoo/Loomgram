@@ -83,6 +83,9 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   `chatlist.row-fields.loom`. `ChatListRowContent` and `ListHighlight` are
   unchanged desktop-base components. `ChatRowSummary`, `ChatRowPortrait`
   and `UnreadCount` omit masks and glass and use fixture text and colors.
+  On 2026-12-23 the detailed row gained `ChatListOnlineDot` and the
+  sent/read branches of `ChatListDelivery` from `families/chatList.loom`.
+  The paths are already in screen coordinates, so the AppKit flip is absent.
 - `packages/ChatUI/Sources/ChatUI/Loom`: unchanged bar, motion and date
   modules. `../adapted/chat.input.send.view.loom` substitutes local icon
   sizing and record merging.

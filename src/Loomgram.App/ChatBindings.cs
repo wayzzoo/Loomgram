@@ -64,6 +64,7 @@ internal static class ChatBindings
             ("at", last == null ? "" : FormatChatDate(last.Time)),
             ("text", row.Activity != "" ? row.Activity : last?.Text ?? ""),
             ("sender", row.Activity == "" ? last?.Author ?? "" : ""),
+            ("delivery", last is { Mine: true, Sending: "" } ? last.Id <= row.Outbox ? "read" : "sent" : ""),
             ("file", "")
         );
         return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", Initials(row.Title)),
@@ -72,6 +73,7 @@ internal static class ChatBindings
             ("cloudDraft", row.Activity == "" ? row.Draft : ""),
             ("tint", Colors[Math.Abs(row.Id % Colors.Length)]), ("status", row.Status),
             ("activeNow", row.Activity != "" || row.Status == "в сети"),
+            ("online", row.Status == "в сети"),
             ("writable", row.SupportsText && row.Allowed), ("outbox", row.Outbox),
             ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }

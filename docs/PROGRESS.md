@@ -387,6 +387,11 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   loading. Five Loom tests passed. No calling, grouping or delete actions.
   Native comparison and real-account checks are pending.
 
+- 2026-12-23: Reused the detailed list's delivery and online indicators.
+  Added WinUI keyboard accelerators. The animated jump missed the bottom
+  in the runtime test; the immediate jump passed. All five checks and x64
+  Debug build passed. Native keyboard focus and icon appearance unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

@@ -149,6 +149,14 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     assert_eq!(state(&view, "mainTab"), &Value::string("calls"));
     assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
         loom_page::view::Event::Named { name, .. } if &*name == "moreCalls")));
+    assert!(view.send("shortcut", &[Value::string("find")]));
+    view.update(26.);
+    assert_eq!(state(&view, "mainTab"), &Value::string("chats"));
+    assert_eq!(state(&view, "selected"), &Value::Int(chat));
+    assert!(view.send("shortcut", &[Value::string("latest")]));
+    view.update(27.);
+    view.update(28.);
+    assert!(distance(&view) <= 1.);
 }
 
 #[test]

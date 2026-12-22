@@ -1,6 +1,7 @@
 import "../telegram/ChatListRowContent.loom"
 import "../telegram/ListHighlight.loom"
 import "../telegram/sidebar-icons.loom"
+import "../telegram/icons.loom"
 
 func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : count > 1 ? str(count)
     : mention || (count == 1 && transfer) ? "" : count == 1 ? "1" : markedUnread ? " " : ""
@@ -11,6 +12,8 @@ func localRow(c, active) = [
     "text": !active && (c.cloudDraft ?? "") != "" ? c.cloudDraft : c.messages.last.text == "" ? c.messages.last.file : c.messages.last.text,
     "sender": !active && (c.cloudDraft ?? "") != "" ? "Черновик" : c.messages.last.sender ?? "",
     "pinned": c.pinned == true, "muted": c.muted == true,
+    "online": c.online == true,
+    "delivery": !active && (c.cloudDraft ?? "") != "" ? "" : c.messages.last.delivery ?? "",
     "badge": unreadBadge(c.unread, c.marked == true, false, false)
 ]
 
@@ -36,11 +39,31 @@ component ChatRowPortrait(image) {
     Avatar(image: image, size: 50)
 }
 
+component ChatListOnlineDot(active) {
+    ZStack {
+        Circle().frame(width: 12, height: 12).fill(active ? "#5298cb|#406da0" : "#ffffff|#202b36")
+        Circle().frame(width: 8, height: 8).fill(active ? "#fff" : .accent)
+    }.frame(width: 12, height: 12).accessibility(role: "none")
+}
+
+component ChatListDelivery(image, active) {
+    let ink = active ? "#fff" : .accent
+    ZStack(alignment: .topLeading) {
+        Path(pathMessageCheckMark1()).fill(ink).frame(width: 12, height: 12)
+        if image == "read" {
+            Path(pathMessageCheckmark2()).fill(ink).frame(width: 12, height: 12).margin(leading: 4)
+        }
+    }.frame(width: image == "read" ? 16 : 12, height: 12)
+}
+
 component ChatTitleLine(chat, active, date) {
     HStack(spacing: 0, alignment: .center) {
         Text(chat.title).font(.subtitle, size: 14, weight: .semibold).color(active ? "#f5f9ff" : "#263441|#dee7f0").lineLimit(1).margin(trailing: 4)
         if chat.muted { DialogMuteIcon(ink: active ? "#ffffff" : "#768592|#9caec0").opacity(0.6) }
         Spacer()
+        if chat.delivery != "" {
+            ChatListDelivery(image: chat.delivery, active: active).margin(leading: chat.delivery == "sent" ? 2 : 0, trailing: 2)
+        }
         Text(date).font(size: 12).color(active ? "#ffffffc2" : "#708090|#98aaba").lineLimit(1).priority(1)
     }.padding(trailing: 2).frame(height: 17).fillWidth()
 }
@@ -68,6 +91,7 @@ component ChatRow(chat, selectedRow, edge, hovered) {
             slot detailed {
                 if active || hovered { ListHighlight(variant: .row, fill: active ? "#5298cb|#406da0" : "#80808018") }
                 ChatRowPortrait(image: chat.avatar).margin(leading: 10, top: 10).id("avatar-" + chat.id)
+                if chat.online { ChatListOnlineDot(active: active).margin(leading: 45, top: 48) }
                 ChatRowSummary(inset: chat.inset) {
                     ChatTitleLine(chat: chat, active: active, date: chat.date)
                     HStack(spacing: hasSender ? 3 : 0, alignment: .top) {

@@ -49,6 +49,12 @@ internal sealed partial class MainWindow : Window
         Closed += OnClosed;
         ApplyTheme(root, null);
         presenter.Open(page);
+        AddShortcut(Windows.System.VirtualKey.F, "find");
+        AddShortcut(Windows.System.VirtualKey.Number1, "contacts");
+        AddShortcut(Windows.System.VirtualKey.Number2, "calls");
+        AddShortcut(Windows.System.VirtualKey.Number3, "chats");
+        AddShortcut(Windows.System.VirtualKey.Number4, "settings");
+        AddShortcut(Windows.System.VirtualKey.End, "latest");
         root.PointerWheelChanged += (_, args) =>
         {
             if (!page.IsOpen || args.KeyModifiers != Windows.System.VirtualKeyModifiers.None) return;
@@ -67,6 +73,25 @@ internal sealed partial class MainWindow : Window
 #endif
         page.SetTheme(root.ActualTheme == ElementTheme.Dark);
         UpdateCaptionLayout();
+    }
+
+    private void AddShortcut(Windows.System.VirtualKey key, string command)
+    {
+        var shortcut = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
+        {
+            Key = key, Modifiers = Windows.System.VirtualKeyModifiers.Control
+        };
+        shortcut.Invoked += (_, args) =>
+        {
+            if (!page.IsOpen) return;
+            if (command == "latest" &&
+                Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root.XamlRoot) is TextBox or RichEditBox)
+                return;
+            page.Shortcut(command);
+            args.Handled = true;
+        };
+        root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+        root.KeyboardAccelerators.Add(shortcut);
     }
 
     internal void Display(ChatSnapshot snapshot)
@@ -255,6 +280,12 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     }
 
     public void Active(bool value) => Set("windowActive"u8, value);
+
+    public unsafe void Shortcut(string command)
+    {
+        LoomValue arg = LoomValue.From(Arena.String(command));
+        Send("shortcut"u8, &arg, 1);
+    }
 
     public unsafe void Wheel(double x, double y, int delta)
     {
