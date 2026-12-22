@@ -137,6 +137,18 @@ fn live_folders_route_by_id_and_ignore_late_history() {
         args == [Value::Int(42)])));
     assert!(view.send("contactReady", &[Value::Int(999)]));
     assert_eq!(state(&view, "selected"), &Value::Int(chat));
+    assert!(view.tap("tabs.item.calls"));
+    let call = record(&[("id", Value::string("42:1")), ("name", Value::string("Contact")),
+        ("initials", Value::string("C")), ("status", Value::string("Missed")),
+        ("failed", Value::Bool(true)), ("date", Value::string("12:00")),
+        ("tint", Value::string("#4097c9")), ("photo", Value::Int(0))]);
+    assert!(view.send("callsLoaded", &[Value::list(vec![call]), Value::Bool(true),
+        Value::Bool(true), Value::Bool(false)]));
+    view.update(24.);
+    view.update(25.);
+    assert_eq!(state(&view, "mainTab"), &Value::string("calls"));
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, .. } if &*name == "moreCalls")));
 }
 
 #[test]

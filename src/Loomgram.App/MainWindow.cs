@@ -293,6 +293,16 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[0] = LoomArgument.List(Array.ConvertAll(snapshot.Contacts, ChatBindings.Contact)).Write(Arena);
             Send("contactsLoaded"u8, args, 1);
         }
+        if (previous?.Calls.Ready != snapshot.Calls.Ready || previous.Calls.More != snapshot.Calls.More ||
+            previous.Calls.Failed != snapshot.Calls.Failed ||
+            !previous.Calls.Rows.AsSpan().SequenceEqual(snapshot.Calls.Rows))
+        {
+            args[0] = LoomArgument.List(Array.ConvertAll(snapshot.Calls.Rows, ChatBindings.Call)).Write(Arena);
+            args[1] = LoomValue.From(snapshot.Calls.Ready);
+            args[2] = LoomValue.From(snapshot.Calls.More);
+            args[3] = LoomValue.From(snapshot.Calls.Failed);
+            Send("callsLoaded"u8, args, 4);
+        }
         if (snapshot.ResolvedContact != 0 && previous?.ResolvedContact != snapshot.ResolvedContact)
         {
             args[0] = LoomValue.From(snapshot.ResolvedContact);
@@ -345,7 +355,9 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "toggleTheme")
             toggleTheme();
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("sidebarTab"u8) && e.ArgumentCount == 1)
-            worker?.ShowContacts(e.Arguments[0].ToText() == "contacts");
+            worker?.SidebarTab(e.Arguments[0].ToText());
+        else if (e.Kind == LoomEventKind.Named && e.Name.Is("moreCalls"u8))
+            worker?.MoreCalls();
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("openContact"u8) && e.ArgumentCount == 1)
             worker?.ResolveContact(e.Arguments[0].ToInt64());
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("searchChats"u8) && e.ArgumentCount == 1)

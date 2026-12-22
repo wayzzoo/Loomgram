@@ -1,3 +1,6 @@
+import "./chatlist.list.loom"
+import "../telegram/sidebar-icons.loom"
+
 component ColumnPage(title) {
     VStack(spacing: 0) {
         ZStack(alignment: .bottom) {
@@ -12,7 +15,8 @@ component ColumnPage(title) {
     }.fillWidth().fillHeight()
 }
 
-component CallListStart(title, emptyText, width) {
+component CallListStart(title, emptyText, width, empty = true) {
+    if empty {
     ZStack(alignment: .center) {
         let buttonHeight = 40
         let buttonSpacing = 15
@@ -23,4 +27,33 @@ component CallListStart(title, emptyText, width) {
                 .cornerRadius(buttonHeight / 2).disabled(true).accessibilityLabel(title).id("emptyNewCall")
         }.padding(top: buttonHeight + buttonSpacing).fillWidth()
     }.fillWidth().fillHeight()
+    } else {
+        HStack(spacing: 0) {
+            CreatePhoneCallIcon(ink: .accent)
+            Text(title).font(.body).color(.accent).lineLimit(1).padding(leading: 10).offset(y: -2)
+            Spacer()
+        }.padding(leading: 15, trailing: 10).frame(height: 40).fillWidth().disabled(true).opacity(0.5).id("newCall")
+        HStack(spacing: 0) {
+            Text("Недавние звонки").font(size: 12).color(.secondary).lineLimit(1).offset(y: -1)
+            Spacer()
+        }.padding(leading: 10).frame(height: 20).fillWidth()
+    }
+}
+
+component CallListRow(call, divider) {
+    ZStack(alignment: .bottomTrailing) {
+        HStack(spacing: 0) {
+            Avatar(image: call)
+            VStack(spacing: 1, alignment: .leading) {
+                Text(call.name).font(.subtitle).color(call.failed ? .danger : .text).lineLimit(1)
+                HStack(spacing: 0, alignment: .top) {
+                    CallOutgoingIcon(ink: .secondary).margin(top: 2, trailing: 4)
+                    Text(call.status).font(size: 13).color(.secondary).lineLimit(1)
+                }
+            }.padding(leading: 10)
+            Spacer()
+            Text(call.date).font(size: 13).color(.secondary).lineLimit(1).padding(leading: 20).priority(1)
+        }.padding(h: 10).frame(height: 46).fillWidth()
+        if divider { Divider().color(.separator).frame(height: 1).fillWidth().margin(leading: 56) }
+    }.frame(height: 46).fillWidth().id("call." + call.id)
 }

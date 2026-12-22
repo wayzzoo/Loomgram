@@ -125,7 +125,27 @@ Check(store.Snapshot().Chats.First() is { Muted: false, Pinned: false });
 clock.Advance(61);
 store.Tick();
 Check(store.Dirty && !store.Snapshot().Chats.Last().Muted);
-Console.WriteLine("History, sending, activity, contacts, search and chat markers passed.");
+store.ShowCalls(true);
+var callSearch = Take("searchCallMessages");
+Check((string)callSearch["offset"] == "");
+var callPage = JsonNode.Parse("""
+    {"@type":"foundMessages","next_offset":"next","messages":[
+      {"chat_id":100,"id":501,"date":1000000000,"is_outgoing":false,
+       "content":{"@type":"messageCall","discard_reason":{"@type":"callDiscardReasonMissed"}}},
+      {"chat_id":200,"id":501,"date":1000000100,"is_outgoing":true,
+       "content":{"@type":"messageCall","duration":95}}]}
+    """).AsObject();
+callPage["@extra"] = callSearch["@extra"].DeepClone();
+store.Apply(callPage);
+Check(store.Snapshot().Calls is { Ready: true, More: true, Rows: [{ Seconds: 95 }, { Failed: true }] });
+store.MoreCalls();
+var more = Take("searchCallMessages");
+Check((string)more["offset"] == "next");
+store.ShowCalls(false);
+callPage["@extra"] = more["@extra"].DeepClone();
+store.Apply(callPage);
+Check(store.Snapshot().Calls.Rows.Length == 0);
+Console.WriteLine("History, sending, activity, contacts, search, chat markers and recent calls passed.");
 
 JsonObject Take(string type)
 {

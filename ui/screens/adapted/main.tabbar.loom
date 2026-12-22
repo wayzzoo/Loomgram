@@ -55,6 +55,7 @@ component MainTabBar(width, tabs, selected, scale) {
                             if selected == tab.key {
                                 if selected == "chats" { scroll.to("chatList", "top") }
                                 if selected == "contacts" { scroll.to("contacts", "top") }
+                                if selected == "calls" { scroll.to("recentCalls", "top") }
                             } else {
                                 selected = tab.key
                                 emit("sidebarTab", tab.key)

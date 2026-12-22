@@ -51,9 +51,11 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   geometry and tint from Swift Loom `TabGroup.swift`. The capsule is opaque;
   the scrim, menus, gestures, drag reordering and animated counters are absent.
 - `../adapted/contacts.list.loom` and `../adapted/calls.recent.loom` use
-  the plain contact and empty history branches of the original pages and
-  `LoomTelegram/Resources/prelude.loom`. Local peers use initial avatars;
-  the disabled call action uses the approved full capsule radius.
+  the plain contact and recent history branches of the original pages and
+  `LoomTelegram/Resources/prelude.loom`. The 2026-12-23 port binds Avatar,
+  CallListStart and the unmarked, non-pending CallListRow to TDLib data.
+  Calls appear individually. New calls, redial and deletion are unavailable;
+  the disabled empty-state action uses the approved capsule radius.
 - `tabs/settings*.loom` comes from `packages/SettingsUI/Sources/SettingsUI/Loom`.
   The local root uses the default nine preferences, header and row metrics
   from `settings.root`, `families/settings` and the prelude. Search filters

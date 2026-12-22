@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Loomgram.App/Telegram/ChatStore.cs" />
+    <Compile Include="../../src/Loomgram.App/Telegram/RecentCalls.cs" />
   </ItemGroup>
 </Project>

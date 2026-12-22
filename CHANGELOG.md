@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Browse recent calls, including missed calls and durations, with older
+  entries loaded on scroll. Calling and redial remain disabled.
 - Show pinned chats, mute state, manual unread marks and text draft previews.
 - Identify documents, audio tracks, polls and more service events in previews.
 

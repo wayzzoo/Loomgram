@@ -40,7 +40,7 @@ internal sealed record ContactRow(long Id, string Name, int Photo, string Status
     public override string ToString() => nameof(ContactRow);
 }
 internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat,
-    MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches)
+    MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches, CallPage Calls)
 {
     public override string ToString() => nameof(ChatSnapshot);
 }
@@ -53,6 +53,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, ChatRow> chats = new();
 
     private readonly Dictionary<long, UserRow> users = new();
+    private readonly RecentCalls calls = new();
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
     private long self, contactsRequest, contactRequest, requestedUser, resolvedContact, searchRequest;
@@ -155,6 +156,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             contactsRequest = --serial;
             send(new JsonObject { ["@type"] = "getContacts", ["@extra"] = contactsRequest });
         }
+    }
+
+    public void ShowCalls(bool visible)
+    {
+        calls.Show(visible);
+        if (visible) MoreCalls();
+        Dirty = true;
+    }
+
+    public void MoreCalls()
+    {
+        if (ready && calls.Next(--serial) is { } next) send(next);
     }
 
     private void CancelContact()
@@ -435,6 +448,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     {
         string kind = (string)update["@type"];
         long request = (long?)update["@extra"] ?? 0;
+        if (calls.Apply(request, update)) Dirty = true;
         if (request < 0 && sends.Remove(request, out var outgoing))
         {
             if (kind != "message" || (long?)update["chat_id"] != outgoing.Chat)
@@ -810,6 +824,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var messages = chat != 0 && chats[chat].Group
             ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
         return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, messages, contacts,
-            resolvedContact, query, matches);
+            resolvedContact, query, matches, calls.Snapshot(chats));
     }
 }

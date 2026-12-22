@@ -44,6 +44,18 @@ internal static class ChatBindings
         ("id", peer.Id), ("name", peer.Name), ("initials", Initials(peer.Name)),
         ("tint", Colors[Math.Abs(peer.Id % Colors.Length)]), ("photo", (long)peer.Photo), ("status", peer.Status));
 
+    internal static LoomArgument Call(CallRow call)
+    {
+        string status = call.Group ? "Групповой звонок" : call.Failed ? "Пропущенный" :
+            call.Outgoing ? "Исходящий" : "Входящий";
+        if (!call.Group && !call.Failed && call.Seconds > 0)
+            status += call.Seconds < 60 ? $" ({call.Seconds} с)" : $" ({call.Seconds / 60} мин)";
+        return LoomArgument.Record(("id", $"{call.Chat}:{call.Id}"), ("name", call.Title),
+            ("initials", Initials(call.Title)), ("tint", Colors[Math.Abs(call.Chat % Colors.Length)]),
+            ("photo", (long)call.Photo), ("status", status), ("failed", call.Failed),
+            ("date", FormatChatDate(call.Time)));
+    }
+
     internal static LoomArgument Row(ChatRow row)
     {
         var last = row.Preview;

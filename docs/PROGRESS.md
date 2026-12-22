@@ -381,6 +381,12 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   Corrected a C# switch guard parse error. Offline store checks and Loom
   compilation passed. Native icon alignment and live mute defaults unverified.
 
+- 2026-12-23: `searchCallMessages` runs only on the Calls tab. Results are
+  keyed by chat and message, cleared on exit and paginated by TDLib offset.
+  Offline checks covered missed calls, duration, cancellation and lazy
+  loading. Five Loom tests passed. No calling, grouping or delete actions.
+  Native comparison and real-account checks are pending.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

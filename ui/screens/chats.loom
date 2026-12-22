@@ -61,6 +61,10 @@ state query = ""
 state foundQuery = ""
 state foundIds = []
 state contacts = []
+state recentCalls = []
+state callsReady = false
+state callsFailed = false
+state hasMoreCalls = false
 state requestedContact = 0
 state searchFocused = false
 state folder = 0
@@ -199,7 +203,7 @@ func group(c) = c.id == 1 || c.id == 3
 func contactsList() = live ? contacts : filter(chats, c => !group(c))
 func mainTabs() = [
     ["key": "contacts", "title": "Контакты", "available": true, "badge": ""],
-    ["key": "calls", "title": "Звонки", "available": !live, "badge": ""],
+    ["key": "calls", "title": "Звонки", "available": true, "badge": ""],
     ["key": "chats", "title": "Чаты", "available": true, "badge": compactBadge(live ? remoteUnread : reduce(chats, 0, (total, c) => total + c.unread))],
     ["key": "settings", "title": "Настройки", "available": true, "badge": ""]
 ]
@@ -270,6 +274,13 @@ on directory(tabs, listId, rows, unread) {
 
 on contactsLoaded(peers) { contacts = peers }
 
+on callsLoaded(rows, ready, more, failed) {
+    recentCalls = rows
+    callsFailed = failed
+    callsReady = ready
+    hasMoreCalls = more
+}
+
 on contactReady(id) {
     if mainTab == "contacts" && requestedContact != 0 && first(chats, c => c.id == id)?.userId == requestedContact {
         requestedContact = 0
@@ -303,6 +314,7 @@ on historyLoaded(chat, rows) {
 }
 
 on loadMore(id) {
+    if live && id == "recentCalls" && mainTab == "calls" && hasMoreCalls { emit("moreCalls") }
     if live && id == "folderChats" { emit("moreChats", loadedFolder) }
 }
 
@@ -392,7 +404,25 @@ HStack(spacing: 0) {
             }.fillHeight().fillWidth().id("contacts")
         } else if mainTab == "calls" {
             ColumnPage(title: "Звонки") {
-                CallListStart(title: "Новый звонок", emptyText: "Нет недавних звонков", width: sidebarWidth())
+                if callsFailed && count(recentCalls) == 0 {
+                    CallListStart(title: "Новый звонок", emptyText: "Не удалось загрузить звонки", width: sidebarWidth())
+                } else if live && !callsReady {
+                    Spacer()
+                } else if count(recentCalls) == 0 {
+                    CallListStart(title: "Новый звонок", emptyText: "Нет недавних звонков", width: sidebarWidth())
+                } else {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            CallListStart(title: "Новый звонок", emptyText: "", width: sidebarWidth(), empty: false)
+                            List(spacing: 0) {
+                                for call, i in recentCalls key call.id {
+                                    CallListRow(call: call, divider: i + 1 < count(recentCalls))
+                                }
+                            }.padding(bottom: 64)
+                        }.fillWidth()
+                    }.id("recentCalls").fillWidth().fillHeight()
+                        .loadMore(id: "recentCalls", threshold: 480, hasMore: hasMoreCalls, token: count(recentCalls))
+                }
             }
         } else {
         VStack(spacing: 0) {
