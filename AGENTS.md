@@ -2,7 +2,8 @@
 
 Start each session with this file, [progress](docs/PROGRESS.md), and the
 [architecture decision](docs/ARCHITECTURE_DECISION.md). Speak Russian with
-the owner. Write project documentation, code and commit messages in English.
+the owner. Keep README.md in English and Russian. Write other project
+documentation, code and commit messages in English.
 
 Build an unofficial Windows x64 Telegram client using official Loom.
 The current stack is Rust GNU for compiler and runtime tests. The native

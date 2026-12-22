@@ -11,11 +11,14 @@ Phase 0 baseline established; Phase 1 in progress. v0.0.1 is open.
   disabled. `bootstrap.loom` produced a `.loomp` and contract.
 - Two headless checks passed: counter taps/reset/Escape and changes to
   realized rows after a simulated scroll through a 1,000-row list.
-- Native build failed; see [known issues](KNOWN_ISSUES.md). No native
+- Local GNU native build failed; see [known issues](KNOWN_ISSUES.md). No native
   capture, physical input test, FPS, startup or app memory measurements.
 - Provisional [host decision](ARCHITECTURE_DECISION.md). Configured
   [origin](https://github.com/wayzzoo/Loomgram) and a Windows build workflow.
-  The first hosted build is pending verification.
+  [Run 51059024622](https://github.com/wayzzoo/Loomgram/actions/runs/51059024622)
+  succeeded and published the `loom-window-windows-x64` artifact.
+- README now covers the project in English and Russian. Build commands live
+  in the development guide.
 
-Next: verify the [hosted build](https://github.com/wayzzoo/Loomgram/actions)
+Next: verify the downloaded harness against its revision and checksum
 and run the [native checks](DEVELOPMENT.md).
