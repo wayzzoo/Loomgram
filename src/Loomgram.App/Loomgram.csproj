@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../Version.props" />
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>0.0.1-alpha</Version>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <Platforms>x64</Platforms>
@@ -12,7 +12,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationManifest>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\app.manifest</ApplicationManifest>
     <EnableMsixTooling>true</EnableMsixTooling>
     <Engine>$(MSBuildProjectDirectory)\..\..\external\loom-rs</Engine>
     <PresenterDll Condition="'$(PresenterDll)' == ''">$(Engine)\target\debug\loom_presenter.dll</PresenterDll>
@@ -47,6 +47,13 @@
     <Content Include="../../ui/screens/telegram/auth/*.tgs" Link="ui/screens/telegram/auth/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Condition="Exists('$(TdDir)\tdjson.dll')" Include="$(TdDir)\tdjson.dll;$(TdDir)\libcrypto-3-x64.dll;$(TdDir)\libssl-3-x64.dll;$(TdDir)\libz.dll;$(TdDir)\LICENSE.*.txt;$(TdDir)\td-revision.txt" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="VersionManifest" BeforeTargets="PrepareForBuild"
+          Inputs="app.manifest;../../Version.props;$(MSBuildProjectFullPath)" Outputs="$(ApplicationManifest)">
+    <Copy SourceFiles="app.manifest" DestinationFiles="$(ApplicationManifest)" />
+    <XmlPoke XmlInputPath="$(ApplicationManifest)"
+             Query="/*[local-name()='assembly']/*[local-name()='assemblyIdentity']/@version"
+             Value="$(Version.Split('-')[0]).0" />
+  </Target>
   <Target Name="CompileLogin" BeforeTargets="PrepareForBuild"
           Inputs="../../ui/screens/auth.loom;../../ui/screens/telegram/auth/AuthField.loom;$(Engine)\target\debug\loom-compile.exe"
           Outputs="$(AuthOutput)">

@@ -48,7 +48,7 @@ int Probe(int id, string hash)
                     Console.WriteLine("TDLib requested parameters.");
                     return 0;
                 }
-                client.Auth.Configure(new TelegramProfile(root), id, hash, "0.0.1-alpha");
+                client.Auth.Configure(new TelegramProfile(root), id, hash);
                 configured = true;
             }
             if (configured && !requested && !client.Auth.Locked && client.Auth.Stage == "phoneEntry")

@@ -37,7 +37,7 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
             var config = document.RootElement;
             int id = config.GetProperty("api_id").GetInt32();
             if (id == 17349) throw new InvalidDataException("A project API ID is required.");
-            auth.Configure(profile, id, config.GetProperty("api_hash").GetString(), "0.0.1-alpha");
+            auth.Configure(profile, id, config.GetProperty("api_hash").GetString());
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

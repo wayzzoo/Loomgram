@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -87,12 +88,14 @@ internal sealed class TdAuthorization
         return "confirmationCodeEntry";
     }
 
-    public void Configure(TelegramProfile profile, int apiId, string apiHash, string version)
+    public void Configure(TelegramProfile profile, int apiId, string apiHash)
     {
         Require("parameters");
         if (apiId <= 0 || !Regex.IsMatch(apiHash ?? "", @"\A[0-9a-fA-F]{32}\z"))
             throw new ArgumentException("Invalid Telegram application credentials.");
-        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        var version = typeof(TdAuthorization).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+            ?? throw new InvalidOperationException("Missing application version.");
         byte[] key = profile.OpenKey();
         try
         {
