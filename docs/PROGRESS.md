@@ -36,4 +36,7 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   verified navigation, unread state, search, draft restoration and local
   submission across a resize. Physical text entry requires the WinUI host.
 
+- The WinUI window requests 1100 × 750 logical pixels, centered and
+  constrained to the current monitor work area. Verify on physical displays.
+
 Next: verify the Windows artifact, theme changes, keyboard input and shutdown.

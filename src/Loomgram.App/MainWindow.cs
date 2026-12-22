@@ -1,8 +1,11 @@
 using System;
+using System.Runtime.InteropServices;
 using Loom;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 using Windows.UI;
 
 namespace Loomgram;
@@ -16,6 +19,7 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         Title = "Loomgram";
+        SetInitialBounds();
         Content = root;
         page = new ChatsView(ToggleTheme);
         root.Children.Add(presenter.Element);
@@ -24,6 +28,26 @@ internal sealed partial class MainWindow : Window
         ApplyTheme(root, null);
         presenter.Open(page);
         page.SetTheme(root.ActualTheme == ElementTheme.Dark);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint window);
+
+    private void SetInitialBounds()
+    {
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
+        if (area is null)
+            return;
+
+        var work = area.WorkArea;
+        var dpi = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        var scale = dpi == 0 ? 1.0 : dpi / 96.0;
+        int width = Math.Min(work.Width, (int)Math.Round(1100 * scale));
+        int height = Math.Min(work.Height, (int)Math.Round(750 * scale));
+        AppWindow.MoveAndResize(new RectInt32(
+            work.X + (work.Width - width) / 2,
+            work.Y + (work.Height - height) / 2,
+            width, height));
     }
 
     private void ToggleTheme()
