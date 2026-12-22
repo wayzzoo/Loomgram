@@ -67,7 +67,7 @@ repository root. The local helper and SDK stay outside Git:
 & .\artifacts\dev.ps1 preview  # synthetic QR
 ```
 
-The local helper currently uses `artifacts/dev-layout` as the output.
+The local helper currently uses `artifacts/dev-wheel` as the output.
 Run `dotnet run --project tests/ChatStore` to check the TDLib message
 state machine with synthetic JSON and no network client.
 F5 requests a manual reload in development windows with reload enabled.

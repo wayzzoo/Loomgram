@@ -49,6 +49,15 @@ internal sealed partial class MainWindow : Window
         Closed += OnClosed;
         ApplyTheme(root, null);
         presenter.Open(page);
+        root.PointerWheelChanged += (_, args) =>
+        {
+            if (!page.IsOpen || args.KeyModifiers != Windows.System.VirtualKeyModifiers.None) return;
+            var point = args.GetCurrentPoint(root);
+            if (point.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
+                point.Properties.IsHorizontalMouseWheel) return;
+            int delta = point.Properties.MouseWheelDelta;
+            if (delta != 0) page.Wheel(point.Position.X, point.Position.Y, delta);
+        };
         Activated += (_, args) =>
         {
             if (page.IsOpen) page.Active(args.WindowActivationState != WindowActivationState.Deactivated);
@@ -246,6 +255,15 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     }
 
     public void Active(bool value) => Set("windowActive"u8, value);
+
+    public unsafe void Wheel(double x, double y, int delta)
+    {
+        LoomValue* args = stackalloc LoomValue[3];
+        args[0] = LoomValue.From(x);
+        args[1] = LoomValue.From(y);
+        args[2] = LoomValue.From((long)delta);
+        Send("historyWheel"u8, args, 3);
+    }
 
     private unsafe void Sent(long id, long ticket, bool success)
     {

@@ -5,6 +5,10 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Restore mouse-wheel scrolling in the conversation history on Windows.
+
 ## [0.0.3-alpha] - 2026-12-22
 
 ### Added

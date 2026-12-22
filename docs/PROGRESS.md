@@ -337,6 +337,15 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   and the generated `0.0.3.0` manifest. The WinUI build still reports PRI249
   for the two upstream license names. No account or hosted CI checks ran.
 
+- 2026-12-23: Reproduced a stationary conversation on mouse-wheel input
+  in the offline WinUI photo preview. Route unhandled vertical mouse wheel
+  input within the history bounds to Loom, leaving touch manipulation alone.
+  The `dev-wheel` Debug build passed. A native wheel notch moved history by
+  72 DIP at 100% scale. Pointer movement interrupted the photo-specific
+  check. Five runtime tests passed, with a temporary 50-row case confirming
+  up/down scrolling and unchanged history over the sidebar and header.
+  Precision touchpad and real-account behavior still need owner confirmation.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

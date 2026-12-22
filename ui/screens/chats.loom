@@ -133,6 +133,17 @@ func replyTo(m) {
     }
 }
 
+on historyWheel(x, y, delta) {
+    let g = historyGeometry
+    if showChat() && g.height > 0 && x >= g.rootX && x < g.rootX + g.width && y >= g.rootY && y < g.rootY + g.height {
+        if delta < 0 && g.fromBottom <= -delta * 0.6 {
+            scroll.to("history", "bottom", false)
+        } else {
+            scroll.toOffset("history", max(0, g.y - delta * 0.6), false)
+        }
+    }
+}
+
 on change(historyTick) {
     if live && messaging && windowActive && showChat() && historyChat == selected && count(historyRows) > 0 && historyGeometry.height > 0 {
         let oldest = historyRows.first.id
