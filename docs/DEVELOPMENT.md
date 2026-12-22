@@ -1,0 +1,41 @@
+# Development
+
+Use Windows x64, Windows PowerShell 5.1, recent Git with `clone --revision`
+and Rust 1.100.1 (tested GNU host). From the repository root:
+
+```powershell
+.\scripts\check-env.ps1
+.\scripts\bootstrap.ps1
+.\scripts\build.ps1
+.\scripts\test.ps1
+```
+
+Bootstrap downloads one pinned checkout if missing and checks its origin,
+revision and Git status. Build uses one Cargo job, the locked dependency
+graph and the incremental dev profile without debug symbols. Test also
+builds the page. Outputs live in `artifacts` and `external/loom-rs/target`.
+The headless test uses the upstream default theme without Windows text metrics.
+
+## Native window (pending verification)
+
+On a Windows x64 MSVC build machine with Windows SDK and C++20 tools,
+from `external/loom-rs`:
+
+```powershell
+cargo build --locked -j 1 -p loom-windows --bin loom-window
+.\target\debug\loom-window.exe ..\..\ui\screens\bootstrap.loom
+```
+
+The GitHub workflow builds the harness on a hosted machine on manual dispatch
+or when the workflow or bootstrap script changes on main.
+Get permission before publishing or running it. Check build origin, SHA
+and artifact integrity before running any binary. Test on a clean Windows
+machine for missing runtime DLLs. From the project root with a verified EXE:
+
+```powershell
+.\artifacts\loom-window.exe --capture artifacts\bootstrap.png ui\screens\bootstrap.loom
+.\artifacts\loom-window.exe ui\screens\bootstrap.loom
+```
+
+Check text, buttons, Escape, scrolling, animation and resize interactively.
+Capture results separately from compiler tests.
