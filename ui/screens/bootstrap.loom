@@ -1,0 +1,29 @@
+title "Loomgram"
+
+state taps = 0
+
+on key(name) {
+    if name == "escape" { taps = 0 }
+}
+
+VStack(alignment: .leading, spacing: 12) {
+    Text("Loomgram").font(.title).color(.accent)
+    Text("Добро пожаловать в Loomgram!")
+    Text("Welcome to Loomgram!")
+    HStack(spacing: 12) {
+        Button("Нажать") {
+            withAnimation(0.2) { taps += 1 }
+        }.id("increment")
+        Text("Нажатий: \(taps)").contentTransition("pushUp")
+        Spacer()
+        Button("Reset") { taps = 0 }.id("reset")
+    }.fillWidth()
+    ScrollView {
+        List(spacing: 4) {
+            for n in range(1000) key n {
+                Text("Строка \(n + 1) · Row \(n + 1)")
+                    .frame(height: 40).fillWidth().id("row-\(n)")
+            }
+        }
+    }.fillHeight().id("rows")
+}.padding(20)
