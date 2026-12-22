@@ -1,0 +1,68 @@
+using System;
+using Loom;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace Loomgram;
+
+internal sealed partial class MainWindow : Window
+{
+    private readonly Grid root = new();
+    private readonly LoomPresenter presenter = new();
+    private readonly BootstrapView page;
+
+    public MainWindow()
+    {
+        Title = "Loomgram";
+        Content = root;
+        page = new BootstrapView(ToggleTheme);
+        root.Children.Add(presenter.Element);
+        root.ActualThemeChanged += ApplyTheme;
+        Closed += OnClosed;
+        ApplyTheme(root, null);
+        presenter.Open(page);
+        page.SetTheme(root.ActualTheme == ElementTheme.Dark);
+    }
+
+    private void ToggleTheme()
+    {
+        root.RequestedTheme = root.ActualTheme == ElementTheme.Dark
+            ? ElementTheme.Light : ElementTheme.Dark;
+    }
+
+    private void ApplyTheme(FrameworkElement sender, object args)
+    {
+        bool dark = root.ActualTheme == ElementTheme.Dark;
+        root.Background = new SolidColorBrush(dark
+            ? Color.FromArgb(255, 24, 31, 40)
+            : Color.FromArgb(255, 255, 255, 255));
+        presenter.Theme(dark,
+            [new("text", dark ? 0xfff1f5f9u : 0xff19232du),
+             new("accent", dark ? 0xff61b6f9u : 0xff087bc1u)],
+            [new("body", "Segoe UI", 14), new("title", "Segoe UI", 24, 600)]);
+        if (page.IsOpen)
+            page.SetTheme(dark);
+    }
+
+    private void OnClosed(object sender, WindowEventArgs args)
+    {
+        root.ActualThemeChanged -= ApplyTheme;
+        root.Children.Remove(presenter.Element);
+        presenter.Dispose();
+    }
+}
+
+internal sealed class BootstrapView(Action toggleTheme) : LoomView
+{
+    protected override LoomPage Page { get; } = LoomPage.Load("bootstrap.loomp");
+
+    public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
+
+    protected override void OnEvent(in LoomEvent e)
+    {
+        if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "toggleTheme")
+            toggleTheme();
+    }
+}

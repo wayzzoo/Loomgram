@@ -1,13 +1,20 @@
 title "Loomgram"
 
 state taps = 0
+state themeAction = ""
 
 on key(name) {
     if name == "escape" { taps = 0 }
 }
 
 VStack(alignment: .leading, spacing: 12) {
-    Text("Loomgram").font(.title).color(.accent)
+    HStack(spacing: 12) {
+        Text("Loomgram").font(.title).color(.accent)
+        Spacer()
+        if themeAction != "" {
+            Button(themeAction) { emit("toggleTheme") }.id("theme")
+        }
+    }.fillWidth()
     Text("Добро пожаловать в Loomgram!")
     Text("Welcome to Loomgram!")
     HStack(spacing: 12) {

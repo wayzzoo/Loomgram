@@ -1,7 +1,7 @@
 use loom_page::Value;
 use loom_page::keys::{Key, Taken};
 use loom_page::look::Theme;
-use loom_page::view::{Logic, View};
+use loom_page::view::{Event, Logic, View};
 use std::sync::Arc;
 
 fn page() -> View {
@@ -11,6 +11,23 @@ fn page() -> View {
     view.resize(400.0, 720.0, 1.0);
     view.update(0.0);
     view
+}
+
+#[test]
+fn theme_control_requires_host_and_emits_request() {
+    let mut view = page();
+    assert!(!view.tap("theme"));
+    let action = view.slot("themeAction").unwrap();
+    view.set(action, Value::string("Dark"));
+    view.update(1.0);
+    assert!(view.tap("theme"));
+    view.update(2.0);
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| {
+        matches!(event, Event::Named { name, args } if &*name == "toggleTheme" && args.is_empty())
+    }));
+    view.set(action, Value::string("Light"));
+    view.update(3.0);
+    assert_eq!(view.slots()[action], Value::string("Light"));
 }
 
 #[test]
