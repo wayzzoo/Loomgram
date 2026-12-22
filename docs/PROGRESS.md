@@ -234,7 +234,102 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   Windows corners. Updating the compiled page alone cannot add the TDLib
   handlers to an existing executable.
 
-Next: verify the WinUI login preview and resolve the remaining original
+- [Run 51120078833](https://github.com/wayzzoo/Loomgram/actions/runs/51120078833)
+  built `79216c8` on `auth-winui` successfully. Windows x64 artifact:
+  `17571479899`. The default launch still uses fixtures. `--auth-preview`
+  uses a synthetic QR link; `--login` requires a local DPAPI file.
+
+- Verified both downloaded copies of artifact `17571479899` against the
+  GitHub digest. The offline preview rendered the QR card, airplane and
+  English instructions at 540 x 680. Saved `artifacts/auth-preview.png`.
+  The local login shortcut targets the verified `79216c8` executable.
+  No live login or chat access. QR scanning, password input and the
+  corresponding Mac visual comparison are still unverified.
+
+- Both animated and static synthetic WinUI QR captures decoded to the expected
+  preview URL in jsQR 1.4.0. No user QR was decoded. Restored the original
+  animated card and verified the packaged page hash after the owner withdrew
+  the scan issue. No new build.
+
+- The owner confirmed live login and message history. The agent did not
+  access the account. Folder label clipping and unread alignment remain open.
+- Installed the verified .NET 10.0.405 SDK under `artifacts` and restored
+  NuGet locally. Debug x64 with the verified presenter and TDLib took 37 s
+  initially, 18 s unchanged and 28 s after a C# and project change. PRI249
+  warnings refer to the two packaged upstream license names.
+- Verified a visible fixture label change in one WinUI process and checked
+  imported module recompilation in the final local build. Live state retention
+  and auth preview reload remain untested. The development shortcut is
+  separate from the verified login shortcut. Added CI cache definitions
+  for pinned Loom outputs and NuGet; no push or hosted test yet.
+
+- Stage 1 prioritizes the original macOS client modules before any personal
+  redesign. Started with TDLib small chat photos for the list and header.
+  The existing development process locked the first build output; redirected
+  the local helper to `artifacts/dev-stage1`. Live downloads, clipping and
+  comparison against the same macOS state remain unverified.
+  The local build succeeded in 24 s with two PRI249 warnings. All five
+  runtime checks passed after checking the row and header on their separate
+  layout updates. The Dev shortcut points to this build.
+
+- The owner reported initials only. TDLib at the pinned revision puts
+  ProfilePhoto in the secure directory (`database/profile_photos` by
+  default). The original path check excluded it. Allow the specific photo
+  directories and use an elliptical WinUI image fill for the circle mask.
+  Verified a synthetic TDLib reply and JPEG in `--photo-preview` before
+  (square) and after (round) in a native capture. The Dev shortcut now
+  points to `artifacts/dev-photos`. The owner confirmed live chat list
+  photos in this build. Header photos and the F5 accelerator still need
+  interactive confirmation. No account session was accessed by the agent.
+
+- The owner confirmed real avatars. Added single photo and video thumbnail
+  cells to history using the desktop `MediaBubble` still branch. Skip secret,
+  self-destructing and spoiler media. Verified synthetic photo and caption
+  in WinUI (`artifacts/photo-check.png`) and five Loom runtime tests.
+  The Dev shortcut targets `artifacts/dev-media`. Live images, video
+  thumbnails and matching Mac comparison are unverified. No full viewer,
+  album layout, voice or video playback yet. Pinned compiler rejects
+  `BarBlur.loom:3` (`backdrop`) and `VoiceMessage.loom:21` (`flightTarget`).
+  The requested chat header edge blur needs variable backdrop support.
+
+- Owner confirmed live photos in messages. Increased selected row side
+  insets to 8 DIP each using list padding and restored the macOS summary
+  top inset and spacing. Verified symmetric selection in a native fixture
+  capture and passed five chat checks. Custom backdrop work is deferred.
+
+- Aligned row selection to the search field at 10 DIP on each side.
+  `artifacts/dev-text` enables text and same-chat replies for writable
+  private chats and non-topic groups. Double-click a bubble to reply;
+  Escape or tapping the preview cancels it. Drafts are in memory per chat.
+  TDLib confirmation unlocks sending. Local draft text survives errors.
+  View receipts require an active window at the bottom with an incoming
+  non-ephemeral last message. Outgoing checks follow the outbox marker.
+  Older history is requested in 50-message batches near the top.
+- Local x64 build and five Loom checks passed. `tests/ChatStore` exercised
+  two overlapping pages, read requests, reply IDs, pending replacement,
+  failure and permission denial without an account. The capture helper
+  initially picked a small secondary window. Selecting the preview process's
+  largest window confirmed the composer and photo at 1100 x 750.
+  Real sending, read updates, reply gestures and scroll anchoring still
+  need owner verification. No cloud draft sync, formatting or media sending.
+
+- `artifacts/dev-layout` reserves separate scroll viewports for chat rows
+  and history, keeping native photo overlays clear of tabs, header and
+  composer. Expanded the draft hit area and hid the automatic F5 tooltip.
+  Five Loom checks passed. In the offline WinUI fixture with 20 chats
+  and 8 photos, a mouse click moved focus from search to the draft and
+  UI Automation inserted text. Verified clipping at 1100 x 750. The Dev
+  shortcut targets this build. Live behavior remains unverified.
+
+- Adjusted the history layout against `chat.history.text-layout.loom` and
+  the night conversation in `references/tg.png`. Reply headers take their
+  natural width, text starts at the leading edge and the stamp sits at the
+  bottom trailing edge. WinUI fixture `artifacts/bubble-check.png` shows
+  short and wrapped text and two replies. Five runtime checks passed.
+  The pinned engine lacks the Mac last-line measurement here, so wrapped
+  text still reserves a stamp line. Group author lookup remains incomplete.
+
+Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
 input, shutdown and additional DPI scales during interactive testing.

@@ -52,6 +52,34 @@ Capture results separately from compiler tests.
 
 ## Loomgram host
 
+### Local edit loop
+
+For x64 Debug builds, set `-p:PresenterDll=<absolute path to the verified
+loom_presenter.dll>` to reuse a presenter from the same Loom revision.
+Keep the pinned Loom sources, GNU `loom-compile.exe` and verified TDLib
+files in place. Use `-p:LocalReload=true -o artifacts/dev-app` from the
+repository root. The local helper and SDK stay outside Git:
+
+```powershell
+& .\artifacts\dev.ps1 restore  # first time or after dependency changes
+& .\artifacts\dev.ps1 build    # close the development app first
+& .\artifacts\dev.ps1 demo     # fixtures
+& .\artifacts\dev.ps1 preview  # synthetic QR
+```
+
+The local helper currently uses `artifacts/dev-layout` as the output.
+Run `dotnet run --project tests/ChatStore` to check the TDLib message
+state machine with synthetic JSON and no network client.
+F5 requests a manual reload in development windows with reload enabled.
+The development app watches `ui/screens/**/*.loom` and compiles the active
+document after edits. It uses `loom_view_reload` for compatible state changes.
+Compiler errors leave the last working page open. Restart after changing
+state types or host contracts. Reload is disabled during real authentication.
+Only the owner should launch `artifacts/Loomgram-Dev.lnk` for live chats.
+Close the other development client first: both use the same TDLib profile.
+
+### Full build
+
 The Windows workflow builds a separate `Loomgram-windows-x64-debug` artifact.
 Verify the archive against the run digest and extract the entire folder.
 Keep `chats.loomp`, `loom_presenter.dll` and the runtime beside `Loomgram.exe`.
