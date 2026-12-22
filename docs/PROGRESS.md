@@ -44,5 +44,55 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   WinUI app launched locally. A window-only capture confirmed both panes,
   search, composer and Cyrillic text in dark mode at 1100 × 750, 96 DPI.
 
-Next: review desktop visuals against the Mac client. Check theme switching,
+- Imported Telegram macOS composer metrics, motion, date geometry and SVGs.
+  Adapted the send component. Chat compilation and the runtime test passed,
+  including Unicode emoji insertion. A flattened viewer capture showed the
+  date, send icon and emoji picker.
+- Both pickers use six SVG paths from TelegramTheme. Click or right-click
+  a bubble to choose a local reaction, double-click for a heart. One reaction
+  per message is keyed by chat and append-only row index for this demo.
+  The runtime test added and removed a heart. Viewer capture verified the
+  icons, not physical mouse input. Animated reaction files remain unavailable.
+- Added an unbuilt Win2D backdrop experiment with blur and affine scaling.
+  The viewer shows a tinted fallback. No desktop capture or HLSL refraction.
+
+- Withdrew the experimental emoji picker and message reactions. The Mac
+  reaction bar requires account-provided media; the theme icons are unrelated.
+- Ported the text-only folder strip from `chatlist.folders.loom`. Verified
+  selection, unread filtering and local chat behavior in the runtime. Captured
+  the new page in a separate copy of the `b4a4d08` host at 1100 × 750.
+  Compared with the dark `images/tg.png` reference, inactive labels lack
+  contrast and badges lack glass. The chat rows, wallpaper, header and
+  composer still differ. The old host does not exercise the Win2D code.
+
+- Ported the detailed text row from `chatlist.list.loom` for local chats.
+  Verified the two unchanged skin components, 70-point layout, group sender,
+  badges and separators in a window capture of the previous WinUI binary
+  with the new page. The chat runtime check passed. Compared with the dark
+  `images/tg.png` crop, fixture initials, theme colors, type and missing
+  media previews still differ. The complete list stops at `telegram:entities`.
+  The bottom bar still requires its original media and skin bindings.
+
+- Captured a rounded sidebar, 30-point search capsule and grouped bubble
+  corners in the existing Windows host and viewer. The runtime test passed.
+  Windows 11 accepted the round-corner preference and dark title bar on the
+  preview HWND. The capture confirms the caption color, not the outer window
+  clip. The caption color query returned E_INVALIDARG. The new C# calls need
+  a rebuild. The separate Windows caption remains unlike the Mac reference.
+
+- Reviewed the owner's sidebar crop against a 96 DPI WinUI capture. Added
+  5 points above the first row, increased the timestamp inset and adjusted
+  the two-line summary spacing. Kept Segoe UI, reduced heading weight and
+  text contrast, and removed overlapping active tab text. Verified the new
+  page in the previous host and reran the chat runtime test. These are
+  Windows adjustments; other DPI settings and light mode remain unchecked.
+
+- Selected Open Sans from the official skins for Windows. Register the
+  app-local collection before creating the presenter. DirectWrite identified
+  weights 400 and 600; a WPF sample verified Cyrillic in both faces. Adjusted
+  the sidebar to 324 logical pixels for Russian tabs. The page compiled and
+  the chat test passed. The previous binary still uses Segoe UI. Verify the
+  new host before judging text layout against the macOS screenshot.
+
+Next: verify Win2D restore, host rendering and licensing. Check theme switching,
 input, shutdown and additional DPI scales during interactive testing.

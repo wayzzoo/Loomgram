@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Loom;
 
 namespace Loomgram;
 
@@ -10,6 +11,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        LoomPages.UseFonts("Fonts/OpenSans.ttc");
         window = new MainWindow();
         window.Activate();
     }

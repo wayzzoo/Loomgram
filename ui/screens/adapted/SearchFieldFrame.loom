@@ -1,0 +1,18 @@
+import "../telegram/search-icon.loom"
+
+component SearchFieldFrame(width, editing) {
+    let height = 30
+    let inset = 10
+    let textInset = 20 + inset / 2
+    let holderX = editing ? inset : round((width - 40 - textInset) / 2)
+    let y = round((height - 21) / 2)
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: height).fill("#f0f2f5|#17222d")
+            .cornerRadius(15, curve: "continuous").border("#00000009|#ffffff0d", 1)
+        Path(searchFieldPath).fill("#818c96|#9caec0").fillRule(.evenOdd)
+            .frame(width: 12, height: 12).offset(x: holderX + 4, y: y + 4)
+        HStack(spacing: 0) { content }
+            .frame(width: max(0, width - holderX - textInset - inset), height: 21)
+            .margin(leading: holderX + textInset - 2, top: y)
+    }.frame(width: width, height: height)
+}

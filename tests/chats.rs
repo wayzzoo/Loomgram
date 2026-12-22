@@ -14,8 +14,9 @@ fn local_conversation_survives_search_navigation_and_resize() {
     view.set_theme(Theme::default());
     view.resize(400.0, 720.0, 1.0);
     view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
+    view.set(view.slot("hasGlass").unwrap(), Value::Bool(true));
     view.update(0.0);
-    assert!(view.tap("unread"));
+    assert!(view.tap("folder.unread"));
     view.update(1.0);
     assert!(!view.tap("chat-0"));
     assert!(view.tap("chat-1"));
@@ -26,7 +27,11 @@ fn local_conversation_survives_search_navigation_and_resize() {
     assert!(view.tap("back"));
     view.update(4.0);
     assert!(!view.tap("chat-1"));
-    assert!(view.tap("all"));
+    assert!(view.tap("folder.groups"));
+    view.update(4.5);
+    assert_eq!(state(&view, "folder"), &Value::Int(1));
+    assert!(!view.tap("chat-0"));
+    assert!(view.tap("folder.all"));
     view.set(view.slot("query").unwrap(), Value::string("АННА"));
     view.update(5.0);
     assert!(!view.tap("chat-2"));

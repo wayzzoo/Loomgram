@@ -75,10 +75,10 @@ jobs:
         run: |
           dotnet build src/Loomgram.App/Loomgram.csproj --no-restore -c Debug -p:Platform=x64 -m:2 -o artifacts/app
           cd artifacts/app
-          for file in Loomgram.exe loom_presenter.dll chats.loomp Microsoft.UI.Xaml.dll coreclr.dll LICENSE.loom-rs.txt; do
+          for file in Loomgram.exe loom_presenter.dll chats.loomp Microsoft.UI.Xaml.dll coreclr.dll LICENSE.loom-rs.txt Fonts/OpenSans.ttc Fonts/OFL.txt; do
             test -s "$file" || { echo "Missing $file"; exit 1; }
           done
-          sha256sum Loomgram.exe loom_presenter.dll chats.loomp > SHA256SUMS
+          sha256sum Loomgram.exe loom_presenter.dll chats.loomp Fonts/OpenSans.ttc > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: Loomgram-windows-x64-debug

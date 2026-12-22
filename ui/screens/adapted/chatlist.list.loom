@@ -1,0 +1,83 @@
+import "../telegram/ChatListRowContent.loom"
+import "../telegram/ListHighlight.loom"
+
+func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : count > 1 ? str(count)
+    : mention || (count == 1 && transfer) ? "" : count == 1 ? "1" : markedUnread ? " " : ""
+
+func localRow(c) = [
+    "id": "chat-" + str(c.id), "title": c.name, "avatar": c,
+    "inset": 70, "date": c.messages.last.at, "text": c.messages.last.text,
+    "sender": c.messages.last.sender ?? "",
+    "badge": unreadBadge(c.unread, false, false, false)
+]
+
+component ChatRowSummary(inset, hasSender) {
+    VStack(spacing: hasSender ? 2 : 4, alignment: .leading) { content }
+        .padding(leading: inset, top: hasSender ? 8 : 13, trailing: 11).fillWidth()
+}
+
+component ChatRowPortrait(image) {
+    Text(image.initials).font(size: 18, weight: .medium).color("#fffffff0").textAlign(.center)
+        .frame(width: 50, height: 50).background(image.tint).cornerRadius(25)
+}
+
+component ChatTitleLine(chat, active, date) {
+    HStack(spacing: 0, alignment: .center) {
+        Text(chat.title).font(.subtitle, size: 14, weight: .semibold).color(active ? "#f5f9ff" : "#263441|#dee7f0").lineLimit(1)
+        Spacer()
+        Text(date).font(size: 12).color(active ? "#ffffffc2" : "#708090|#98aaba").lineLimit(1).priority(1)
+    }.padding(trailing: 2).frame(height: 17).fillWidth()
+}
+
+component ChatPreviewMessage(chat, active, lines) {
+    ZStack(alignment: .topLeading) {
+        if count(chat.text) > 0 {
+            Text(chat.text).font(.body, size: 13).color(active ? "#ffffffd6" : "#657789|#a0b0bf").lineLimit(lines)
+        }
+    }
+}
+
+component UnreadCount(text) {
+    Text(text).font(size: 11, weight: .medium).color("#fff").lineLimit(1).textAlign(.center)
+        .padding(h: 5).frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10)
+}
+
+component ChatRow(chat, selectedRow, edge) {
+    let active = selectedRow
+    let hasSender = chat.sender != ""
+    let unread = chat.badge != ""
+    let rowHeight = 70
+    ZStack(alignment: .topLeading) {
+        ChatListRowContent(compact: false, height: rowHeight) {
+            slot detailed {
+                if active { ListHighlight(variant: .row, fill: "#5298cb|#406da0") }
+                ChatRowPortrait(image: chat.avatar).margin(leading: 10, top: 10).id("avatar-" + chat.id)
+                ChatRowSummary(inset: chat.inset, hasSender: hasSender) {
+                    ChatTitleLine(chat: chat, active: active, date: chat.date)
+                    HStack(spacing: hasSender ? 3 : 0, alignment: .top) {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if hasSender {
+                                ZStack(alignment: .topLeading) {
+                                    Text(chat.sender).font(size: 13).lineLimit(1).color(active ? "#f5f9ff" : "#344454|#cbd7e3")
+                                }.frame(height: 17).margin(top: 1)
+                            }
+                            ChatPreviewMessage(chat: chat, active: active, lines: hasSender ? 1 : 2)
+                        }.grow()
+                        if unread {
+                            VStack(spacing: 0, alignment: .trailing) {
+                                Spacer()
+                                UnreadCount(text: chat.badge).margin(bottom: -1)
+                            }.padding(trailing: 3).frame(minWidth: 25).fillHeight()
+                        }
+                    }.frame(height: hasSender ? 35 : 34).fillWidth()
+                }
+                if !active && !edge {
+                    VStack(spacing: 0) {
+                        Spacer()
+                        Divider().color("#e2e8ed|#32404d")
+                    }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().transition("none")
+                }
+            }
+        }
+    }.frame(height: rowHeight).fillWidth().accessibilityLabel(chat.title + " " + chat.badge)
+}

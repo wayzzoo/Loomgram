@@ -1,0 +1,26 @@
+func bubbleNeighbors(messages, i) {
+    let m = messages[i]
+    let attached = i > 0 && messages[i - 1].mine == m.mine && (m.mine || messages[i - 1].sender == m.sender)
+    let next = i + 1 < count(messages) && messages[i + 1].mine == m.mine && (m.mine || messages[i + 1].sender == m.sender)
+    return attached ? (next ? "both" : "bottom") : (next ? "top" : "none")
+}
+
+component MessageBubbleMask(incoming, neighbors, ink) {
+    let radius = 16
+    let small = 8
+    let attached = neighbors == "both" || neighbors == "bottom"
+    let show = neighbors == "none" || neighbors == "bottom"
+    let top = attached ? small : radius
+    let outer = show ? radius : small
+    ZStack(alignment: incoming ? .bottomLeading : .bottomTrailing) {
+        if show {
+            Path("M0 0H16V5.5A11.5 10.5 0 0 0 20.75 14H20.5Q7 14 7 5.5H0Z")
+                .fill(ink).frame(width: 20.75, height: 14)
+                .scale(x: incoming ? -1 : 1, y: 1).offset(x: incoming ? -4.75 : 4.75)
+        }
+        VStack(alignment: .trailing, spacing: 2) { content }
+            .padding(h: 12, v: 7).background(ink)
+            .cornerRadius(topLeading: incoming ? top : radius, topTrailing: incoming ? radius : top,
+                          bottomLeading: incoming ? outer : radius, bottomTrailing: incoming ? radius : outer)
+    }
+}

@@ -1,0 +1,76 @@
+func tabContentWidth(tab) = tab.titleWidth
+func tabWidth(tab) = tabContentWidth(tab) + (tab.badgeWidth ?? 0)
+    + (tabContentWidth(tab) > 0 && tab.badgeWidth > 0 ? 5 : 0)
+    + (tabContentWidth(tab) > 0 ? 20 : (tab.badgeWidth > 0 ? 10 : 5))
+
+func tabOffset(tabs, index) = reduce(slice(tabs, 0, index), 0, (width, tab) => width + tabWidth(tab))
+func underlineInset(width) = min(10, max(0, (width - 6) / 2))
+
+func indicatorFrame(tabs, position) {
+    let last = count(tabs) - 1
+    let page = min(max(position, 0), last)
+    let left = floor(page)
+    let fraction = page - left
+    let leftWidth = tabWidth(tabs[left])
+    let rightWidth = tabWidth(tabs[min(left + 1, last)])
+    let leftInset = underlineInset(leftWidth)
+    let rightInset = underlineInset(rightWidth)
+    let x = tabOffset(tabs, left) + leftInset + fraction * (leftWidth + rightInset - leftInset)
+    let width = (leftWidth - 2 * leftInset) * (1 - fraction) + (rightWidth - 2 * rightInset) * fraction
+    return ["x": x, "width": width]
+}
+
+component FolderIndicator(tabs, position) {
+    let frame = indicatorFrame(tabs, position)
+    HStack(spacing: 0) {
+        Spacer().frame(width: frame.x)
+        Rect().fill(.accent).cornerRadius(2)
+            .frame(width: frame.width, height: 6).id("folder.indicator")
+            .animation(duration: 0.2, curve: "spring")
+    }.padding(top: 37)
+}
+
+component FolderBadge(tab) {
+    let top = round((40 - tab.titleHeight) / 2) - 2
+    ZStack(alignment: .topLeading) {
+        Text(tab.badgeText).font(size: 12, weight: .medium).color("#fff").lineLimit(1).textAlign(.center)
+            .frame(width: tab.badgeWidth, height: tab.badgeHeight).background(.accent).cornerRadius(tab.badgeHeight / 2)
+            .offsetY(top).id("folder.badge." + tab.id).animation(duration: 0.25, curve: "easeOut")
+    }.frame(width: tab.badgeWidth, height: 40)
+}
+
+component FolderTab(tab, index, selected) {
+    let selection = max(0, 1 - abs(index - selected))
+    HStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+            Text(tab.title).font(size: 13).color("#687a8b|#9caec0").lineLimit(1)
+                .opacity(1 - selection * selection).animation(duration: 0.2, curve: "spring")
+                .offsetY(round((40 - tab.titleHeight) / 2)).id("folder.title." + tab.id)
+            Text(tab.title).font(size: 13).color("#283543|#dce6ef").lineLimit(1)
+                .offsetY(round((40 - tab.titleHeight) / 2)).opacity(selection * selection)
+                .animation(duration: 0.2, curve: "spring")
+        }.frame(width: tab.titleWidth, height: 40)
+        if tab.badgeWidth > 0 {
+            Spacer().frame(width: 5)
+            FolderBadge(tab: tab)
+        }
+    }.padding(h: 10).frame(height: 40)
+        .accessibilityLabel(tab.title + " " + tab.badgeText)
+}
+
+component FolderStrip(tabs, selected) {
+    ZStack(alignment: .bottomLeading) {
+        Divider().color(.separator)
+        ScrollView(.horizontal, reveal: "folder." + tabs[selected].id) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    for t, i in slice(tabs, 0, 3) key t.id {
+                        FolderTab(tab: t, index: i, selected: selected)
+                            .id("folder." + t.id).onTap { selected = i }
+                    }
+                }
+                FolderIndicator(tabs: tabs, position: selected)
+            }.frame(height: 40)
+        }.frame(height: 40).fillWidth().id("folderStrip")
+    }.frame(height: 40).fillWidth().clip()
+}

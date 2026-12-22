@@ -2,15 +2,28 @@ title "Loomgram"
 import scroll
 import time
 import format
+import "./telegram/chat.input.bar.loom"
+import "./telegram/chat.history.date-pill.layout.loom"
+import "./telegram/icons.loom"
+import "./adapted/chatlist.folders.loom"
+import "./adapted/chatlist.list.loom"
+import "./adapted/SearchFieldFrame.loom"
+import "./adapted/MessageBubbleMask.loom"
+import ui
+import "./telegram/chat.input.motion.loom"
+import "./adapted/chat.input.send.view.loom"
+import "./adapted/ChatInputSendBody.loom"
 
 state viewport = ["width": 0, "height": 0]
 state selected = 0
 state detail = false
 state query = ""
-state unreadOnly = false
+state searchFocused = false
+state folder = 0
 state draft = ""
 state themeAction = ""
 state hasTextFields = false
+state hasGlass = false
 state now = 0 from time.now(60000)
 
 state chats = [
@@ -23,14 +36,14 @@ state chats = [
     ]],
     ["id": 1, "name": "Мастерская", "initials": "М", "tint": "#dc8656", "status": "5 участников", "unread": 2, "draft": "", "messages": [
         ["text": "Бумагу уже привезли.", "at": "13:45", "mine": false],
-        ["text": "Можно забирать отпечатки", "at": "13:48", "mine": false]
+        ["text": "Можно забирать отпечатки", "at": "13:48", "mine": false, "sender": "Миша"]
     ]],
     ["id": 2, "name": "Миша Левин", "initials": "МЛ", "tint": "#4097c9", "status": "был недавно", "unread": 0, "draft": "", "messages": [
         ["text": "Записал нас на воскресенье", "at": "12:04", "mine": true],
         ["text": "Отлично, спасибо!", "at": "12:07", "mine": false]
     ]],
     ["id": 3, "name": "Книжный клуб", "initials": "КК", "tint": "#4cad90", "status": "12 участников", "unread": 1, "draft": "", "messages": [
-        ["text": "Что читаем в июле?", "at": "11:31", "mine": false]
+        ["text": "Что читаем в июле?", "at": "11:31", "mine": false, "sender": "Анна"]
     ]],
     ["id": 4, "name": "Лиза Ким", "initials": "ЛК", "tint": "#d5638e", "status": "была недавно", "unread": 0, "draft": "", "messages": [
         ["text": "Я у метро", "at": "10:18", "mine": true]
@@ -38,12 +51,24 @@ state chats = [
 ]
 
 func wide() = viewport.width >= 680
+func sidebarWidth() = wide() ? 324 : viewport.width
+func historyWidth() = viewport.width - (wide() ? sidebarWidth() : 0)
+func composer() = ["composer": "floating"]
+func sendState() = sendInks(["key": "send", "w": composerRowHeight(), "h": composerRowHeight(), "hidden": false, "sparkles": false, "morph": false])
+func today() = dateLayout(["w": 160, "h": 32, "floating": false, "vertical": false, "text": ["w": 60, "h": 16]], ["fullWidth": true, "dateInset": 12, "pillX": 10, "pillY": 4])
 func showChat() = wide() || detail
 func muted() = "#768592|#9caec0"
 func surface() = "#ffffff|#202b36"
 func line() = "#e2e8ed|#32404d"
 func active(c) = showChat() && selected == c.id
-func visibleChats() = filter(chats, c => (!unreadOnly || c.unread > 0) && contains(lower(c.name), lower(trim(query))))
+func group(c) = c.id == 1 || c.id == 3
+func visibleChats() = filter(chats, c => (folder == 0 || (folder == 1 ? group(c) : c.unread > 0)) && contains(lower(c.name), lower(trim(query))))
+func folderData(id, title, width, unread) = ["id": id, "title": title, "titleWidth": width, "titleHeight": 16, "badgeWidth": unread > 0 ? 20 : 0, "badgeHeight": 20, "badgeText": unread > 0 ? str(unread) : ""]
+func folderTabs() = [
+    folderData("all", "Все чаты", 58, 0),
+    folderData("groups", "Группы", 49, count(filter(chats, c => group(c) && c.unread > 0))),
+    folderData("unread", "Непрочитанные", 106, count(filter(chats, c => c.unread > 0)))
+]
 
 func openChat(id) {
     chats[selected].draft = draft
@@ -71,101 +96,125 @@ on key(name) {
 }
 
 component Avatar(chat, diameter) {
-    Text(chat.initials).font(size: diameter * 0.37, weight: .semibold).color("#fff").textAlign(.center)
+    Text(chat.initials).font(size: diameter * 0.37, weight: .medium).color("#fffffff0").textAlign(.center)
         .frame(width: diameter, height: diameter).background(chat.tint).cornerRadius(diameter / 2)
+}
+
+component Glass(height) {
+    ZStack {
+        if hasGlass {
+            Media("chat.glass").fillWidth().frame(height: height)
+        }
+        Rect().fill(hasGlass ? "#ffffff92|#15243698" : "#fffffff2|#202b36f2")
+            .gradient(colors: ["#ffffff35", "#ffffff00", "#ffffff0c"], stops: [0, 0.32, 1])
+            .border("#ffffffa0|#ffffff45", 1).cornerRadius(height / 2, curve: "continuous")
+            .fillWidth().frame(height: height)
+    }.fillWidth().frame(height: height).cornerRadius(height / 2, curve: "continuous").clip()
 }
 
 HStack(spacing: 0) {
     if wide() || !detail {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("Чаты").font(size: 21, weight: .bold)
+                Text("Чаты").font(.title, size: 18, weight: .semibold).color("#263441|#dee7f0")
                 Spacer()
                 Text("Демо").font(size: 12).color(muted())
                 if themeAction != "" {
-                    Button(themeAction) { emit("toggleTheme") }.id("theme")
+                    ZStack {
+                        Path(pathAppearanceSettings()).fill(.accent).fillRule(.evenOdd).frame(width: 24, height: 24)
+                    }.frame(width: 36, height: 36).accessibilityLabel("Сменить тему").onTap { emit("toggleTheme") }.id("theme")
                 }
             }.padding(h: 16).frame(height: 52).fillWidth()
             if hasTextFields {
-                SearchField("Поиск", text: $query).id("search").padding(h: 12, v: 4).fillWidth()
+                SearchFieldFrame(width: max(0, sidebarWidth() - 20), editing: searchFocused || query != "") {
+                    TextField("Поиск", text: $query).font(size: 13).id("search").fillWidth()
+                        .onFocus { searchFocused = focused }
+                }.onTap { ui.focus("search") }.margin(v: 4)
             }
-            HStack(spacing: 18) {
-                Text("Все").color(unreadOnly ? muted() : .accent).onTap { unreadOnly = false }.id("all")
-                Text("Непрочитанные").color(unreadOnly ? .accent : muted()).onTap { unreadOnly = true }.id("unread")
-                Spacer()
-            }.font(size: 13, weight: .semibold).padding(h: 16).frame(height: 38).fillWidth()
-            Rect().fill(line()).frame(height: 1).fillWidth()
+            FolderStrip(tabs: folderTabs(), selected: $folder)
             if count(visibleChats()) == 0 {
-                Text(unreadOnly ? "Нет непрочитанных чатов" : "Чаты не найдены").color(muted()).padding(20)
+                Text(folder == 2 ? "Нет непрочитанных чатов" : "Чаты не найдены").color(muted()).padding(20)
                 Spacer()
             } else {
                 ScrollView {
-                    List(spacing: 2) {
-                        for c in visibleChats() key c.id {
-                            HStack(spacing: 11) {
-                                Avatar(chat: c, diameter: 48)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    HStack(spacing: 6) {
-                                        Text(c.name).font(size: 15, weight: .semibold).lineLimit(1).color(active(c) ? "#fff" : .text)
-                                        Spacer()
-                                        Text(c.messages.last.at).font(size: 12).color(active(c) ? "#ffffffcc" : muted())
-                                    }.fillWidth()
-                                    HStack(spacing: 6) {
-                                        Text(c.messages.last.text).font(size: 14).lineLimit(1).color(active(c) ? "#fff" : muted())
-                                        Spacer()
-                                        if c.unread > 0 {
-                                            Text("\(c.unread)").font(size: 12, weight: .semibold).color("#fff").textAlign(.center)
-                                                .frame(width: 20, height: 20).background(.accent).cornerRadius(10)
-                                        }
-                                    }.fillWidth()
-                                }.fillWidth()
-                            }.padding(h: 10).frame(height: 68).fillWidth()
-                                .background(active(c) ? "#3390ec" : surface()).cornerRadius(10)
+                    List(spacing: 0) {
+                        for c, i in visibleChats() key c.id {
+                            ChatRow(chat: localRow(c), selectedRow: active(c), edge: showChat() && visibleChats()[i + 1]?.id == selected)
                                 .hoverColor("#80808018").onTap { openChat(c.id) }.id("chat-\(c.id)")
                         }
-                    }.padding(6)
+                    }.padding(top: 5)
                 }.fillHeight().fillWidth()
             }
-        }.frame(width: wide() ? 310 : viewport.width).fillHeight().background(surface())
+        }.frame(width: sidebarWidth()).fillHeight().background(surface())
+            .cornerRadius(wide() ? 20 : 0).border(line(), 1).clip()
     }
-    if wide() { Rect().fill(line()).frame(width: 1).fillHeight() }
     if showChat() {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                if !wide() {
-                    Text("‹ Чаты").color(.accent).padding(v: 10).onTap { detail = false }.id("back")
-                }
-                Avatar(chat: chats[selected], diameter: 38)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(chats[selected].name).font(size: 15, weight: .semibold).lineLimit(1)
-                    Text(chats[selected].status).font(size: 12).color(muted())
-                }
-                Spacer()
-                Text("Демо").font(size: 12).color(muted())
-            }.padding(h: 14).frame(height: 58).fillWidth().background(surface())
+        ZStack(alignment: .top) {
+            Rect().gradient(colors: ["#b2d8ca|#182f49", "#e7e5be|#253c45", "#a9d2dc|#14253c"], angle: 125).fillWidth().fillHeight()
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
+                    ZStack {
+                        Text("Сегодня").font(size: 12, weight: .semibold).color("#fff").textAlign(.center)
+                            .frame(width: today().pill[2], height: today().pill[3]).background("#30545885").cornerRadius(today().radius)
+                    }.fillWidth()
                     for m, i in chats[selected].messages key i {
                         HStack(alignment: .bottom, spacing: 0) {
                             if m.mine { Spacer() }
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(m.text).font(size: 15)
-                                Text(m.at).font(size: 11).color(m.mine ? "#448754|#a0d5ff" : muted())
-                            }.padding(h: 12, v: 7).frame(maxWidth: min(440, (viewport.width - (wide() ? 311 : 0)) * 0.78))
-                                .background(m.mine ? "#dcf8c6|#2b5278" : surface()).cornerRadius(14)
+                            MessageBubbleMask(incoming: !m.mine, neighbors: bubbleNeighbors(chats[selected].messages, i),
+                                              ink: m.mine ? "#dcf8c6|#2b5278" : surface()) {
+                                Text(m.text).font(size: 15).color("#24303c|#dfe8f1")
+                                HStack(spacing: 4) {
+                                    Text(m.at).font(size: 11).color(m.mine ? "#448754|#a0d5ff" : muted())
+                                    if m.mine {
+                                        ZStack {
+                                            Path(pathMessageCheckMark1()).fill("#448754|#a0d5ff").frame(width: 12, height: 9)
+                                            if i + 1 < count(chats[selected].messages) {
+                                                Path(pathMessageCheckmark2()).fill("#448754|#a0d5ff").frame(width: 10, height: 9).offset(x: 4)
+                                            }
+                                        }.frame(width: 18, height: 12)
+                                    }
+                                }
+                            }.frame(maxWidth: min(440, historyWidth() * 0.78))
                             if !m.mine { Spacer() }
                         }.fillWidth()
                     }
-                }.padding(14)
-            }.fillWidth().fillHeight().background("#dce8e7|#111c28").id("history")
+                }.padding(top: 72, bottom: hasTextFields ? 68 : 14, leading: 14, trailing: 14)
+            }.fillWidth().fillHeight().id("history")
+            ZStack {
+                Glass(height: 48)
+                HStack(spacing: 9) {
+                    if !wide() {
+                        ZStack {
+                            Path(pathChatNavigationBack()).fill(.accent).frame(width: 8, height: 14)
+                        }.frame(width: 32, height: 36).accessibilityLabel("Назад к чатам")
+                            .onTap { detail = false }.id("back")
+                    }
+                    Avatar(chat: chats[selected], diameter: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(chats[selected].name).font(.subtitle, size: 14, weight: .semibold).color("#263441|#dee7f0").lineLimit(1)
+                        Text(chats[selected].status).font(size: 12).color(muted())
+                    }
+                    Spacer()
+                    Text("Демо").font(size: 12).color(muted())
+                }.padding(leading: 6, trailing: 16).frame(height: 48).fillWidth()
+            }.frame(width: min(390, max(0, historyWidth() - 24)), height: 48).margin(top: 10)
             if hasTextFields {
-                HStack(spacing: 10) {
-                    TextField("Сообщение", text: $draft).onTap { sendMessage() }.id("draft").fillWidth()
-                    Text("↑").font(size: 22, weight: .semibold).color("#fff").textAlign(.center).frame(width: 34, height: 34)
-                        .background(trim(draft) == "" ? muted() : .accent).cornerRadius(17)
-                        .accessibilityLabel("Отправить").onTap { sendMessage() }.id("send")
-                }.padding(h: 12, v: 10).fillWidth().background(surface())
+                VStack(spacing: 0) {
+                    Spacer()
+                    HStack(spacing: composerGap(composer(), 8)) {
+                        ZStack {
+                            Glass(height: composerRowHeight())
+                            HStack(spacing: 4) {
+                                TextField("Сообщение", text: $draft).onTap { sendMessage() }.id("draft").fillWidth()
+                            }.padding(leading: composerTextInset(composer()), trailing: 6).fillWidth()
+                        }.fillWidth().frame(height: composerRowHeight())
+                        ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
+                            capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
+                            .opacity(trim(draft) == "" ? 0.55 : 1)
+                            .accessibilityLabel("Отправить").onTap { sendMessage() }.id("send")
+                    }.padding(h: composerEdge(composer(), 12), v: composerBottomInset(composer(), 12)).fillWidth()
+                }.fillWidth().fillHeight()
             }
         }.fillWidth().fillHeight()
     }
-}.fillWidth().fillHeight().geometry($viewport)
+}.fillWidth().fillHeight().background("#b2d8ca|#182f49").geometry($viewport)

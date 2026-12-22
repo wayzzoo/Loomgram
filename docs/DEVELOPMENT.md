@@ -30,17 +30,21 @@ from `external/loom-rs`:
 
 ```powershell
 cargo build --locked -j 1 -p loom-windows --bin loom-window
-.\target\debug\loom-window.exe ..\..\ui\screens\chats.loom
 ```
 
 Alternatively, download `loom-window-windows-x64` from [Actions](https://github.com/wayzzoo/Loomgram/actions).
 Verify the archive digest against GitHub, then check `revision.txt` and
 `sha256.txt`. Copy `target/debug/loom-window.exe` into `artifacts/` and
-keep its license. From the project root:
+keep its license. The viewer lacks a module resolver. Flatten the current
+chat modules for the viewer only, from the project root:
 
 ```powershell
-.\artifacts\loom-window.exe --capture artifacts\chats.png ui\screens\chats.loom
-.\artifacts\loom-window.exe ui\screens\chats.loom
+$page = [IO.File]::ReadAllText("$pwd\ui\screens\chats.loom")
+$modules = (Get-ChildItem ui/screens/telegram/*.loom,ui/screens/adapted/*.loom | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+$flat = ($page -replace 'import "[^"]+"','').Replace('state viewport', (($modules -replace 'import "[^"]+"','') + "`nstate viewport"))
+[IO.File]::WriteAllText("$pwd\artifacts\chats-viewer.loom", $flat)
+.\artifacts\loom-window.exe --capture artifacts\chats.png artifacts\chats-viewer.loom
+.\artifacts\loom-window.exe artifacts\chats-viewer.loom
 ```
 
 Check text, buttons, Escape, scrolling, animation and resize interactively.
@@ -52,7 +56,7 @@ The Windows workflow builds a separate `Loomgram-windows-x64-debug` artifact.
 Verify the archive against the run digest and extract the entire folder.
 Keep `chats.loomp`, `loom_presenter.dll` and the runtime beside `Loomgram.exe`.
 The app starts in the system theme. Toggle Light/Dark and confirm that the
-button label changes without resetting the draft or the list position.
+colors change without resetting the draft or the list position.
 The standalone harness hides the theme button and native text fields.
 Expand the window to at least 680 logical pixels to see both panes.
 

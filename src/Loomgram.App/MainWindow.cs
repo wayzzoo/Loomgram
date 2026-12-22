@@ -33,6 +33,24 @@ internal sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
+
+    private void ApplyWindowChrome(bool dark)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            return;
+
+        const int useImmersiveDarkMode = 20;
+        const int cornerPreference = 33;
+        const int round = 2;
+        const int captionColor = 35;
+        var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        DwmSetWindowAttribute(window, cornerPreference, round, sizeof(int));
+        DwmSetWindowAttribute(window, useImmersiveDarkMode, dark ? 1 : 0, sizeof(int));
+        DwmSetWindowAttribute(window, captionColor, dark ? 0x362b20 : 0xffffff, sizeof(int));
+    }
+
     private void SetInitialBounds()
     {
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
@@ -59,13 +77,16 @@ internal sealed partial class MainWindow : Window
     private void ApplyTheme(FrameworkElement sender, object args)
     {
         bool dark = root.ActualTheme == ElementTheme.Dark;
+        ApplyWindowChrome(dark);
         root.Background = new SolidColorBrush(dark
             ? Color.FromArgb(255, 24, 31, 40)
             : Color.FromArgb(255, 255, 255, 255));
         presenter.Theme(dark,
             [new("text", dark ? 0xfff1f5f9u : 0xff19232du),
              new("accent", dark ? 0xff61b6f9u : 0xff087bc1u)],
-            [new("body", "Segoe UI", 14), new("title", "Segoe UI", 24, 600)]);
+            [new("body", "Open Sans, Segoe UI", 14),
+             new("subtitle", "Open Sans, Segoe UI", 14, 600),
+             new("title", "Open Sans, Segoe UI", 18, 600)]);
         if (page.IsOpen)
             page.SetTheme(dark);
     }
@@ -82,7 +103,14 @@ internal sealed class ChatsView(Action toggleTheme) : LoomView
 {
     protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
 
-    protected override void OnOpened() => Set("hasTextFields"u8, true);
+    private readonly GlassContents glass = new();
+    protected override ILoomContents Contents => glass;
+
+    protected override void OnOpened()
+    {
+        Set("hasTextFields"u8, true);
+        Set("hasGlass"u8, glass.Initialize(Presenter.Element));
+    }
 
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
 
