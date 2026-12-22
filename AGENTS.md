@@ -10,6 +10,26 @@ The current stack is Rust GNU for compiler and runtime tests. The native
 window is the next gate. WinUI 3, C# and TDLib are provisional.
 No messenger implementation until the official renderer works.
 
+## Required UI approach: port Telegram for macOS
+
+- Start with complete original `.loom` screens and their dependencies from
+  the pinned Telegram macOS `loom` branch. The owner authorizes reuse of
+  all necessary upstream sources and assets, subject to their licenses.
+- Trace each control to the resources the Mac client actually uses. Preserve
+  layout, typography, themes, wallpapers, icons, Liquid Glass, animations and
+  interactions. Never substitute unrelated Telegram icons or system emoji
+  for reaction media.
+- Resolve missing host bindings, native controls and renderer capabilities
+  so the original documents can run. Keep unavoidable compatibility patches
+  minimal, isolated and documented. If blocked, record the missing dependency
+  and report it. Do not invent a replacement UI without explicit approval.
+- After each screen port, compare a native Windows capture side by side
+  with the corresponding Telegram macOS reference at comparable size,
+  theme and UI state. Record visible differences and unverified behavior.
+  Compilation or reuse of individual assets alone cannot establish fidelity.
+
+## Project rules
+
 - Work only in this project. Never access other projects or user sessions.
 - Follow [development](docs/DEVELOPMENT.md) for build, test and capture
   commands. Keep local PowerShell helpers out of Git.
