@@ -20,6 +20,7 @@
     <PageOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\chats.loomp</PageOutput>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />

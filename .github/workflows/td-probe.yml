@@ -1,0 +1,67 @@
+name: TDLib Windows x64 probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [td-probe]
+    paths:
+      - .github/workflows/td-probe.yml
+      - src/Loomgram.App/Telegram/**
+      - tests/TdProbe/**
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish standalone probe
+        run: dotnet publish tests/TdProbe/TdProbe.csproj -c Debug -r win-x64 --self-contained true -o out
+      - uses: actions/checkout@v4
+        with:
+          repository: tdlib/td
+          ref: efc8bd090f5e26358dab9019714202c79ce5723e
+          path: td
+          persist-credentials: false
+      - name: Build pinned TDLib JSON interface
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          & "$vcpkg/vcpkg.exe" install openssl:x64-windows zlib:x64-windows gperf:x64-windows
+          if ($LASTEXITCODE) { throw 'Dependency build failed' }
+          cmake -S td -B build -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            "-DGPERF_EXECUTABLE:FILEPATH=$vcpkg/installed/x64-windows/tools/gperf/gperf.exe" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows -DTD_ENABLE_PCH=ON
+          if ($LASTEXITCODE) { throw 'TDLib configuration failed' }
+          cmake --build build --config Release --target tdjson --parallel 2 -- /verbosity:minimal
+          if ($LASTEXITCODE) { throw 'TDLib build failed' }
+          Copy-Item build/Release/*.dll out/
+          Copy-Item td/LICENSE_1_0.txt out/LICENSE.tdlib.txt
+          foreach ($port in 'openssl','zlib') {
+            Copy-Item "$vcpkg/installed/x64-windows/share/$port/copyright" "out/LICENSE.$port.txt"
+          }
+          git -C td rev-parse HEAD | Set-Content out/td-revision.txt -Encoding ascii
+          git -C $vcpkg rev-parse HEAD | Set-Content out/vcpkg-revision.txt -Encoding ascii
+      - name: Verify native startup and shutdown without API credentials
+        working-directory: out
+        timeout-minutes: 2
+        run: .\TdProbe.exe --offline
+      - name: Record checksums
+        working-directory: out
+        shell: bash
+        run: sha256sum *.exe *.dll *.json *.txt > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TdProbe-windows-x64
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
