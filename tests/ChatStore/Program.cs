@@ -1,0 +1,75 @@
+using System.Text.Json.Nodes;
+using Loomgram.Telegram;
+
+var requests = new Queue<JsonObject>();
+var store = new ChatStore(requests.Enqueue);
+store.Apply(JsonNode.Parse("""
+    {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate"},
+     "permissions":{"can_send_basic_messages":true},"title":"Fixture","unread_count":1,
+     "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}}
+    """).AsObject());
+store.Start();
+Take("loadChats");
+store.SelectChat(100);
+Page(0, 51, 100);
+store.Older(100, 51);
+Page(51, 1, 51);
+Check(store.Snapshot().History.Select(m => m.Id).SequenceEqual(Enumerable.Range(1, 100).Select(i => (long)i)));
+store.Viewed(100, 50);
+store.Viewed(100, 100);
+store.Viewed(100, 100);
+Check((long)Take("viewMessages")["message_ids"][0] == 100);
+bool? result = null;
+store.SendText(100, "Hello", 99, ok => result = ok);
+var request = Take("sendMessage");
+Check((long)request["reply_to"]["message_id"] == 99);
+Check((string)request["input_message_content"]["text"]["text"] == "Hello");
+var temporary = Message(101);
+temporary["sending_state"] = new JsonObject { ["@type"] = "messageSendingStatePending" };
+temporary["@extra"] = request["@extra"].DeepClone();
+store.Apply(temporary);
+Check(result == null);
+store.Apply(new JsonObject
+{
+    ["@type"] = "updateMessageSendSucceeded", ["message"] = Message(102), ["old_message_id"] = 101L
+});
+Check(result == true && store.Snapshot().History.Length == 101);
+store.SendText(100, "Retry", 0, ok => result = ok);
+store.Apply(new JsonObject { ["@type"] = "error", ["@extra"] = Take("sendMessage")["@extra"].DeepClone() });
+Check(result == false);
+store.Apply(JsonNode.Parse("""
+    {"@type":"updateChatPermissions","chat_id":100,"permissions":{"can_send_basic_messages":false}}
+    """).AsObject());
+store.SendText(100, "Blocked", 0, ok => Check(!ok));
+Check(requests.Count == 0);
+Console.WriteLine("History, reads, replies, send results and permission checks passed.");
+
+JsonObject Take(string type)
+{
+    var request = requests.Dequeue();
+    Check((string)request["@type"] == type);
+    return request;
+}
+
+void Page(long cursor, long first, long last)
+{
+    var request = Take("getChatHistory");
+    Check((long)request["from_message_id"] == cursor);
+    var rows = new JsonArray();
+    for (long i = last; i >= first; i--) rows.Add(Message(i));
+    store.Apply(new JsonObject
+    {
+        ["@type"] = "messages", ["@extra"] = request["@extra"].DeepClone(), ["messages"] = rows
+    });
+}
+
+static JsonObject Message(long id) => new()
+{
+    ["@type"] = "message", ["id"] = id, ["chat_id"] = 100L, ["date"] = 1000000000L,
+    ["is_outgoing"] = id > 100, ["content"] = new JsonObject { ["@type"] = "messagePhoto" }
+};
+
+static void Check(bool condition)
+{
+    if (!condition) throw new InvalidOperationException("Unexpected chat store state.");
+}

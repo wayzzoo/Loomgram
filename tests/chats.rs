@@ -32,6 +32,8 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     let rows = Value::list(vec![record(&[
         ("id", Value::Int(chat)), ("name", Value::string("Example")),
         ("initials", Value::string("E")), ("tint", Value::string("#4097c9")),
+        ("photo", Value::Int(1234)),
+        ("writable", Value::Bool(true)), ("outbox", Value::Int(0)),
         ("unread", Value::Int(2)), ("status", Value::string("")),
         ("messages", Value::list(vec![record(&[("text", Value::string("Preview")), ("at", Value::string("12:00"))])])),
     ])]);
@@ -45,9 +47,15 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     }));
     assert!(view.send("directory", &[tabs, Value::Int(42), rows, Value::Int(2)]));
     view.update(4.);
+    let has_photo = |view: &View| view.layout().unwrap().framed().iter().any(|&item| {
+        view.items().value_of(view.document(), item, PropKey::Image).as_ref().and_then(Value::as_str)
+            == Some("photo:1234")
+    });
+    assert!(has_photo(&view), "chat row");
     assert!(view.tap("chat--1001234567890"));
     view.update(5.);
     assert_eq!(state(&view, "selected"), &Value::Int(chat));
+    assert!(has_photo(&view), "conversation header");
     assert!(!view.tap("send"));
     let history = Value::list(vec![record(&[("id", Value::Int(123)), ("text", Value::string("Example")),
         ("mine", Value::Bool(false)), ("at", Value::string("11:30"))])]);
@@ -56,6 +64,39 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     assert!(view.send("historyLoaded", &[Value::Int(777), Value::list(vec![])]));
     view.update(7.);
     assert_eq!(state(&view, "historyRows"), &history);
+    for key in ["hasTextFields", "messaging", "windowActive"] {
+        view.set(view.slot(key).unwrap(), Value::Bool(true));
+    }
+    view.update(8.);
+    view.update(9.);
+    let mut viewed = false;
+    while let Some(event) = view.next_event() {
+        if let loom_page::view::Event::Named { name, args } = event {
+            if &*name == "viewed" {
+                assert_eq!(args, [Value::Int(chat), Value::Int(123)]);
+                viewed = true;
+            }
+        }
+    }
+    assert!(viewed, "{:?}", state(&view, "historyGeometry"));
+    view.set(view.slot("draft").unwrap(), Value::string("Hello"));
+    view.set(view.slot("replying").unwrap(), Value::Int(123));
+    view.update(10.);
+    assert!(view.tap("send"));
+    view.update(11.);
+    assert_eq!(state(&view, "pendingTicket"), &Value::Int(1));
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, args } if &*name == "sendText" &&
+        args == [Value::Int(chat), Value::string("Hello"), Value::Int(123), Value::Int(1)])));
+    assert!(view.send("sent", &[Value::Int(chat), Value::Int(1), Value::Bool(false)]));
+    view.update(12.);
+    assert_eq!(state(&view, "draft"), &Value::string("Hello"));
+    assert!(view.tap("send"));
+    view.update(13.);
+    assert!(view.send("sent", &[Value::Int(chat), Value::Int(2), Value::Bool(true)]));
+    view.update(14.);
+    assert_eq!(state(&view, "draft"), &Value::string(""));
+    assert_eq!(state(&view, "replying"), &Value::Int(0));
 }
 
 #[test]
