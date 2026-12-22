@@ -112,7 +112,20 @@ store.Apply(new JsonObject { ["@type"] = "chats", ["@extra"] = oldSearch["@extra
 Check(store.Snapshot() is { Query: "Contact", Matches: [200] });
 store.Search("");
 Check(store.Snapshot() is { Chat: 200, Matches.Length: 0 });
-Console.WriteLine("History, sending, activity, contacts and search passed.");
+Apply("""{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopePrivateChats"},"notification_settings":{"mute_for":60}}""");
+Apply("""{"@type":"updateChatIsMarkedAsUnread","chat_id":100,"is_marked_as_unread":true}""");
+Apply("""
+    {"@type":"updateChatDraftMessage","chat_id":100,"draft_message":{"content":{"@type":"draftMessageContentText",
+    "text":{"text":"Draft"}}},"positions":[{"list":{"@type":"chatListMain"},"order":"12345","is_pinned":true}]}
+    """);
+Check(store.Snapshot().Chats.First() is { Draft: "Draft", Pinned: true, Muted: true, Marked: true });
+Apply("""{"@type":"updateChatNotificationSettings","chat_id":100,"notification_settings":{"use_default_mute_for":false,"mute_for":0}}""");
+Apply("""{"@type":"updateChatPosition","chat_id":100,"position":{"list":{"@type":"chatListMain"},"order":"12345","is_pinned":false}}""");
+Check(store.Snapshot().Chats.First() is { Muted: false, Pinned: false });
+clock.Advance(61);
+store.Tick();
+Check(store.Dirty && !store.Snapshot().Chats.Last().Muted);
+Console.WriteLine("History, sending, activity, contacts, search and chat markers passed.");
 
 JsonObject Take(string type)
 {

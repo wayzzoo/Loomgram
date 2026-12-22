@@ -56,6 +56,8 @@ internal static class ChatBindings
         );
         return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", Initials(row.Title)),
             ("outside", row.Outside), ("userId", row.UserId),
+            ("pinned", row.Pinned), ("muted", row.Muted), ("marked", row.Marked),
+            ("cloudDraft", row.Activity == "" ? row.Draft : ""),
             ("tint", Colors[Math.Abs(row.Id % Colors.Length)]), ("status", row.Status),
             ("activeNow", row.Activity != "" || row.Status == "в сети"),
             ("writable", row.SupportsText && row.Allowed), ("outbox", row.Outbox),

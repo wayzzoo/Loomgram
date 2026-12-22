@@ -1,14 +1,17 @@
 import "../telegram/ChatListRowContent.loom"
 import "../telegram/ListHighlight.loom"
+import "../telegram/sidebar-icons.loom"
 
 func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : count > 1 ? str(count)
     : mention || (count == 1 && transfer) ? "" : count == 1 ? "1" : markedUnread ? " " : ""
 
-func localRow(c) = [
+func localRow(c, active) = [
     "id": "chat-" + str(c.id), "title": c.name, "avatar": c,
-    "inset": 70, "date": c.messages.last.at, "text": c.messages.last.text == "" ? c.messages.last.file : c.messages.last.text,
-    "sender": c.messages.last.sender ?? "",
-    "badge": unreadBadge(c.unread, false, false, false)
+    "inset": 70, "date": c.messages.last.at,
+    "text": !active && (c.cloudDraft ?? "") != "" ? c.cloudDraft : c.messages.last.text == "" ? c.messages.last.file : c.messages.last.text,
+    "sender": !active && (c.cloudDraft ?? "") != "" ? "Черновик" : c.messages.last.sender ?? "",
+    "pinned": c.pinned == true, "muted": c.muted == true,
+    "badge": unreadBadge(c.unread, c.marked == true, false, false)
 ]
 
 component ChatRowSummary(inset) {
@@ -36,6 +39,7 @@ component ChatRowPortrait(image) {
 component ChatTitleLine(chat, active, date) {
     HStack(spacing: 0, alignment: .center) {
         Text(chat.title).font(.subtitle, size: 14, weight: .semibold).color(active ? "#f5f9ff" : "#263441|#dee7f0").lineLimit(1).margin(trailing: 4)
+        if chat.muted { DialogMuteIcon(ink: active ? "#ffffff" : "#768592|#9caec0").opacity(0.6) }
         Spacer()
         Text(date).font(size: 12).color(active ? "#ffffffc2" : "#708090|#98aaba").lineLimit(1).priority(1)
     }.padding(trailing: 2).frame(height: 17).fillWidth()
@@ -49,9 +53,9 @@ component ChatPreviewMessage(chat, active, lines) {
     }
 }
 
-component UnreadCount(text) {
+component UnreadCount(text, muted) {
     Text(text).font(size: 11, weight: .medium).color("#fff").lineLimit(1).textAlign(.center)
-        .padding(h: 5).frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10)
+        .padding(h: 5).frame(minWidth: 20, height: 20).background(muted ? "#9ba6af|#687c8c" : .accent).cornerRadius(10)
 }
 
 component ChatRow(chat, selectedRow, edge, hovered) {
@@ -76,7 +80,9 @@ component ChatRow(chat, selectedRow, edge, hovered) {
                             ChatPreviewMessage(chat: chat, active: active, lines: hasSender ? 1 : 2)
                         }.grow()
                         if unread {
-                            UnreadCount(text: chat.badge).margin(trailing: 3)
+                            UnreadCount(text: chat.badge, muted: chat.muted && !active).margin(trailing: 3)
+                        } else if chat.pinned {
+                            ChatListPinnedIcon(ink: active ? "#ffffff" : "#768592|#9caec0")
                         }
                     }.fillWidth()
                 }

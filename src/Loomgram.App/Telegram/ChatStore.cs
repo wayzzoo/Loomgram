@@ -24,7 +24,8 @@ internal sealed record UserRow(
 
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
-    long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false)
+    long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false,
+    bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "")
 {
     public override string ToString() => nameof(ChatRow);
 }
@@ -60,6 +61,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private long[] matches = [];
     private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
     private readonly Dictionary<int, Dictionary<long, long>> positions = new();
+    private readonly HashSet<(int Folder, long Chat)> pins = new();
+    private readonly Dictionary<long, long> muteUntil = new();
+    private readonly Dictionary<string, long> scopeMuteUntil = new();
+    private readonly HashSet<long> channels = new();
     private readonly Dictionary<int, int> unread = new();
     private readonly List<(int Id, string Title)> folders = [(0, "Все чаты")];
     private readonly SortedDictionary<long, MessageRow> history = new();
@@ -97,13 +102,25 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (list < 0) return;
         // tdjson serializes int64 (including order) as decimal strings.
         if (long.TryParse(position["order"]?.ToString(), CultureInfo.InvariantCulture, out var order) && order > 0)
+        {
             Orders(list)[id] = order;
-        else Orders(list).Remove(id);
+            if ((bool?)position["is_pinned"] == true) pins.Add((list, id));
+            else pins.Remove((list, id));
+        }
+        else
+        {
+            Orders(list).Remove(id);
+            pins.Remove((list, id));
+        }
     }
 
     private void ReplacePositions(long id, JsonNode data)
     {
-        foreach (var list in positions.Values) list.Remove(id);
+        foreach (var (key, list) in positions)
+        {
+            list.Remove(id);
+            pins.Remove((key, id));
+        }
         if (data is JsonArray array) foreach (var p in array) Position(id, p);
     }
 
@@ -308,6 +325,29 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         });
     }
 
+    private long MuteDeadline(JsonNode settings) =>
+        timeSource.GetUtcNow().ToUnixTimeSeconds() + ((int?)settings?["mute_for"] ?? 0);
+
+    private void SetMute(long id, JsonNode settings)
+    {
+        if (settings == null || (bool?)settings["use_default_mute_for"] == true) muteUntil.Remove(id);
+        else muteUntil[id] = MuteDeadline(settings);
+    }
+
+    private bool IsMuted(ChatRow row)
+    {
+        string scope = row.Group ? "notificationSettingsScopeGroupChats" :
+            channels.Contains(row.Id) ? "notificationSettingsScopeChannelChats" : "notificationSettingsScopePrivateChats";
+        long until = muteUntil.GetValueOrDefault(row.Id, scopeMuteUntil.GetValueOrDefault(scope));
+        if (until <= timeSource.GetUtcNow().ToUnixTimeSeconds()) return false;
+        nextRefresh = Math.Min(nextRefresh, until);
+        return true;
+    }
+
+    private static string DraftText(JsonNode draft) =>
+        (string)draft?["content"]?["@type"] == "draftMessageContentText"
+            ? (string)draft["content"]["text"]?["text"] ?? "" : "";
+
     private static string Text(JsonNode content)
     {
         string text = content?["text"] is JsonObject formatted ? (string)formatted["text"] :
@@ -318,7 +358,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             "messagePhoto" => "Фото", "messageVideo" => "Видео",
             "messageVoiceNote" => "Голосовое сообщение", "messageVideoNote" => "Видеосообщение",
             "messageSticker" => "Стикер", "messageAnimation" => "GIF",
-            "messageAudio" => "Аудио", "messageDocument" => "Файл", "messagePoll" => "Опрос",
+            "messageAudio" => (string)content["audio"]?["title"] is { Length: > 0 } title ? title : "Аудио",
+            "messageDocument" => (string)content["document"]?["file_name"] is { Length: > 0 } name ? name : "Файл",
+            "messagePoll" => (string)content["poll"]?["question"]?["text"] ?? "Опрос",
+            "messageStory" => "История", "messageVenue" => "Место", "messagePaidMedia" => "Платные медиа",
+            "messagePinMessage" => "Закреплено сообщение",
+            "messageVideoChatStarted" => "Видеочат начался", "messageVideoChatEnded" => "Видеочат завершён",
+            "messageChatChangeTitle" => "Изменено название чата", "messageChatChangePhoto" => "Изменено фото чата",
+            "messageChatDeletePhoto" => "Фото чата удалено", "messageChatAddMembers" => "Добавлены участники",
+            "messageChatJoinByLink" or "messageChatJoinByRequest" => "Новый участник",
+            "messageChatDeleteMember" => "Изменился состав участников",
+            "messageExpiredPhoto" or "messageExpiredVideo" or "messageExpiredVoiceNote" or
+                "messageExpiredVideoNote" => "Срок просмотра истёк",
             "messageCall" => "Звонок", "messageContact" => "Контакт", "messageLocation" => "Геопозиция",
             _ => "Неподдерживаемое сообщение"
         };
@@ -557,6 +608,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 var c = update["chat"];
                 id = (long)c["id"];
                 var type = (string)c["type"]?["@type"];
+                if ((bool?)c["type"]?["is_channel"] == true) channels.Add(id);
+                else channels.Remove(id);
+                SetMute(id, c["notification_settings"]);
                 bool supports = type is "chatTypePrivate" or "chatTypeBasicGroup" ||
                     (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false &&
                      (bool?)c["view_as_topics"] != true);
@@ -566,7 +620,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     type == "chatTypePrivate"
                         ? (long?)c["type"]["user_id"] ?? 0
                         : 0, Group: type == "chatTypeBasicGroup" ||
-                            (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false));
+                            (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false),
+                    Marked: (bool?)c["is_marked_as_unread"] == true, Draft: DraftText(c["draft_message"]));
                 ReplacePositions(id, c["positions"]);
                 break;
             case "updateChatPhoto" when current != null:
@@ -579,7 +634,17 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 chats[id] = current with { Preview = ReadMessage(update["last_message"]) };
                 ReplacePositions(id, update["positions"]);
                 break;
+            case "updateScopeNotificationSettings" when (update["scope"]?["@type"] != null):
+                scopeMuteUntil[(string)update["scope"]["@type"]] = MuteDeadline(update["notification_settings"]);
+                break;
+            case "updateChatNotificationSettings":
+                SetMute(id, update["notification_settings"]);
+                break;
+            case "updateChatIsMarkedAsUnread" when current != null:
+                chats[id] = current with { Marked = (bool)update["is_marked_as_unread"] };
+                break;
             case "updateChatDraftMessage":
+                if (current != null) chats[id] = current with { Draft = DraftText(update["draft_message"]) };
                 ReplacePositions(id, update["positions"]);
                 break;
             case "updateChatTitle" when current != null:
@@ -711,6 +776,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         {
             Status = activity != "" ? activity : GetUserStatus(row.UserId),
             Activity = activity,
+            Pinned = pins.Contains((folder, row.Id)),
+            Muted = IsMuted(row),
             Preview = row.Group ? WithAuthor(row.Preview) : row.Preview
         };
     }

@@ -3,6 +3,11 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-23: `node tools/sidebar-icons.mjs` extracts the painted paths
+  and clip silhouettes from `Icon_ChatListPinned`, `Icon_DialogMute`,
+  `Icon_CallOutgoing` and `Icon_CreatePhoneCall` under `tabs/`, applying
+  the original TelegramTheme SVG matrices. `sidebar-icons.loom` uses the
+  resulting paths in the detailed chat list and recent calls.
 - `../adapted/ReplyHeader.loom` specializes the text-only branches of
   desktop-base `ReplyHeader` and `ComposerAccessoryPreview`, with plain
   text and the single-color stripe from `chat.input.accessory.view`.

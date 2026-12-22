@@ -425,7 +425,7 @@ HStack(spacing: 0) {
                 ScrollView {
                     List(spacing: 0) {
                         for c, i in visibleChats() key c.id {
-                            ChatRow(chat : localRow(c), selectedRow: active(c),
+                            ChatRow(chat: localRow(c, active(c)), selectedRow: active(c),
                             edge: showChat() && visibleChats()[i + 1]?.id == selected,
                             hovered: hoveredChat == c.id)
                             .onHover { hoveredChat = hovering ? c.id : 0}

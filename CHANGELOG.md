@@ -5,6 +5,11 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Added
+
+- Show pinned chats, mute state, manual unread marks and text draft previews.
+- Identify documents, audio tracks, polls and more service events in previews.
+
 ## [0.0.4-alpha] - 2026-12-23
 
 ### Added

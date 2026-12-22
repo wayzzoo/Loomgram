@@ -373,6 +373,14 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   (two PRI249 warnings). Contact trust marks and full macOS tab behavior
   remain unavailable. No native account or side-by-side verification.
 
+- 2026-12-23: Verified 0.0.4-alpha product version, 0.0.4.0 manifest,
+  packaged Loom page, Debug client and TDLib probe builds. The annotated
+  v0.0.4-alpha tag and main reached df1ff56 on origin.
+- 2026-12-23: Added per-folder pins, notification overrides and default
+  scope updates, manual unread marks and read-only cloud draft previews.
+  Corrected a C# switch guard parse error. Offline store checks and Loom
+  compilation passed. Native icon alignment and live mute defaults unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
