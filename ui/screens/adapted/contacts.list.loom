@@ -1,7 +1,8 @@
+import "./chatlist.list.loom"
+
 component ContactListFace(avatar, title, status, statusColor, selected) {
     HStack(spacing: 0) {
-        Text(avatar.initials).font(size: 13, weight: .medium).color("#fff").textAlign(.center)
-            .frame(width: 36, height: 36).background(avatar.tint).cornerRadius(18)
+        Avatar(image: avatar, size: 36)
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
                 Text(title).font(size: 14, weight: .medium).color(selected ? "#fff" : .text).lineLimit(1)

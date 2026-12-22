@@ -15,7 +15,7 @@ internal sealed record UserRow(
     string Status,
     long LastOnline,
     long Expires,
-    string Kind
+    string Kind, bool Contact, int Photo
 )
 {
     public string Name => Kind == "userTypeDeleted" ? "Удалённый аккаунт" : $"{FirstName} {LastName}".Trim();
@@ -24,7 +24,7 @@ internal sealed record UserRow(
 
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
-    long UserId = 0, string Status = "", bool Group = false, string Activity = "")
+    long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false)
 {
     public override string ToString() => nameof(ChatRow);
 }
@@ -34,7 +34,15 @@ internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, boo
 {
     public override string ToString() => nameof(MessageRow);
 }
-internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat, MessageRow[] History);
+internal sealed record ContactRow(long Id, string Name, int Photo, string Status)
+{
+    public override string ToString() => nameof(ContactRow);
+}
+internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat,
+    MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches)
+{
+    public override string ToString() => nameof(ChatSnapshot);
+}
 
 // Owned exclusively by the TDLib receive thread. UI snapshots never retain JSON updates.
 internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = null)
@@ -46,6 +54,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, UserRow> users = new();
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
+    private long self, contactsRequest, contactRequest, requestedUser, resolvedContact, searchRequest;
+    private bool contactsVisible;
+    private string query = "";
+    private long[] matches = [];
     private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
     private readonly Dictionary<int, Dictionary<long, long>> positions = new();
     private readonly Dictionary<int, int> unread = new();
@@ -104,6 +116,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     public void SelectFolder(int id)
     {
         if (!ready || !folders.Any(f => f.Id == id)) return;
+        CancelContact();
         if (folder != id)
         {
             folder = id;
@@ -113,6 +126,50 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         }
         Dirty = true;
         LoadMore();
+    }
+
+    public void ShowContacts(bool visible)
+    {
+        contactsVisible = visible;
+        Dirty = true;
+        if (!visible) CancelContact();
+        else if (ready && contactsRequest == 0)
+        {
+            contactsRequest = --serial;
+            send(new JsonObject { ["@type"] = "getContacts", ["@extra"] = contactsRequest });
+        }
+    }
+
+    private void CancelContact()
+    {
+        requestedUser = contactRequest = resolvedContact = 0;
+    }
+
+    public void ResolveContact(long userId)
+    {
+        CancelContact();
+        if (!ready || !contactsVisible || !users.TryGetValue(userId, out var user) ||
+            !user.Contact || userId == self || user.Kind == "userTypeDeleted") return;
+        requestedUser = userId;
+        contactRequest = --serial;
+        send(new JsonObject
+        {
+            ["@type"] = "createPrivateChat", ["@extra"] = contactRequest,
+            ["user_id"] = userId, ["force"] = false
+        });
+    }
+
+    public void Search(string text)
+    {
+        if (!ready) return;
+        query = text.Trim();
+        matches = [];
+        searchRequest = 0;
+        Dirty = true;
+        if (query == "") return;
+        searchRequest = --serial;
+        send(new JsonObject { ["@type"] = "searchChats", ["query"] = query,
+            ["limit"] = 100, ["@extra"] = searchRequest });
     }
 
     public void NextPage(int id)
@@ -169,7 +226,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     public void SelectChat(long id)
     {
-        if (!ready || !Orders(folder).ContainsKey(id)) return;
+        if (!ready || !chats.ContainsKey(id) ||
+            (!Orders(folder).ContainsKey(id) && resolvedContact != id && !matches.Contains(id))) return;
+        CancelContact();
         if (chat == id) return;
         ClearHistory();
         chat = id;
@@ -306,6 +365,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     public void DownloadPhoto(int file, Action<string> done)
     {
         if (!ready || file <= 0 || (!chats.Values.Any(c => c.Photo == file) &&
+            !users.Values.Any(u => u.Contact && u.Photo == file) &&
             !history.Values.Any(m => m.Media?.File == file)))
         {
             done(null);
@@ -349,6 +409,36 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 (bool?)local?["is_downloading_completed"] == true ? (string)local["path"] : null);
             return;
         }
+        if (request < 0 && request == contactsRequest)
+        {
+            contactsRequest = 0;
+            if (update["user_ids"] is JsonArray ids)
+            {
+                var contacts = ids.Select(n => (long)n).ToHashSet();
+                foreach (var (key, user) in users)
+                    if (user.Contact != contacts.Contains(key))
+                        users[key] = user with { Contact = !user.Contact };
+            }
+            Dirty = true;
+            return;
+        }
+        if (request < 0 && request == contactRequest)
+        {
+            contactRequest = 0;
+            if (kind == "chat" && (long?)update["id"] is long contact &&
+                chats.TryGetValue(contact, out var peer) && peer.UserId == requestedUser)
+                resolvedContact = contact;
+            Dirty = true;
+            return;
+        }
+        if (request < 0 && request == searchRequest)
+        {
+            searchRequest = 0;
+            if (update["chat_ids"] is JsonArray ids)
+                matches = ids.Select(n => (long)n).Where(chats.ContainsKey).Distinct().ToArray();
+            Dirty = true;
+            return;
+        }
         if (request < 0 && request == listRequest)
         {
             listRequest = 0;
@@ -389,6 +479,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         chats.TryGetValue(id, out var current);
         switch (kind)
         {
+            case "updateOption" when (string)update["name"] == "my_id":
+                long.TryParse(update["value"]?["value"]?.ToString(), CultureInfo.InvariantCulture, out self);
+                break;
             case "updateChatAction" when current != null && update["topic_id"] == null:
             {
                 if (update["sender_id"]?["user_id"] is not JsonNode sender) return;
@@ -427,7 +520,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         (string)status?["@type"] ?? "",
                         (int?)status?["was_online"] ?? 0,
                         (int?)status?["expires"] ?? 0,
-                        (string)user["type"]?["@type"] ?? ""
+                        (string)user["type"]?["@type"] ?? "",
+                        (bool?)user["is_contact"] == true, SmallPhoto(user["profile_photo"])
                     );
                     break;
 
@@ -636,10 +730,19 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             .ThenByDescending(p => p.Key)
             .Take(visibleLimit)
             .Select(p => Present(chats[p.Key]))
-            .ToArray();
-        if (chat != 0 && !rows.Any(c => c.Id == chat)) ClearHistory();
+            .ToList();
+        var listed = rows.Select(row => row.Id).ToHashSet();
+        foreach (long key in matches.Append(chat).Append(resolvedContact))
+            if (key != 0 && listed.Add(key) && chats.TryGetValue(key, out var extra))
+                rows.Add(Present(extra) with { Outside = true });
+        ContactRow[] contacts = contactsVisible ? users.Values
+            .Where(user => user.Contact && user.Id != self && user.Kind != "userTypeDeleted")
+            .Select(user => new ContactRow(user.Id, user.Name, user.Photo, GetUserStatus(user.Id)))
+            .OrderBy(user => user.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(user => user.Id).ToArray() : [];
         var messages = chat != 0 && chats[chat].Group
             ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
-        return new ChatSnapshot(tabs, folder, rows, chat, messages);
+        return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, messages, contacts,
+            resolvedContact, query, matches);
     }
 }

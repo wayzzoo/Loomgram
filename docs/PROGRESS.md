@@ -364,6 +364,15 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   per non-topic chat is shown as text. No outgoing activity is sent. Five
   runtime checks passed; native reply jumps and live status updates unverified.
 
+- 2026-12-23: Contacts request `getContacts` on tab selection and resolve a
+  selected user via `createPrivateChat` with force disabled. The original
+  ContactListFace uses the shared avatar again. Local TDLib `searchChats`
+  results and the active conversation can live outside the current folder.
+  Store checks cover self exclusion, creation, folder isolation and stale
+  search responses. All five Loom tests and the local x64 Debug build passed
+  (two PRI249 warnings). Contact trust marks and full macOS tab behavior
+  remain unavailable. No native account or side-by-side verification.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

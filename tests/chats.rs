@@ -124,6 +124,19 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     assert!(view.tap("chat--1001234567890"));
     view.update(21.);
     assert_eq!(state(&view, "historyRows"), &page(1));
+    assert!(view.tap("tabs.item.contacts"));
+    let peer = record(&[("id", Value::Int(42)), ("name", Value::string("Contact")),
+        ("initials", Value::string("C")), ("status", Value::string("")),
+        ("tint", Value::string("#4097c9")), ("photo", Value::Int(0))]);
+    assert!(view.send("contactsLoaded", &[Value::list(vec![peer])]));
+    view.update(22.);
+    assert!(view.tap("contact-42"));
+    view.update(23.);
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, args } if &*name == "openContact" &&
+        args == [Value::Int(42)])));
+    assert!(view.send("contactReady", &[Value::Int(999)]));
+    assert_eq!(state(&view, "selected"), &Value::Int(chat));
 }
 
 #[test]

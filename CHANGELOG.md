@@ -7,6 +7,9 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Browse Telegram contacts with avatars and presence, and open their private
+  chats even when they are outside the current folder.
+- Search up to 100 locally known chats through TDLib across folders.
 - Show incoming typing, recording and upload activity in chat previews and
   headers. Refresh presence as time passes and identify bots.
 - Show group authors in previews and replies. Tap a reply to jump to a

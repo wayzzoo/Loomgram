@@ -37,10 +37,15 @@ internal static class ChatBindings
             ("badgeHeight", 20L));
     }
 
+    private static string Initials(string title) => string.Concat(title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => StringInfo.GetNextTextElement(word)));
+
+    internal static LoomArgument Contact(ContactRow peer) => LoomArgument.Record(
+        ("id", peer.Id), ("name", peer.Name), ("initials", Initials(peer.Name)),
+        ("tint", Colors[Math.Abs(peer.Id % Colors.Length)]), ("photo", (long)peer.Photo), ("status", peer.Status));
+
     internal static LoomArgument Row(ChatRow row)
     {
-        string initials = string.Concat(row.Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Take(2).Select(word => StringInfo.GetNextTextElement(word)));
         var last = row.Preview;
 
         var preview = LoomArgument.Record(
@@ -49,7 +54,8 @@ internal static class ChatBindings
             ("sender", row.Activity == "" ? last?.Author ?? "" : ""),
             ("file", "")
         );
-        return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", initials),
+        return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", Initials(row.Title)),
+            ("outside", row.Outside), ("userId", row.UserId),
             ("tint", Colors[Math.Abs(row.Id % Colors.Length)]), ("status", row.Status),
             ("activeNow", row.Activity != "" || row.Status == "в сети"),
             ("writable", row.SupportsText && row.Allowed), ("outbox", row.Outbox),

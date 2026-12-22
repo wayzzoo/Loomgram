@@ -83,7 +83,36 @@ Apply("""{"@type":"updateChatAction","chat_id":-5,"sender_id":{"user_id":100},"a
 Check(store.Snapshot().Chats.Last().Activity == "Example записывает голосовое…");
 Apply("""{"@type":"updateChatAction","chat_id":-5,"sender_id":{"user_id":100},"action":{"@type":"chatActionCancel"}}""");
 Check(store.Snapshot().Chats.Last().Activity == "");
-Console.WriteLine("History, reads, replies, sending, presence and group activities passed.");
+Apply("""{"@type":"updateOption","name":"my_id","value":{"value":"100"}}""");
+Apply("""{"@type":"updateUser","user":{"id":200,"first_name":"Contact","is_contact":true,"profile_photo":{"small":{"id":44}}}}""");
+store.ShowContacts(true);
+store.Apply(new JsonObject { ["@type"] = "users", ["@extra"] = Take("getContacts")["@extra"].DeepClone(),
+    ["user_ids"] = new JsonArray(100L, 200L) });
+Check(store.Snapshot().Contacts.Single() is { Id: 200, Photo: 44 });
+store.ResolveContact(200);
+var create = Take("createPrivateChat");
+Check((long)create["user_id"] == 200 && !(bool)create["force"]);
+Apply("""{"@type":"updateNewChat","chat":{"id":200,"type":{"@type":"chatTypePrivate","user_id":200},"title":"Contact","unread_count":0,"positions":[]}}""");
+store.Apply(new JsonObject { ["@type"] = "chat", ["@extra"] = create["@extra"].DeepClone(), ["id"] = 200L });
+var directory = store.Snapshot();
+Check(directory.ResolvedContact == 200 && directory.Chats.Last() is { Id: 200, Outside: true });
+store.SelectChat(200);
+Check((long)Take("closeChat")["chat_id"] == 100);
+Check((long)Take("openChat")["chat_id"] == 200);
+Take("getChatHistory");
+store.ShowContacts(false);
+Check(store.Snapshot() is { Chat: 200, Contacts.Length: 0 });
+store.Search("old");
+var oldSearch = Take("searchChats");
+store.Search("Contact");
+store.Apply(new JsonObject { ["@type"] = "chats", ["@extra"] = Take("searchChats")["@extra"].DeepClone(),
+    ["chat_ids"] = new JsonArray(200L) });
+store.Apply(new JsonObject { ["@type"] = "chats", ["@extra"] = oldSearch["@extra"].DeepClone(),
+    ["chat_ids"] = new JsonArray(100L) });
+Check(store.Snapshot() is { Query: "Contact", Matches: [200] });
+store.Search("");
+Check(store.Snapshot() is { Chat: 200, Matches.Length: 0 });
+Console.WriteLine("History, sending, activity, contacts and search passed.");
 
 JsonObject Take(string type)
 {

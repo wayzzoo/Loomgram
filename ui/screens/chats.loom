@@ -58,6 +58,10 @@ state settingsFocused = false
 state backingScale = 1
 state detail = false
 state query = ""
+state foundQuery = ""
+state foundIds = []
+state contacts = []
+state requestedContact = 0
 state searchFocused = false
 state folder = 0
 state draft = ""
@@ -192,14 +196,17 @@ func surface() = "#ffffff|#202b36"
 func line() = "#e2e8ed|#32404d"
 func active(c) = showChat() && selected == c.id
 func group(c) = c.id == 1 || c.id == 3
-func contactsList() = filter(chats, c => !group(c))
+func contactsList() = live ? contacts : filter(chats, c => !group(c))
 func mainTabs() = [
-    ["key": "contacts", "title": "Контакты", "available": !live, "badge": ""],
+    ["key": "contacts", "title": "Контакты", "available": true, "badge": ""],
     ["key": "calls", "title": "Звонки", "available": !live, "badge": ""],
     ["key": "chats", "title": "Чаты", "available": true, "badge": compactBadge(live ? remoteUnread : reduce(chats, 0, (total, c) => total + c.unread))],
     ["key": "settings", "title": "Настройки", "available": true, "badge": ""]
 ]
-func visibleChats() = filter(chats, c => (live ? loadedFolder == remoteFolders[folder]?.listId : (folder == 0 || (folder == 1 ? group(c) : c.unread > 0))) && contains(lower(c.name), lower(trim(query))))
+func folderRows() = filter(chats, c => c.outside != true)
+func visibleChats() = live && trim(query) != "" && foundQuery == trim(query) && count(foundIds) > 0
+    ? filter(chats, c => indexOf(foundIds, c.id) >= 0)
+    : filter(folderRows(), c => (live ? loadedFolder == remoteFolders[folder]?.listId : (folder == 0 || (folder == 1 ? group(c) : c.unread > 0))) && contains(lower(c.name), lower(trim(query))))
 func folderData(id, title, width, unread) = ["id": id, "title": title, "titleWidth": width, "titleHeight": 16, "badgeWidth": unread > 0 ? 20 : 0, "badgeHeight": 20, "badgeText": unread > 0 ? str(unread) : ""]
 func folderTabs() = [
     folderData("all", "Все чаты", 58, 0),
@@ -259,6 +266,20 @@ on directory(tabs, listId, rows, unread) {
             historyChat = 0
         }
     }
+}
+
+on contactsLoaded(peers) { contacts = peers }
+
+on contactReady(id) {
+    if mainTab == "contacts" && requestedContact != 0 && first(chats, c => c.id == id)?.userId == requestedContact {
+        requestedContact = 0
+        openChat(id)
+    }
+}
+
+on searchResults(text, ids) {
+    foundQuery = text
+    foundIds = ids
 }
 
 on historyLoaded(chat, rows) {
@@ -331,7 +352,10 @@ on pickedFile(chat, filename) {
 
 on key(name) {
     if name == "escape" {
-        if replying != 0 { cancelReply() } else if query != "" { query = "" } else { detail = false }
+        if replying != 0 { cancelReply() } else if query != "" {
+            query = ""
+            if live { emit("searchChats", "") }
+        } else { detail = false }
     }
 }
 
@@ -355,8 +379,14 @@ HStack(spacing: 0) {
             ScrollView {
                 List(spacing: 0) {
                     for peer, index in peers key peer.id {
-                        ContactListRow(peer: peer, selected: active(peer), divider: index + 1 < count(peers), secondary: muted())
-                            .onTap { openChat(peer.id) }.id("contact-\(peer.id)")
+                        ContactListRow(peer: peer, selected: live ? currentChat()?.userId == peer.id : active(peer),
+                            divider: index + 1 < count(peers), secondary: peer.status == "в сети" ? .accent : muted())
+                            .onTap {
+                                if live {
+                                    requestedContact = peer.id
+                                    emit("openContact", peer.id)
+                                } else { openChat(peer.id) }
+                            }.id("contact-\(peer.id)")
                     }
                 }.padding(bottom: 64)
             }.fillHeight().fillWidth().id("contacts")
@@ -380,6 +410,9 @@ HStack(spacing: 0) {
                 SearchFieldFrame(width: max(0, sidebarWidth() - 2 * sidebarInset()), editing: searchFocused || query != "") {
                     TextField("Поиск", text: $query).font(size: 13).id("search").fillWidth()
                         .onFocus { searchFocused = focused }
+                        .onChange {
+                            if live { debounce("searchChats", 0.25) { emit("searchChats", trim(query)) } }
+                        }
                 }.onTap { ui.focus("search") }.margin(v: 4)
             }
             if !live || count(remoteFolders) > 1 {
@@ -401,7 +434,7 @@ HStack(spacing: 0) {
                         }
                     }.padding(leading: sidebarInset() - 3, trailing: sidebarInset() - 4, top: 5, bottom: 4)
                 }.fillHeight().fillWidth().clip().id("chatList")
-                    .loadMore(id: "folderChats", threshold: 560, enabled: live && query == "", token: "\(loadedFolder):\(count(chats))")
+                    .loadMore(id: "folderChats", threshold: 560, enabled: live && query == "", token: "\(loadedFolder):\(count(folderRows()))")
                 Spacer().frame(height: 68)
             }
         }.fillHeight().fillWidth()
