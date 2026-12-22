@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/loom-window.yml
       - scripts/bootstrap.ps1
+      - ui/screens/bootstrap.loom
 
 permissions:
   contents: read
@@ -28,7 +29,9 @@ jobs:
         run: |
           rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo +1.100.1-x86_64-pc-windows-msvc build --locked -j 2 -p loom-windows --bin loom-window
+          cargo +1.100.1-x86_64-pc-windows-msvc build --locked -j 2 -p loom-windows -p loom-compile --bin loom-window --bin loom-compile
+      - name: Compile the bootstrap page
+        run: ./external/loom-rs/target/debug/loom-compile.exe -o "$env:RUNNER_TEMP/bootstrap.loomp" ui/screens/bootstrap.loom
       - name: Record provenance
         working-directory: external/loom-rs
         run: |

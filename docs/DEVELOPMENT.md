@@ -27,7 +27,8 @@ cargo build --locked -j 1 -p loom-windows --bin loom-window
 ```
 
 The GitHub workflow builds the harness on a hosted machine on manual dispatch
-or when the workflow or bootstrap script changes on main.
+or when the workflow, bootstrap script or bootstrap page changes on main.
+It also checks that the Windows compiler accepts the page.
 Get permission before publishing or running it. Check build origin, SHA
 and artifact integrity before running any binary. Test on a clean Windows
 machine for missing runtime DLLs. From the project root with a verified EXE:
