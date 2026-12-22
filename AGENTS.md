@@ -10,7 +10,22 @@ The current stack is Rust GNU for compiler and runtime tests. The native
 window is the next gate. WinUI 3, C# and TDLib are provisional.
 No messenger implementation until the official renderer works.
 
-## Required UI approach: port Telegram for macOS
+## Loomgram visual direction
+
+- Use Telegram for macOS as the foundation for layout, proportions and
+  navigation. Consult Telegram for iPhone for glass, motion and message
+  interactions. Use Unigram for Windows input, accessibility and shell
+  integration. Exclude Telegram Desktop for Windows as a visual reference.
+- Keep Open Sans for now. Approved Loomgram details include an integrated
+  title bar, a compact sidebar that expands on hover, microphone-to-send
+  motion, and adjustable glass that picks up the chat wallpaper. Preserve
+  readability and keyboard access. Keep messages and list rows free of glass.
+  Agree on other original visual changes with the owner before implementing.
+- The owner allows reading and reusing the Liquid Glass implementation from
+  `C:\MacOS-Windows-Style` for Loomgram. Only access relevant files there,
+  leave that project unchanged and sample only Loomgram content.
+
+## Porting Telegram for macOS
 
 - Start with complete original `.loom` screens and their dependencies from
   the pinned Telegram macOS `loom` branch. The owner authorizes reuse of
@@ -30,7 +45,8 @@ No messenger implementation until the official renderer works.
 
 ## Project rules
 
-- Work only in this project. Never access other projects or user sessions.
+- Work only in this project, subject to the read-only exception above.
+  Never access user sessions.
 - Follow [development](docs/DEVELOPMENT.md) for build, test and capture
   commands. Keep local PowerShell helpers out of Git.
 - Core i3-1215U, 8 GiB RAM, integrated graphics: use one incremental debug

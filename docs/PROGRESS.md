@@ -94,5 +94,20 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   the chat test passed. The previous binary still uses Segoe UI. Verify the
   new host before judging text layout against the macOS screenshot.
 
-Next: verify Win2D restore, host rendering and licensing. Check theme switching,
+- [Run 51079247181](https://github.com/wayzzoo/Loomgram/actions/runs/51079247181)
+  built `d8df4d5`. Verified the archive digest and EXE, presenter, page and
+  font hashes for artifact 17555908527. DirectWrite found weights 400 and
+  600 in the shipped collection. The WinUI app launched, loaded Win2D and
+  showed the dark caption, Russian tabs and distinct chat title and preview
+  weights in a 1100 × 750 window. Compared with the prior Segoe UI capture.
+  The static capture cannot confirm dynamic backdrop processing.
+
+- Recorded the approved visual references and implemented an integrated
+  WinUI title bar with a native drag region and DPI-aware caption insets.
+  The page compiled. Both chat tests passed, including header clearance at
+  five widths from 400 to 1100 with a simulated 138 × 32 caption at 125%.
+  The new C# host is unbuilt. Verify native dragging, double-click, caption
+  buttons, theme control access and monitor changes in the next Windows build.
+
+Next: verify backdrop behavior and licensing. Check theme switching,
 input, shutdown and additional DPI scales during interactive testing.
