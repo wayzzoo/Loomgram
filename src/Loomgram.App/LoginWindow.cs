@@ -38,6 +38,9 @@ internal sealed partial class LoginWindow : Window
         Closed += OnClosed;
         Theme(root, null);
         presenter.Open(view);
+#if DEBUG && LOOMGRAM_RELOAD
+        if (worker == null) DevelopmentReload.Attach(this, view, "auth");
+#endif
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
         if (area != null)
         {
