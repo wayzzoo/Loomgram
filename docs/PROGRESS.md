@@ -329,6 +329,14 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   The pinned engine lacks the Mac last-line measurement here, so wrapped
   text still reserves a stamp line. Group author lookup remains incomplete.
 
+- Recorded development milestones in `CHANGELOG.md` and added bilingual
+  current-version notes to the README. `v0.0.2-alpha` is a retrospective
+  label for `79216c8`; the build at that commit still used `0.0.1-alpha`.
+  `Version.props` now supplies `0.0.3-alpha` to the app and TDLib probe.
+  Both Debug builds passed. Verified the Windows EXE and DLL product versions
+  and the generated `0.0.3.0` manifest. The WinUI build still reports PRI249
+  for the two upstream license names. No account or hosted CI checks ran.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

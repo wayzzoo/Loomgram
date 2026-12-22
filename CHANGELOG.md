@@ -1,0 +1,48 @@
+# Changelog
+
+This log follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Dates mark development milestones. Tags do not imply a public binary release.
+
+## [Unreleased]
+
+## [0.0.3-alpha] - 2026-12-22
+
+### Added
+
+- Send text and reply in writable private chats and groups without topics.
+  Double-click a message to reply. Press Escape to cancel.
+- Keep separate drafts in memory until the app exits. Failed sends retain the text.
+- Load older messages in batches of 50 when scrolling up.
+- Show outgoing read status. Mark messages read when the active conversation
+  reaches the bottom and the latest message is an eligible incoming message.
+- Show chat avatars, individual photos with captions and video thumbnails.
+- Reload Loom pages in opt-in local debug builds automatically or with F5.
+- Add offline chat checks, a media preview and build caches for Windows CI.
+
+### Changed
+
+- Use the available content width for short replies and place timestamps
+  and checkmarks at the bottom right of the bubble.
+- Share the application version across the Windows build and TDLib clients.
+
+### Fixed
+
+- Keep photos and avatars clear of the header, message field and bottom tabs.
+- Expand the clickable area of the message field and hide the F5 tooltip.
+
+## [0.0.2-alpha] - 2026-12-22
+
+Retrospective milestone at `79216c8`. The original build reported `0.0.1-alpha`.
+
+### Added
+
+- Sign in with a QR code and a two-step verification password.
+- Load Telegram folders, chat previews, unread counts and recent history via TDLib.
+- Receive new messages, edits and deletions in the open conversation.
+
+## [0.0.1-alpha] - 2026-12-22
+
+### Added
+
+- First versioned Windows x64 preview with a native WinUI window and Loom rendering.
+- Sidebar tabs, local sample conversations and a settings preview.

@@ -19,6 +19,19 @@ The current stack is Rust GNU for compiler and runtime tests. The native
 window is the next gate. WinUI 3, C# and TDLib are provisional.
 No messenger implementation until the official renderer works.
 
+## Versioning and change history
+
+- Keep the application version in `Version.props`. Record user-facing changes
+  in `CHANGELOG.md` under `Unreleased` as each iteration lands. Use English
+  and Keep a Changelog categories. Keep verification details in `docs/PROGRESS.md`.
+- When changing the version, move the pending entries to a dated section,
+  keep older entries, and replace both README summaries with the current
+  version and a few matching highlights in English and Russian. Keep both
+  links to `CHANGELOG.md`.
+- Make focused local Conventional Commits for completed work. Tag verified
+  version checkpoints with annotated `v<version>` tags. Do not move existing
+  tags. Remote operations and publication still require owner approval.
+
 ## Loomgram visual direction
 
 - Prioritize assembling a working client from the original modules. Defer
