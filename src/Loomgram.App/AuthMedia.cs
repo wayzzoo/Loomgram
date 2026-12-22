@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Xml.Linq;
 using Loom;
 using Microsoft.UI.Xaml;
