@@ -6,8 +6,8 @@ Phase 0 baseline established; Phase 1 in progress. v0.0.1 is open.
   without recursive clones. No system installations or account access.
 - Windows 11 Pro 26300 x64, i3-1215U, 8 GiB installed, about 23 GiB free disk.
   Git 2.56.1, PowerShell 5.1, Rust and Cargo 1.100.1 GNU, rustup 1.29.4.
-- `build.ps1` now handles dependency setup and optional tests (`-Test`).
-  Initial dev compiler build: 69 seconds, one job, debug symbols
+- Local shell helpers are ignored. CI checks out the pinned engine directly.
+- Initial dev compiler build: 69 seconds, one job, debug symbols
   disabled. `bootstrap.loom` produced a `.loomp` and contract.
 - Two headless checks passed: counter taps/reset/Escape and changes to
   realized rows after a simulated scroll through a 1,000-row list.

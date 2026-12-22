@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - .github/workflows/loom-window.yml
-      - scripts/build.ps1
       - ui/screens/bootstrap.loom
 
 permissions:
@@ -17,26 +16,30 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        shell: pwsh
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Fetch pinned sources
-        run: ./scripts/build.ps1 -FetchOnly
+        uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/loom-rs
+          ref: 7422edd8182332ec33641d7ab4eb4ad5cb127de1
+          path: external/loom-rs
+          persist-credentials: false
       - name: Build Windows x64 harness
         working-directory: external/loom-rs
         run: |
           rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo +1.100.1-x86_64-pc-windows-msvc build --locked -j 2 -p loom-windows -p loom-compile --bin loom-window --bin loom-compile
       - name: Compile the bootstrap page
-        run: ./external/loom-rs/target/debug/loom-compile.exe -o "$env:RUNNER_TEMP/bootstrap.loomp" ui/screens/bootstrap.loom
+        run: ./external/loom-rs/target/debug/loom-compile.exe -o bootstrap.loomp ui/screens/bootstrap.loom
       - name: Record provenance
         working-directory: external/loom-rs
         run: |
-          git rev-parse HEAD | Set-Content target/debug/revision.txt
-          (Get-FileHash target/debug/loom-window.exe -Algorithm SHA256).Hash | Set-Content target/debug/sha256.txt
+          git rev-parse HEAD > target/debug/revision.txt
+          sha256sum target/debug/loom-window.exe | cut -d ' ' -f 1 > target/debug/sha256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: loom-window-windows-x64

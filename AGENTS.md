@@ -11,9 +11,8 @@ window is the next gate. WinUI 3, C# and TDLib are provisional.
 No messenger implementation until the official renderer works.
 
 - Work only in this project. Never access other projects or user sessions.
-- Run `.\scripts\check-env.ps1`, `.\scripts\build.ps1 -Test` and
-  `.\scripts\run.ps1 -Capture`. See
-  [development](docs/DEVELOPMENT.md) for native build and run commands.
+- Follow [development](docs/DEVELOPMENT.md) for build, test and capture
+  commands. Keep local PowerShell helpers out of Git.
 - Core i3-1215U, 8 GiB RAM, integrated graphics: use one incremental debug
   build at a time, one job by default, two at most. Check disk and available
   RAM. Avoid clean builds and large downloads. Measure release performance.

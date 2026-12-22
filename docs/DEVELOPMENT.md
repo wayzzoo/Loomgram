@@ -1,35 +1,24 @@
 # Development
 
-Use Windows x64, Windows PowerShell 5.1, recent Git with `clone --revision`
-and Rust 1.100.1 (tested GNU host). From the repository root:
+Use Windows x64, Git with `clone --revision` and Rust 1.100.1.
+From the project root, fetch the engine once:
 
 ```powershell
-.\scripts\check-env.ps1
-.\scripts\build.ps1 -Test
+git clone --depth 1 --revision=7422edd8182332ec33641d7ab4eb4ad5cb127de1 https://github.com/TelegramMessenger/loom-rs.git external/loom-rs
 ```
 
-`build.ps1` fetches the pinned checkout if missing and verifies its origin,
-revision and Git status. `-FetchOnly` stops there. The default build compiles
-the page with one Cargo job, locked dependencies and no debug symbols.
-`-Test` also runs the runtime tests. Outputs live in `artifacts` and `external/loom-rs/target`.
-The headless test uses the upstream default theme without Windows text metrics.
+## Compile and test without a window
+
+```powershell
+New-Item -ItemType Directory -Force artifacts | Out-Null
+cargo build --manifest-path external/loom-rs/Cargo.toml --locked -j 1 --config profile.dev.debug=0 -p loom-compile -p loom-page
+$lib = 'external/loom-rs/target/debug'
+& "$lib/loom-compile.exe" --contract -o artifacts/bootstrap.loomp ui/screens/bootstrap.loom
+rustc --edition 2024 --test tests/bootstrap.rs --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o artifacts/bootstrap-test.exe
+.\artifacts\bootstrap-test.exe
+```
 
 ## Native window
-
-The local launcher accepts the x64 executable from [run 51059024622](https://github.com/wayzzoo/Loomgram/actions/runs/51059024622).
-Verify the `loom-window-windows-x64` ZIP against the SHA-256 shown on GitHub:
-`96f226540fa31ac4ecb71d108cea00251bc7efe6193d46344074da3b40388d6c`.
-Extract `target/debug/loom-window.exe` into `artifacts/` and keep its license.
-The artifact expires after seven days. For a new build, verify the run,
-archive digest, revision and executable before changing the launcher pin.
-
-```powershell
-.\scripts\run.ps1 -Capture
-.\scripts\run.ps1
-```
-
-The first command saves `artifacts/bootstrap.png` and closes the window.
-The second keeps the window open until you close it.
 
 On a Windows x64 MSVC build machine with Windows SDK and C++20 tools,
 from `external/loom-rs`:
@@ -39,12 +28,10 @@ cargo build --locked -j 1 -p loom-windows --bin loom-window
 .\target\debug\loom-window.exe ..\..\ui\screens\bootstrap.loom
 ```
 
-The GitHub workflow builds the harness on a hosted machine on manual dispatch
-or when the workflow, build script or bootstrap page changes on main.
-It also checks that the Windows compiler accepts the page.
-Get permission before publishing or running it. Check build origin, SHA
-and artifact integrity before running any binary. Test on a clean Windows
-machine for missing runtime DLLs. From the project root with a verified EXE:
+Alternatively, download `loom-window-windows-x64` from [Actions](https://github.com/wayzzoo/Loomgram/actions).
+Verify the archive digest against GitHub, then check `revision.txt` and
+`sha256.txt`. Copy `target/debug/loom-window.exe` into `artifacts/` and
+keep its license. From the project root:
 
 ```powershell
 .\artifacts\loom-window.exe --capture artifacts\bootstrap.png ui\screens\bootstrap.loom
