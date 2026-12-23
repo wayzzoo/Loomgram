@@ -10,6 +10,12 @@ internal sealed class HistoryRowProvider
 {
     private readonly Dictionary<(long Key, long Revision), LoomArgument> rows = new();
 
+
+    internal readonly record struct StatusIcon(
+        string Image,
+        Rect Frame
+    );
+
     internal void Clear()
     {
         rows.Clear();
@@ -24,8 +30,12 @@ internal sealed class HistoryRowProvider
         MessageRow message,
         Rect frame,
         Point textOrigin,
-        Point timeOrigin)
+        Point timeOrigin,
+        StatusIcon? state = null,
+        StatusIcon? read = null)
     {
+        Rect stateFrame = state?.Frame ?? default;
+        Rect readFrame = read?.Frame ?? default;
         return LoomArgument.Record(
             ("list", true),
             ("out", message.Mine),
@@ -42,6 +52,18 @@ internal sealed class HistoryRowProvider
             ("time", ChatBindings.TimeSpans(message)),
             ("dx", timeOrigin.X),
             ("dy", timeOrigin.Y),
+
+            ("state", state?.Image),
+            ("sx", stateFrame.X),
+            ("sy", stateFrame.Y),
+            ("sw", stateFrame.Width),
+            ("sh", stateFrame.Height),
+
+            ("read", read?.Image),
+            ("rx", readFrame.X),
+            ("ry", readFrame.Y),
+            ("rw", readFrame.Width),
+            ("rh", readFrame.Height),
 
             ("tf", LoomArgument.None),
             ("chrome", LoomArgument.None),
