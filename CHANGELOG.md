@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Changed
 
+- Split the chat header into a title and a separate group of call, search
+  and menu icons. The icons are disabled until their actions are connected.
 - Use Inter Regular at 18 DIP for messages and media captions. Keep
   Open Sans for timestamps and the chat list.
 

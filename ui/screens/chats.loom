@@ -23,6 +23,7 @@ import ui
 import "./telegram/chat.input.motion.loom"
 import "./adapted/chat.input.send.view.loom"
 import "./adapted/ChatInputSendBody.loom"
+import "./adapted/chat.header.loom"
 
 state viewport = ["width": 0, "height": 0]
 state captionHeight = 0
@@ -38,6 +39,7 @@ state remoteUnread = 0
 state loadedFolder = 0
 state archive = false
 state historyChat = 0
+state headerMetrics = ["id": 0, "titleW": 0, "statusW": 0]
 state historyRows = []
 state messaging = false
 state windowActive = false
@@ -111,8 +113,16 @@ func sidebarWidth() = wide() ? 324 : viewport.width
 func sidebarInset() = 10
 func historyWidth() = viewport.width - (wide() ? sidebarWidth() : 0)
 func stackCaption() = !wide() || historyWidth() - captionRight < 280
-func headerTop() = stackCaption() ? captionHeight + 10 : 10
-func headerWidth() = min(390, max(0, historyWidth() - 24 - (stackCaption() ? 0 : captionRight)))
+func headerTop() = stackCaption() ? captionHeight + 12 : 12
+func chatHeaderButtons() = [["id": "call", "icon": "", "w": 30, "h": 30],["id": "search", "icon": "", "w": 30, "h": 30],["id": "menu", "icon":"", "w": 30, "h": 30]]
+func chatClusterWidth() = headerClusterWidth(count(chatHeaderButtons()))
+func headerGap() = 10
+func headerAvailableWidth() = max(0, historyWidth() - 24 - (stackCaption() ? 0 : captionRight))
+func headerNaturalWidth() = live && headerMetrics.id == selected ? headerTitleWidth(["avatar": 36, "companions": 0, "titleW": headerMetrics.titleW,"statusW": headerMetrics.statusW, "leftW": nil, "rightW": nil, "lockW": nil], 0) + 22 + (wide() ? 0 : 41) : 390
+func showCluster() = headerAvailableWidth() >= 244 + (wide() ? 0 : 41) + headerGap() + chatClusterWidth()
+func clusterReserve() = showCluster() ? headerGap() + chatClusterWidth() : 0
+func titleAreaWidth() = max(0, headerAvailableWidth() - clusterReserve())
+func headerWidth() = titleAreaWidth() + clusterReserve()
 func headerShift() = stackCaption() ? 0 : min(0, (historyWidth() - headerWidth()) / 2 - captionRight - 12)
 func composer() = ["composer": "floating"]
 func fileName() = live ? "" : chats[selected].attachment ?? ""
@@ -347,6 +357,16 @@ on searchResults(text, ids) {
     foundQuery = text
     foundIds = ids
     scroll.to("chatList", "top", false)
+}
+
+on headerMeasure(chat, titleWidth, statusWidth) {
+    if live && selected == chat {
+        headerMetrics = [
+            "id": chat,
+            "titleW": titleWidth,
+            "statusW": statusWidth
+        ]
+    }
 }
 
 on historyLoaded(chat, rows) {
@@ -652,7 +672,9 @@ HStack(spacing: 0) {
                     + (replying != 0 ? 46 : 0) + (fileName() != "" ? 72 : 0) + (failedSend || fileError ? 36 : 0))
             }
             }.fillWidth().fillHeight()
-            RoundedFill(color: surface(), radius: 24) {
+            HStack(spacing: headerGap()) {
+
+            RoundedFill(color: surface(), radius: 20) {
                 HStack(spacing: 9) {
                     if !wide() {
                         ZStack {
@@ -660,19 +682,44 @@ HStack(spacing: 0) {
                         }.frame(width: 32, height: 36).accessibilityLabel("Назад к чатам")
                             .onTap { jumpTarget = 0; detail = false }.id("back")
                     }
-                    Avatar(image: current, size: 36)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(current.name).font(.subtitle, size: 14, weight: .semibold).color("#263441|#dee7f0").lineLimit(1)
-                        if current.status != "" {
-                            Text(current.status)
-                                .font(size: 12)
-                                .lineLimit(1).color(current.activeNow == true ? .accent : muted())
-                        }
-                    }
+                    let w = max(0, titleAreaWidth() - 22 - (wide() ? 0 : 41) - (live ? 0 : 48))
+                    let status = current.status ?? ""
+
+                    HeaderTitle(p: [
+                        "peer": current,
+                        "avatar": 32,
+                        "companions": [],
+                        "title": current.name,
+                        "titleY": status == "" ? 10 : 1,
+                        "status": status,
+                        "statusY": 20,
+                        "statusColor": current.activeNow == true ? .accent : muted(),
+                        "activityVisible": false,
+                        "rightInset": 0
+                    ], width: w, ns: "chat.").frame(height: 40)
                     Spacer()
                     if !live { Text("Демо").font(size: 12).color(muted()) }
-                }.padding(leading: 6, trailing: 16).frame(height: 48).fillWidth()
-            }.frame(width: headerWidth(), height: 48).margin(top: headerTop()).offset(x: headerShift()).id("chat-header")
+                }.padding(leading: 6, trailing: 16).frame(height: 40).fillWidth()
+            }.frame(width: titleAreaWidth(), height: 40)
+
+            if showCluster() {
+                RoundedFill(color: surface(), radius: 20) {
+                    HeaderCluster(
+                        p: [
+                            "buttons": chatHeaderButtons(),
+                            "done": false,
+                            "duration": 0.2
+                        ],
+                        width: chatClusterWidth(),
+                        ns: "chat.actions."
+                    )
+                }.frame(width: chatClusterWidth(), height: 40)
+                    .disabled(true)
+            }
+        }.frame(width: headerWidth(), height: 40)
+                .margin(top: headerTop())
+                .offset(x : headerShift())
+                .id("chat-header")
             if canCompose() {
                 VStack(spacing: 0) {
                     Spacer()

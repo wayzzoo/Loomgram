@@ -1,0 +1,135 @@
+import "./chatlist.list.loom"
+import "../telegram/sidebar-icons.loom"
+
+func titleMaxWidth(width, titleX, rightInset) = max(0, width - titleX - 14 - rightInset)
+
+func titleStatusMaxWidth(width, baseX) = max(0, width - baseX - 14)
+
+func titleFloor(scale, v) = floor(v * scale)  / scale
+
+
+func titleStatusSpans(status, color, dots) {
+    let text = [["text": status, "color": color]]
+    let visibleDots = dots > 0 ? [["text": padEnd("", dots, "."), "color": color]] : []
+    let hiddenDots = dots > 0 && dots < 3 ? [["text": padEnd("", 3 - dots, "."), "color": "clear"]] : []
+    return text + visibleDots + hiddenDots
+}
+
+
+func headerTextX(avatar, companions) = 4 + avatar + 17 * companions + 8
+
+func headerClusterWidth(n) = n > 0 ? n * 40 + (n > 1 ? 8 : 0) : 0
+
+func clusterSegment(width, p) = width / max(1, count(p.buttons))
+
+func clusterIconsX(width, p) = max(0, (width - count(p.buttons) * 40) / 2)
+
+func clusterOverlap(width, p, i) = i == count(p.buttons) - 1 ? max(0, count(p.buttons) * 40 - width) : 0
+
+func clusterGlyph(b , name) = name == "infoPanel"
+    ? (b.selected ? "infoActive" : "infoPanel")
+    : name == "call"
+        ? (b.customCall ? "customCall": b.alternate ? "groupCall": name)
+        : name
+
+component TintedLabel(text, font = "body", ink = "text", weight = "regular") {
+    Text(text)
+        .font(font)
+        .fontWeight(weight)
+        .color(ink)
+}
+
+func headerLeft(f) = f.inset + (f.back ? 50 : 0)
+
+func headerBeside(width) = width == nil ? 0 : width + 4
+
+func headerCount(flags) = count(filter(flags, x => x))
+
+func headerCompanions(ids) = count(ids) > 4 ? slice(ids, 0, 3) + [last(ids)] : ids
+
+
+func headerTitleWidth(f, activity) {
+    let line = headerBeside(f.leftW) + headerBeside(f.lockW) + f.titleW + headerBeside(f.rightW)
+    return ceil(headerTextX(f.avatar, f.companions) + max(max(line, f.statusW), max(activity, 160)) + 14)
+}
+
+component HeaderTitle(p, width, ns) {
+    let companions = headerCompanions(p.companions)
+    let titleX = headerTextX(p.avatar, count(companions))
+    let avatarY = (40 - p.avatar) / 2
+    let statusShown = p.statusShown ?? (!p.activityVisible && p.status != "")
+
+        ZStack(alignment: .topLeading) {
+            Avatar(image: p.peer, size: p.avatar)
+                .margin(leading: 4, top: avatarY)
+                .id(ns + "avatar")
+
+        HStack(alignment: .top, spacing: 0) {
+            TintedLabel(text: p.title, font: "body", ink: .text, weight: "semibold")
+                .lineLimit(1)
+                .frame(maxWidth: titleMaxWidth(width, titleX, p.rightInset))
+                .id(ns + "title")
+        }.margin(leading: titleX, top: p.titleY)
+        if statusShown {
+                    Text(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? 0))
+                        .font(size: 13)
+                        .lineLimit(1)
+                        .frame(maxWidth: titleStatusMaxWidth(width, titleX))
+                        .margin(leading: titleX, top: p.statusY)
+                        .id(ns + "status")
+        }
+    }
+}
+
+func partImage(ns, name) = ns == "" || name == "" ? name : ns + name
+
+
+component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
+    ZStack {
+        if id == "call" {
+            CallNavigationHeaderIcon(ink: .text)
+        } else if id == "search" {
+            SearchChatMessagesIcon(ink: .text)
+        } else if id == "menu" {
+            ChatActionsIcon(ink: .text)
+        }
+    }.frame(width: width, height: height)
+        .accessibility(role: "none")
+}
+
+component HeaderCluster(p, width, ns, band = nil) {
+    let flat = band != nil
+    let height = band ?? 40
+    let iconWidth = flat ? width - 4 : width
+    let duration = flat ? 0 : p.duration
+
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            for b, i in p.buttons key b.id {
+                let start = flat ? i * 40 : floor(i * clusterSegment(width, p))
+                let end = flat ? (i == count(p.buttons) - 1 ? width : start + 40) : floor((i + 1) * clusterSegment(width, p))
+
+                HStack(spacing: 0) {
+                    ZStack {
+                        for m in [b.id == "menu" && p.done ? "done" : b.id] key m {
+                            HeaderGlyph(
+                                variant: .action,
+                                id: clusterGlyph(b, m),
+                                icon: partImage(ns, b.icon),
+                                width: b.w,
+                                height: b.h,
+                            )
+                            .transition(flat ? "" : "grow|shrink")
+                        }
+                    }.frame(width: 40, height: 40)
+                    .offset(x: clusterIconsX(iconWidth, p) + i * 40 - start - clusterOverlap(iconWidth, p, i))
+                    .transition(flat ? "" : "|shrink/0.2")
+                    .animation(duration: duration, curve: "easeOut")
+
+                    Spacer()
+                }.frame(width: end - start, height: height)
+                .id(ns + b.id)
+            }
+        }
+    }.frame(width: width, height: height)
+}

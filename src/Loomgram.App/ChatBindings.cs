@@ -26,20 +26,41 @@ internal static class ChatBindings
         };
     }
 
-    internal static LoomArgument Folder(FolderRow folder)
+    private static double MeasureText(string text, double size, bool semibold)
     {
         var label = new TextBlock
         {
-            FontSize = 13,
+            Text = text,
+            FontSize = size,
             FontFamily = new FontFamily("ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
-            IsTextScaleFactorEnabled = false,
-            Text = folder.Title
+            FontWeight = semibold
+                ? Microsoft.UI.Text.FontWeights.SemiBold
+                : Microsoft.UI.Text.FontWeights.Normal,
+            IsTextScaleFactorEnabled = false
         };
+
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+        return Math.Ceiling(label.DesiredSize.Width);
+    }
+
+    internal static (double Title, double Status) MeasureHeader(ChatRow chat)
+    {
+        double title = MeasureText(chat.Title, 14, true);
+        double status = MeasureText(chat.Status, 13, false);
+
+        return (title, status);
+    }
+
+    internal static LoomArgument Folder(FolderRow folder)
+    {
+        double titleWidth = MeasureText(folder.Title, 13, false);
+
         string count = folder.Unread == 0 ? "" : folder.Unread.ToString(CultureInfo.InvariantCulture);
         return LoomArgument.Record(("id", folder.Id.ToString(CultureInfo.InvariantCulture)), ("listId", (long)folder.Id),
             ("title", folder.Title), ("hasArchive", folder.HasArchive),
-            ("titleWidth", Math.Ceiling(label.DesiredSize.Width) + 1), ("titleHeight", 16L),
+            ("titleWidth", titleWidth + 1),
+            ("titleHeight", 16L),
             ("badgeText", count), ("badgeWidth", count == "" ? 0L : Math.Max(20L, 8L * count.Length + 8)),
             ("badgeHeight", 20L));
     }

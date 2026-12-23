@@ -1,7 +1,17 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const root = new URL('../ui/screens/telegram/', import.meta.url)
-const icons = ['ChatListPinned', 'DialogMute', 'CallOutgoing', 'CreatePhoneCall', 'FilterArchive', 'Peer_Music_Chevron']
+const icons = [
+    'ChatListPinned',
+    'DialogMute',
+    'CallOutgoing',
+    'CreatePhoneCall',
+    'FilterArchive',
+    'Peer_Music_Chevron',
+    'callNavigationHeader',
+    'SearchChatMessages',
+    'ChatActions'
+]
 const components = icons.map(name => {
     const svg = readFileSync(new URL(`tabs/Icon_${name}.svg`, root), 'utf8')
     const [, width, height] = svg.match(/viewBox="0 0 (\d+) (\d+)"/)
@@ -9,8 +19,12 @@ const components = icons.map(name => {
     const paths = svg.match(/<path [^>]+>/g)
     const data = (name === 'FilterArchive' ? paths : paths.slice(0, 1)).map(transform).join('')
     const rule = name === 'Peer_Music_Chevron' ? '' : '.fillRule(.evenOdd)'
-    return `component ${name.replaceAll('_', '')}Icon(ink) {
-    Path("${data}").fill(ink)${rule}.frame(width: ${width}, height: ${height})
+    const componentName = name[0].toUpperCase() + name.slice(1).replaceAll('_', '')
+    const headerIcon = ['callNavigationHeader', 'SearchChatMessages', 'ChatActions'].includes(name)
+    const bounds = headerIcon ? `M0 0 M${width} ${height} ` : ''
+
+    return `component ${componentName}Icon(ink) {
+    Path("${bounds}${data}").fill(ink)${rule}.frame(width: ${width}, height: ${height})
 }`
 })
 function transform(path) {

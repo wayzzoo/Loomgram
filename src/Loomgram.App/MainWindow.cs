@@ -360,6 +360,21 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[1] = LoomArgument.List(Array.ConvertAll(snapshot.Matches, id => (LoomArgument)id)).Write(Arena);
             Send("searchResults"u8, args, 2);
         }
+        if (snapshot.Chat != 0)
+        {
+            var current = Array.Find(snapshot.Chats, c => c.Id == snapshot.Chat);
+
+            if (current != null)
+            {
+                var widths = ChatBindings.MeasureHeader(current);
+
+                args[0] = LoomValue.From(current.Id);
+                args[1] = LoomValue.From(widths.Title);
+                args[2] = LoomValue.From(widths.Status);
+
+                Send("headerMeasure"u8, args, 3);
+            }
+        }
         bool sameHistory = !newDay && previous?.Chat == snapshot.Chat &&
             (ReferenceEquals(previous.History, snapshot.History) || previous.History.AsSpan().SequenceEqual(snapshot.History));
         previous = snapshot;

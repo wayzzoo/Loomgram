@@ -519,6 +519,11 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   falls through to linear and ignores pattern data. Server backgrounds
   need TDLib chat/default background bindings and renderer support.
 
+- 2026-12-23: Ported HeaderTitle and HeaderCluster with the pinned Mac
+  call, search and menu paths. The controls are disabled. The header hides
+  the group when space is limited and reserves the Windows caption area.
+  The reported avatar offset did not reproduce in the synthetic photo preview.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
