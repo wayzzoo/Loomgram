@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 using Loom;
 using Loomgram.Telegram;
 using Microsoft.UI.Xaml.Controls;
@@ -78,7 +78,7 @@ internal static class ChatBindings
         );
     }
 
-    private static (double Width, bool Single) MeasureLastLine(TextBlock label, double maxWidth)
+    private static (double Width, bool Single) MeasureLastLine(TextBlock label, string body, double maxWidth)
     {
         label.Arrange(new Rect(
             0, 0, maxWidth, label.DesiredSize.Height));
@@ -92,28 +92,26 @@ internal static class ChatBindings
         bool single = Math.Abs(start.Y - end.Y) < 1;
         // A bidi caret can sit at the left edge of the final run.
         // Reserve the full line if its right edge cannot be inferred.
-        double right = single || label.Text.AsSpan().ContainsAnyInRange('\u0590', '\u08ff')
+        double right = single || body.AsSpan().ContainsAnyInRange('\u0590', '\u08ff')
             ? label.DesiredSize.Width : end.Right;
         return (Math.Ceiling(right), single);
     }
 
 
     private static (double Width, double Height) MeasureStamp(
-        TextBlock label, MessageRow message)
+        TextBlock label, string time, bool edited, bool mine, string sending)
     {
-        string time = message.Time.ToString("HH:mm", CultureInfo.InvariantCulture);
-
         var size = MeasureMessage(label, time, double.PositiveInfinity);
 
         double width = size.Width;
 
-        if (message.Edited)
+        if (edited)
             width += MeasureMessage(label, "изм.", double.PositiveInfinity).Width + 4;
 
-        if (message.Mine && message.Sending == "")
+        if (mine && sending == "")
             width += 16 + 4;
 
-        if (message.Sending == "messageSendingStateFailed")
+        if (sending == "messageSendingStateFailed")
             width += MeasureMessage(label, "Не отправлено", double.PositiveInfinity).Width + 4;
 
         return (width, Math.Max(size.Height, 12));
@@ -189,43 +187,58 @@ internal static class ChatBindings
             ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }
 
-    // MessageRow is immutable. Keep only the most recent wrap width per live row.
+    // Called synchronously by the lazy Loom list on the window thread.
     internal sealed class Measurements
     {
-        private readonly ConditionalWeakTable<MessageRow, Metrics> rows = new();
+        private readonly record struct Key(string Body, double Width, string Time, bool Mine, bool Edited, string Sending);
+        private readonly Dictionary<Key, LoomArgument> rows = new();
+        private readonly Queue<Key> order = new();
         private TextBlock text;
         private TextBlock time;
 
-        internal Metrics For(MessageRow message, double width)
+        internal void Clear()
         {
-            if (width <= 0 && message.Media == null) return Metrics.Empty;
-            if (!rows.TryGetValue(message, out var metrics))
+            rows.Clear();
+            order.Clear();
+            if (text != null) text.Text = "";
+        }
+
+        internal LoomArgument Measure(LoomArguments args)
+        {
+            if (args.Count != 6) return default;
+            var key = new Key(args[0].ToText() ?? "", args[1].ToDouble(), args[2].ToText() ?? "",
+                args[3].ToBoolean(), args[4].ToBoolean(), args[5].ToText() ?? "");
+            if (!double.IsFinite(key.Width) || key.Width <= 0) return default;
+            if (rows.TryGetValue(key, out var cached)) return cached;
+            try
             {
-                metrics = new Metrics { Stamp = MeasureStamp(time ??= CreateStampLabel(), message) };
-                rows.Add(message, metrics);
+                var stamp = MeasureStamp(time ??= CreateStampLabel(), key.Time, key.Edited, key.Mine, key.Sending);
+                (double Width, double Height) size = default;
+                (double Width, bool Single) last = default;
+                if (key.Body.Length > 0)
+                {
+                    text ??= CreateMessageLabel();
+                    size = MeasureMessage(text, key.Body, key.Width);
+                    last = MeasureLastLine(text, key.Body, key.Width);
+                }
+                var result = LoomArgument.Record(
+                    ("textWidth", size.Width), ("textHeight", size.Height),
+                    ("lastWidth", last.Width), ("singleLine", last.Single),
+                    ("stampWidth", stamp.Width), ("stampHeight", stamp.Height));
+                if (order.Count >= 256) rows.Remove(order.Dequeue());
+                order.Enqueue(key);
+                rows.Add(key, result);
+                return result;
             }
-            if (metrics.Width != width && message.Media == null && message.Runs == null &&
-                message.Reply == 0 && message.Text.Length != 0)
+            catch (Exception)
             {
-                text ??= CreateMessageLabel();
-                metrics.Size = MeasureMessage(text, message.Text, width);
-                metrics.Last = MeasureLastLine(text, width);
-                metrics.Width = width;
+                // Keep WinUI measurement failures inside the managed callback.
+                return default;
             }
-            return metrics;
         }
     }
 
-    internal sealed class Metrics
-    {
-        internal static readonly Metrics Empty = new();
-        internal double Width;
-        internal (double Width, double Height) Size;
-        internal (double Width, bool Single) Last;
-        internal (double Width, double Height) Stamp;
-    }
-
-    internal static LoomArgument History(MessageRow[] messages, DateTime today, double maxWidth, Measurements cache)
+    internal static LoomArgument History(MessageRow[] messages, DateTime today)
     {
         var result = new LoomArgument[messages.Length];
         TextBlock label = null;
@@ -252,7 +265,7 @@ internal static class ChatBindings
             }
             var message = messages[i];
 
-            result[i] = Message(message, day, width, cache.For(message, maxWidth));
+            result[i] = Message(message, day, width);
         }
         return LoomArgument.List(result);
     }
@@ -262,15 +275,8 @@ internal static class ChatBindings
         ("italic", run.Style.HasFlag(TextStyle.Italic)), ("mono", run.Style.HasFlag(TextStyle.Mono)),
         ("underline", run.Style.HasFlag(TextStyle.Underline)), ("strike", run.Style.HasFlag(TextStyle.Strike)));
 
-    private static LoomArgument Message(MessageRow message, string day, long width, Metrics metrics) => LoomArgument.Record(
-        ("measuredAt", metrics.Width),
-        ("textWidth", metrics.Size.Width),
-        ("textHeight", metrics.Size.Height),
-        ("lastWidth", metrics.Last.Width),
-        ("singleLine", metrics.Last.Single),
+    private static LoomArgument Message(MessageRow message, string day, long width) => LoomArgument.Record(
         ("seconds", message.Time.ToUnixTimeSeconds()),
-        ("stampWidth", metrics.Stamp.Width),
-        ("stampHeight", metrics.Stamp.Height),
         ("edited", message.Edited),
         ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
         ("day", day), ("dayWidth", width),

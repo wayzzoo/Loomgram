@@ -2,6 +2,7 @@ title "Loomgram"
 import scroll
 import time
 import format
+import history
 import "./telegram/chat.input.bar.loom"
 import "./telegram/chat.history.date-pill.layout.loom"
 import "./adapted/DatePill.loom"
@@ -44,8 +45,6 @@ state historyChat = 0
 state headerMetrics = ["id": 0, "titleW": 0, "statusW": 0]
 state historyRows = []
 state readyStills = []
-state measureChat = 0
-state measureWidth = 0
 state messaging = false
 state windowActive = false
 state historyGeometry = [:]
@@ -174,17 +173,20 @@ func messageLayout(m) {
         "stamp": [m.stampWidth, m.stampHeight]
     ], column, body, nil, 0)
 }
-func canLayoutText(m) =
-    live &&
-    (m.measuredAt ?? 0) == floor(messageColumn(m).block) &&
-    (m.textWidth ?? 0) > 0 &&
-    (m.textHeight ?? 0) > 0 &&
-    (m.stampWidth ?? 0) > 0 &&
-    (m.lastWidth ?? 0) > 0 &&
+func plainText(m) =
     (m.still ?? 0) == 0 &&
     (m.reply ?? 0) == 0 &&
     (m.file ?? "") == "" &&
     m.spans == nil
+func measuredMessage(row) {
+    let plain = plainText(row)
+    let width = floor(messageColumn(row).block)
+    return live && width > 0 && (plain || (row.still ?? 0) > 0)
+        ? mergeRecord(row, history.measure(plain ? row.text : "", width, row.at, row.mine, row.edited, row.sending))
+        : row
+}
+func canLayoutText(m) = live && plainText(m) && (m.textWidth ?? 0) > 0 &&
+    (m.textHeight ?? 0) > 0 && (m.stampWidth ?? 0) > 0 && (m.lastWidth ?? 0) > 0
 func historyWidth() = viewport.width - (wide() ? sidebarWidth() : 0)
 func stackCaption() = !wide() || historyWidth() - captionRight < 280
 func headerTop() = stackCaption() ? captionHeight + 12 : 12
@@ -282,15 +284,6 @@ on historyWheel(x, y, delta) {
 
 on change(source) {
     if source != "historyTick" { return }
-    if showChat() && historyChat == selected && count(historyRows) > 0 {
-        let block = floor(messageColumn(historyRows.first).block)
-
-        if block > 0 && (measureChat != selected || measureWidth != block) {
-            measureChat = selected
-            measureWidth = block
-            emit("messageWidth", selected, block)
-        }
-    }
     if jumpTarget != 0 {
         if !showChat() || historyChat != selected || historyTick > jumpDeadline || quoted(jumpSource)?.reply != jumpTarget {
             jumpTarget = 0
@@ -697,7 +690,8 @@ HStack(spacing: 0) {
             Spacer().frame(height: headerTop() + 52)
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
-                    for m, i in items key (m.id ?? i) {
+                    for row, i in items key (row.id ?? i) {
+                        let m = measuredMessage(row)
                         let read = live ? m.id <= current.outbox : i + 1 < count(items)
                         let neighbors = bubbleNeighbors(items, i, historyMetrics().groupWindow)
                         let photo = (m.still ?? 0) > 0 ? photoLayout(m) : nil

@@ -561,6 +561,19 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   final antialiasing and edge alignment still need a native comparison.
   The GNU-only Rust installation cannot rebuild the MSVC presenter here.
 
+- 2026-12-23: Moved measurements into the window's `history.measure`
+  library. The keyed list calls it synchronously. The window caches up
+  to 256 results and clears them on chat changes. The compiler, CI and
+  reload path take `ui/screens/history.json`. Nine runtime tests passed.
+  An isolated Debug run with 2,080 synthetic rows took 497 ms for the old
+  eager initial measurements and 397–431 ms per changed width. The new
+  window requested 36 initial measurements, then 35, 35 and zero new ones
+  across three resizes (15.4, 3.5, 5.3 and 0 ms inside cache misses).
+  These are single-run measurement times, not end-to-end frame timings.
+  The first temporary build included Unigram's UWP service by wildcard;
+  excluding that reference and restoring a missing fixture variable fixed
+  the harness. No user profile was opened.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

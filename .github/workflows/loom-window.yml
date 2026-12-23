@@ -73,7 +73,7 @@ jobs:
           mkdir -p artifacts
           lib=external/loom-rs/target/debug
           for page in bootstrap chats auth; do
-            "$lib/loom-compile.exe" -o "artifacts/$page.loomp" "ui/screens/$page.loom"
+            "$lib/loom-compile.exe" --library ui/screens/history.json -o "artifacts/$page.loomp" "ui/screens/$page.loom"
             rustc --edition 2024 --test "tests/$page.rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$page-test.exe"
             "./artifacts/$page-test.exe"
           done

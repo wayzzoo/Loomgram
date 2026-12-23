@@ -48,6 +48,7 @@ internal sealed partial class MainWindow : Window
         root.ActualThemeChanged += ApplyTheme;
         Closed += OnClosed;
         ApplyTheme(root, null);
+        page.RegisterMeasurements();
         presenter.Open(page);
         AddShortcut(Windows.System.VirtualKey.F, "find");
         AddShortcut(Windows.System.VirtualKey.Number1, "contacts");
@@ -278,8 +279,12 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     private ChatSnapshot previous;
     private DateTime displayDate;
     private readonly ChatBindings.Measurements measurements = new();
-    private long measureChat;
-    private double measureWidth;
+
+    internal void RegisterMeasurements()
+    {
+        Libraries = new LoomLibraries();
+        Libraries.Implement("history.measure", measurements.Measure);
+    }
 
     protected override unsafe void OnOpened()
     {
@@ -382,23 +387,13 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
                 Send("headerMeasure"u8, args, 3);
             }
         }
+        if (previous?.Chat != snapshot.Chat) measurements.Clear();
         bool sameHistory = !newDay && previous?.Chat == snapshot.Chat &&
             (ReferenceEquals(previous.History, snapshot.History) || previous.History.AsSpan().SequenceEqual(snapshot.History));
         previous = snapshot;
         if (snapshot.Chat == 0 || sameHistory) return;
-        SendHistory(snapshot, today);
-    }
-
-
-    private unsafe void SendHistory(ChatSnapshot snapshot, DateTime today)
-    {
-        LoomValue* args = stackalloc LoomValue[2];
-
-        double maxWidth = measureChat == snapshot.Chat ? measureWidth : 0;
-
         args[0] = LoomValue.From(snapshot.Chat);
-        args[1] = ChatBindings.History(
-            snapshot.History, today, maxWidth, measurements).Write(Arena);
+        args[1] = ChatBindings.History(snapshot.History, today).Write(Arena);
         Send("historyLoaded"u8, args, 2);
     }
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
@@ -440,28 +435,6 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             worker?.ResolveContact(e.Arguments[0].ToInt64());
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("searchChats"u8) && e.ArgumentCount == 1)
             worker?.Search(e.Arguments[0].ToText());
-        else if (e.Kind == LoomEventKind.Named && e.Name.Is("messageWidth"u8) && e.ArgumentCount == 2)
-        {
-            long chat = e.Arguments[0].ToInt64();
-            double width = e.Arguments[1].ToDouble();
-
-            if (previous?.Chat != chat || !double.IsFinite(width) || width <= 0)
-                return;
-
-            measureChat = chat;
-            measureWidth = width;
-
-            var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-
-            queue.TryEnqueue(() =>
-            {
-                if (IsOpen && previous?.Chat == chat &&
-                    measureChat == chat && measureWidth == width)
-                {
-                    SendHistory(previous, DateTime.Today);
-                }
-            });
-        }
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("openHistory"u8) && e.ArgumentCount == 1)
         {
             previous = null;

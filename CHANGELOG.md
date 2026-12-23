@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Changed
 
+- Measure text when the chat list builds a message row. Resizing no longer
+  sends the entire history to Loom a second time.
 - Split the chat header into a title and a separate group of call, search
   and menu icons. The icons are disabled until their actions are connected.
 - Use Inter Regular at 12 DIP for messages and media captions. Keep
