@@ -32,9 +32,15 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
     public override string ToString() => nameof(ChatRow);
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
+internal enum PlaybackKind { Video, Round, Voice, Audio }
+internal sealed record PlaybackInfo(PlaybackKind Kind, int File, int Duration, int Width, int Height)
+{
+    public override string ToString() => nameof(PlaybackInfo);
+}
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
     Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
-    TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false)
+    TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false,
+    PlaybackInfo Playback = null)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -420,7 +426,32 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var runs = body.Runs;
         if (runs != null && media != null && (string)content["@type"] == "messageVideo")
             runs = [new TextRun("Видео\n", 0), .. runs];
-        return row with { Text = body.Body.Length > 0 ? body.Body : Description(content), Media = media, Runs = runs };
+        return row with { Text = body.Body.Length > 0 ? body.Body : Description(content), Media = media,
+            Runs = runs, Playback = row.AllowsStill ? ReadPlayback(content) : null };
+    }
+
+    // Original files are never routed through the photo downloader.
+    private static PlaybackInfo ReadPlayback(JsonNode content)
+    {
+        if (content == null || (bool?)content["has_spoiler"] == true || (bool?)content["is_secret"] == true)
+            return null;
+        var (key, kind) = (string)content["@type"] switch
+        {
+            "messageVideo" => ("video", PlaybackKind.Video),
+            "messageVideoNote" => ("video_note", PlaybackKind.Round),
+            "messageVoiceNote" => ("voice_note", PlaybackKind.Voice),
+            "messageAudio" => ("audio", PlaybackKind.Audio),
+            _ => (null, default(PlaybackKind))
+        };
+        if (key == null || content[key] is not JsonObject item) return null;
+        string fileKey = kind == PlaybackKind.Voice ? "voice" : kind == PlaybackKind.Round ? "video" : key;
+        int file = (int?)item[fileKey]?["id"] ?? 0;
+        int duration = (int?)item["duration"] ?? 0;
+        int side = kind == PlaybackKind.Round ? (int?)item["length"] ?? 0 : 0;
+        int width = kind == PlaybackKind.Video ? (int?)item["width"] ?? 0 : side;
+        int height = kind == PlaybackKind.Video ? (int?)item["height"] ?? 0 : side;
+        if (file <= 0 || duration < 0 || width < 0 || height < 0) return null;
+        return new PlaybackInfo(kind, file, duration, width, height);
     }
 
     private static string Description(JsonNode content)
@@ -796,7 +827,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 long hiddenId = (long)update["message_id"];
                 if (history.TryGetValue(hiddenId, out var hidden))
                 {
-                    history[hiddenId] = hidden with { Media = null, Runs = null, AllowsStill = false };
+                    history[hiddenId] = hidden with { Media = null, Playback = null, Runs = null, AllowsStill = false };
                     historySnapshot = null;
                 }
                 break;

@@ -359,7 +359,26 @@ static void CheckMedia()
     }
 
     Open("chatTypePrivate", 100);
+    PlaybackInfo Playback() => media.Snapshot().History.Single().Playback;
+    foreach (var (type, key, file, kind) in new[]
+    {
+        ("messageVoiceNote", "voice_note", "voice", PlaybackKind.Voice),
+        ("messageVideoNote", "video_note", "video", PlaybackKind.Round),
+        ("messageAudio", "audio", "audio", PlaybackKind.Audio)
+    })
+    {
+        Preview(m => m["content"] = new JsonObject
+        {
+            ["@type"] = type,
+            [key] = new JsonObject { [file] = new JsonObject { ["id"] = 17 }, ["duration"] = 8, ["length"] = 240 }
+        });
+        Check(Playback() is { File: 17, Duration: 8 } info && info.Kind == kind &&
+            info.Width == (kind == PlaybackKind.Round ? 240 : 0) && info.Width == info.Height);
+        media.DownloadPhoto(17, path => Check(path == null));
+        Check(queue.Count == 0);
+    }
     Check(Preview() is { File: 2, Width: 640, Height: 360, Above: true, Caption: "Видео\nCaption" });
+    Check(Playback() is { Kind: PlaybackKind.Video, File: 4 });
     Check(Preview(m => m["content"]["cover"]["sizes"][1]["photo"]["expected_size"] = 5000000L) is { File: 3 });
     Check(Preview(m =>
     {
@@ -371,8 +390,8 @@ static void CheckMedia()
         m["content"]["cover"] = null;
         m["content"]["video"]["thumbnail"]["format"]["@type"] = "thumbnailFormatMpeg4";
     }) == null);
-    Check(Preview(m => m["content"]["has_spoiler"] = true) == null);
-    Check(Preview(m => m["content"]["is_secret"] = true) == null);
+    Check(Preview(m => m["content"]["has_spoiler"] = true) == null && Playback() == null);
+    Check(Preview(m => m["content"]["is_secret"] = true) == null && Playback() == null);
     Check(Preview(m => m["self_destruct_type"] = new JsonObject()) == null);
     Check(Preview(m => m["self_destruct_in"] = 5.0) == null);
     Check(Preview(m => m["auto_delete_in"] = 10.0) == null);
@@ -400,9 +419,9 @@ static void CheckMedia()
     Check(Complete(2048, () => media.Apply(JsonNode.Parse("""
         {"@type":"updateMessageEphemeralContent","chat_id":100,"message_id":10,"ephemeral_content":{}}
         """).AsObject())) == null);
-    Check(media.Snapshot().History.Single().Media == null);
+    Check(media.Snapshot().History.Single().Media == null && Playback() == null);
     Open("chatTypeSecret", 300);
-    Check(Preview() == null && queue.Count == 0);
+    Check(Preview() == null && Playback() == null && queue.Count == 0);
 }
 
 JsonObject Take(string type)

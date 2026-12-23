@@ -1,5 +1,12 @@
 # Progress — 2026-12-24
 
+- Synthetic ChatStore checks passed for video, round video, voice and
+  audio file IDs, durations, separation from photo downloads and removal
+  of playback metadata on ephemeral updates. The nine existing chats
+  runtime checks passed with the unchanged main page. The preview uses
+  local test media only. Full voice controls remain blocked by missing
+  `RadialProgress` and `Waveform` support in the pinned renderer.
+
 - [Drawn history preview](HISTORY_PREVIEW.md): Debug x64 build and Loom
   contract passed. An earlier build reported five PRI249 warnings; the
   incremental rebuild reported none. Native captures in
