@@ -98,6 +98,102 @@ fn cloud_draft_seeds_only_an_untouched_composer_on_open() {
 }
 
 #[test]
+fn reply_jump_loads_contiguous_history_and_respects_cancellation() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.resize(1100., 750., 1.);
+    view.update(0.);
+    assert!(view.send("connected", &[]));
+    view.set(view.slot("messaging").unwrap(), Value::Bool(true));
+    let tabs = Value::list(vec![record(&[("listId", Value::Int(0))])]);
+    let rows = Value::list(vec![record(&[
+        ("id", Value::Int(11)), ("name", Value::string("Chat")), ("unread", Value::Int(0)),
+        ("messages", Value::list(vec![record(&[("text", Value::string("Preview"))])])),
+    ])]);
+    assert!(view.send("directory", &[tabs, Value::Int(0), rows, Value::Int(0)]));
+    view.update(1.);
+    assert!(view.tap("chat-11"));
+    let load = |v: &mut View, first: i64| {
+        let rows = Value::list((first..=300).map(|id| record(&[
+            ("id", Value::Int(id)), ("text", Value::string("History")),
+            ("reply", Value::Int(match id { 300 => 85, 85 => 84, _ => 0 })),
+            ("mine", Value::Bool(false)), ("at", Value::string("11:30")),
+        ])).collect());
+        assert!(v.send("historyLoaded", &[Value::Int(11), rows]));
+    };
+    let older = |v: &mut View, cursor| std::iter::from_fn(|| v.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, args } if &*name == "older" &&
+        args == [Value::Int(11), Value::Int(cursor)]));
+    let distance = |v: &View| {
+        let Value::Record(g) = state(v, "historyGeometry") else { panic!() };
+        g.get("fromBottom").unwrap().as_finite_double().unwrap()
+    };
+    load(&mut view, 201);
+    view.update(2.);
+    view.update(3.);
+    assert!(view.tap("reply-300"));
+    view.update(4.);
+    assert!(older(&mut view, 201));
+    assert!(view.send("shortcut", &[Value::string("latest")]));
+    load(&mut view, 102);
+    view.update(5.);
+    view.update(6.);
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(0));
+    assert!(distance(&view) <= 1.);
+    assert!(!older(&mut view, 102));
+    assert!(view.tap("reply-300"));
+    view.update(7.);
+    assert!(older(&mut view, 102));
+    load(&mut view, 90);
+    view.update(8.);
+    view.update(9.);
+    assert!(older(&mut view, 90));
+    load(&mut view, 3);
+    view.update(10.);
+    view.update(11.);
+    view.update(12.);
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(0));
+    let items = view.items();
+    let mut stack = vec![items.root()];
+    let target = loop {
+        let item = stack.pop().expect("target row");
+        if items.value_of(view.document(), item, PropKey::Id).as_ref().and_then(Value::as_str)
+            == Some("reply-85") { break item; }
+        stack.extend(items.children(item));
+    };
+    let corners = view.corners(items.id(target), 12.).unwrap();
+    let Value::Record(g) = state(&view, "historyGeometry") else { panic!() };
+    let center = g.get("rootY").unwrap().as_finite_double().unwrap()
+        + g.get("height").unwrap().as_finite_double().unwrap() / 2.;
+    assert!(corners.iter().all(|&(_, y)| (y - center).abs() < 60.), "{corners:?}");
+    let centered = distance(&view);
+    assert!(view.send("shortcut", &[Value::string("latest")]));
+    view.update(13.);
+    view.update(14.);
+    assert!(distance(&view) <= 1.);
+    assert!(view.tap("reply-300"));
+    view.update(15.);
+    view.update(16.);
+    assert!(!older(&mut view, 3));
+    assert!((distance(&view) - centered).abs() < 2.);
+    assert!(view.send("shortcut", &[Value::string("latest")]));
+    load(&mut view, 201);
+    view.update(17.);
+    view.update(18.);
+    assert!(view.tap("reply-300"));
+    view.update(19.);
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(85));
+    view.update(36.);
+    view.update(37.);
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(0));
+    load(&mut view, 3);
+    view.update(38.);
+    view.update(39.);
+    assert!(distance(&view) <= 1.);
+}
+
+#[test]
 fn live_folders_route_by_id_and_ignore_late_history() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

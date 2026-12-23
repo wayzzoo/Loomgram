@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Click a reply to load older history and center the original in the same
+  chat. Press Escape or scroll with the mouse wheel to cancel the jump.
 - Show video covers in conversation history, falling back to a JPEG or PNG
   thumbnail when a suitable cover is unavailable.
 - Show bold, italic, underlined, strikethrough and monospaced text in

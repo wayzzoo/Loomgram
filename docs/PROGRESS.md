@@ -443,6 +443,22 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   (unsupported in pinned loom-rs), transfer state, icon and `chatAudio`
   bindings. Document cards, downloads and opening files remain unavailable.
 
+- 2026-12-23: Inspected ChatUI `chat.message.menu.loom` and
+  `ChatMessageMenuItems.swift`. The page imports `telegram:dates` and
+  builds item records. The Windows host lacks the original `LoomMenuHost`,
+  custom `ContextMenuItem` rows and protected-copy action bindings.
+  Message menus and clipboard actions stay unavailable.
+  ReplyHeader now requests contiguous older pages through the existing
+  cursor when the original predates loaded history. Stop requesting after
+  15 seconds or 297 additional rows (three normal batches); an in-flight
+  batch may finish. Cancel navigation on chat change, Escape, wheel or
+  Ctrl+End. Missing and distant originals can remain unavailable.
+  The first synthetic test assumed a fixed scroll distance, then confused
+  normal top-edge prefetch with a jump request. Verified the target's
+  actual coordinates outside the prefetch zone, repeat jumps, cancellation
+  and timeout. Seven Loom tests and incremental x64 Debug build passed.
+  Live pagination and native input remain unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

@@ -43,6 +43,10 @@ state windowActive = false
 state historyGeometry = [:]
 state folderGeometry = [:]
 state requestedOldest = 0
+state jumpSource = 0
+state jumpTarget = 0
+state jumpLimit = 0
+state jumpDeadline = 0
 state restoreDistance = -1
 state restoreHeight = 0
 state viewedLast = 0
@@ -128,6 +132,7 @@ func remember() {
 }
 
 func restoreDraft(id) {
+    jumpTarget = 0
     let saved = first(localDrafts, d => d.chat == id)
     let remote = first(chats, c => c.id == id)
     let sending = (saved?.pending ?? 0) != 0
@@ -155,6 +160,22 @@ func replyTo(m) {
     }
 }
 
+func openOriginal(source, target) {
+    if !live || historyChat != selected || target <= 0 { return }
+    jumpTarget = 0
+    if quoted(target) != nil {
+        restoreDistance = -1
+        scroll.to("historyList", indexOf(map(historyRows, r => r.id), target), "center", false)
+    } else if target < historyRows.first.id {
+        jumpSource = source
+        jumpTarget = target
+        jumpLimit = count(historyRows) + 297
+        jumpDeadline = historyTick + 15
+        requestedOldest = historyRows.first.id
+        emit("older", selected, requestedOldest)
+    }
+}
+
 on historyWheel(x, y, delta) {
     let f = folderGeometry
 
@@ -165,6 +186,7 @@ on historyWheel(x, y, delta) {
         }
     let g = historyGeometry
     if showChat() && g.height > 0 && x >= g.rootX && x < g.rootX + g.width && y >= g.rootY && y < g.rootY + g.height {
+        jumpTarget = 0
         if delta < 0 && g.fromBottom <= -delta * 0.6 {
             scroll.to("history", "bottom", false)
         } else {
@@ -175,6 +197,19 @@ on historyWheel(x, y, delta) {
 
 on change(source) {
     if source != "historyTick" { return }
+    if jumpTarget != 0 {
+        if !showChat() || historyChat != selected || historyTick > jumpDeadline || quoted(jumpSource)?.reply != jumpTarget {
+            jumpTarget = 0
+        } else if quoted(jumpTarget) != nil {
+            openOriginal(jumpSource, jumpTarget)
+            return
+        } else if historyRows.first.id <= jumpTarget || count(historyRows) >= jumpLimit {
+            jumpTarget = 0
+        } else if requestedOldest != historyRows.first.id {
+            requestedOldest = historyRows.first.id
+            emit("older", selected, requestedOldest)
+        }
+    }
     if restoreDistance >= 0 {
         if historyGeometry.contentHeight == restoreHeight {
             restoreHeight = -1
@@ -375,6 +410,7 @@ on pickedFile(chat, filename) {
 }
 
 on shortcut(command) {
+    jumpTarget = 0
     if command == "latest" {
         if showChat() {
             restoreDistance = -1
@@ -393,6 +429,7 @@ on shortcut(command) {
 
 on key(name) {
     if name == "escape" {
+        if jumpTarget != 0 { jumpTarget = 0; return }
         if replying != 0 { cancelReply() } else if query != "" {
             query = ""
             if live { emit("searchChats", "") }
@@ -532,9 +569,7 @@ HStack(spacing: 0) {
                                     ReplyHeader(title: replyAuthor(original),
                                         excerpt: original == nil ? "Сообщение" : excerpt(original),
                                         width: max(40, min(280, historyWidth() * 0.78 - 24)))
-                                        .onTap {
-                                            if original != nil { scroll.to("historyList", indexOf(map(historyRows, r => r.id), m.reply), "center") }
-                                        }
+                                        .onTap { openOriginal(m.id, m.reply) }.id("reply-" + str(m.id))
                                 }
                                 if (m.file ?? "") != "" { Text(m.file).font(.subtitle).lineLimit(2) }
                                 let spans = m.spans ?? [["text": m.text]]
@@ -579,7 +614,7 @@ HStack(spacing: 0) {
                         ZStack {
                             Path(pathChatNavigationBack()).fill(.accent).frame(width: 8, height: 14)
                         }.frame(width: 32, height: 36).accessibilityLabel("Назад к чатам")
-                            .onTap { detail = false }.id("back")
+                            .onTap { jumpTarget = 0; detail = false }.id("back")
                     }
                     Avatar(image: current, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
