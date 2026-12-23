@@ -1,11 +1,12 @@
 import "./chatlist.list.loom"
 import "../telegram/sidebar-icons.loom"
 
-component ColumnPage(title) {
+component ColumnPage(title, scale) {
+    let shift = -floor(scale / 2) / scale
     VStack(spacing: 0) {
         ZStack(alignment: .bottom) {
             Text(title).font(.subtitle).lineLimit(1)
-                .textAlign(.center).fillWidth().frame(height: 50).offset(x: -0.5, y: -0.5)
+                .textAlign(.center).fillWidth().frame(height: 50).offset(x: shift, y: shift).id("callsTitle")
             Divider().color(.separator).frame(height: 1).fillWidth()
         }.frame(height: 50).fillWidth()
         ZStack(alignment: .trailing) {

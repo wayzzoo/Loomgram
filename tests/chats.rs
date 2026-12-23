@@ -424,6 +424,28 @@ fn live_folders_route_by_id_and_ignore_late_history() {
 }
 
 #[test]
+fn calls_title_offset_lands_on_physical_pixels() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.set(view.slot("mainTab").unwrap(), Value::string("calls"));
+    for (i, scale) in [1., 1.25, 1.5, 1.75, 2.].into_iter().enumerate() {
+        let now = i as f64;
+        view.resize(1100., 750., scale);
+        view.set(view.slot("backingScale").unwrap(), Value::Double(scale));
+        view.update(now);
+        let items = view.items();
+        let title = view.layout().unwrap().framed().iter().copied().find(|&item| {
+            items.value_of(view.document(), item, PropKey::Id).as_ref().and_then(Value::as_str)
+                == Some("callsTitle")
+        }).unwrap();
+        let corners = view.corners(items.id(title), now).unwrap();
+        let (x, y) = corners[0];
+        assert!((x * scale).fract().abs() < 0.001 && (y * scale).fract().abs() < 0.001, "{scale}: {corners:?}");
+    }
+}
+
+#[test]
 fn bottom_tabs_preserve_navigation_and_drafts() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

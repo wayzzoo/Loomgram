@@ -490,6 +490,16 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   183,218,176 working-set bytes and exited with code 0 via CloseMainWindow.
   Authenticated shutdown, sustained memory use and live data remain untested.
 
+- 2026-12-23: The macOS ColumnPage half-point offset was applied without
+  pixelCenter on Windows. Quantized it toward zero in physical pixels,
+  retaining the original offset at 200%. Native synthetic before/after
+  captures show a sharper Calls title. Nine Loom checks passed, including
+  title geometry at 100–200% in 25% steps. Only the local display was
+  captured. The alternate dev-wheel x64 Debug build matched the compiled
+  page and emitted two known PRI249 warnings. Compared Open Sans, Inter and
+  Segoe UI Variable Text in an isolated demo; retained Open Sans. Other
+  reported text softness remains unconfirmed.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

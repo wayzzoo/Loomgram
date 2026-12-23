@@ -505,7 +505,7 @@ HStack(spacing: 0) {
                 }.padding(bottom: 64)
             }.fillHeight().fillWidth().id("contacts")
         } else if mainTab == "calls" {
-            ColumnPage(title: "Звонки") {
+            ColumnPage(title: "Звонки", scale: backingScale) {
                 if callsFailed && count(recentCalls) == 0 {
                     CallListStart(title: "Новый звонок", emptyText: "Не удалось загрузить звонки", width: sidebarWidth())
                 } else if live && !callsReady {

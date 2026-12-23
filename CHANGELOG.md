@@ -5,6 +5,11 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Align the Calls title offset to whole physical pixels to avoid blurry text
+  at common Windows display scales.
+
 ## [0.0.6-alpha] - 2026-12-23
 
 ### Added
