@@ -156,10 +156,24 @@ func photoLayout(m) {
         "inside": false, "centered": false, "left": false, "invert": above],
         m.frames)
 }
-func messageColumn(m) = textColumn(["m": historyMetrics(), "width": historyWidth(), "list": false, "incoming": !m.mine, "vertical": false, "avatar": 0, "wideAvatar": 0, "buttons": 0,"forward": 0,"after": 0,"webpage": nil])
+func messageColumn(m) = textColumn([
+    "m": historyMetrics(),
+    "width": historyWidth(),
+    "list": m.list ?? false,
+    "incoming": !m.mine,
+    "vertical": false,
+    "avatar": 0,
+    "avatarColumn": m.avatarColumn ?? false,
+    "wideAvatar": 0,
+    "buttons": 0,
+    "forward": 0,
+    "after": 0,
+    "date": m.stampWidth ?? 0,
+    "webpage": nil
+])
 func messageBody(m, column) = textBody([
     "m": historyMetrics(),
-    "list": false,
+    "list": m.list ?? false,
     "text": [m.textWidth, m.textHeight],
     "last": [m.lastWidth, m.singleLine],
     "stamp": [m.stampWidth, m.stampHeight],
@@ -179,7 +193,8 @@ func messageLayout(m) {
     return textRow([
         "m": historyMetrics(),
         "width": historyWidth(),
-        "list": false,
+        "list": m.list ?? false,
+        "selecting": false,
         "header": 0,
         "tight": false,
         "above": false,
