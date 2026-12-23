@@ -1,6 +1,12 @@
 using System.Text.Json.Nodes;
 using Loomgram.Telegram;
 
+var midnight = new DateTime(2026, 1, 2);
+if (HistoryDate.Title(midnight, midnight.AddHours(12)) != "Сегодня" ||
+    HistoryDate.Title(midnight.AddSeconds(-1), midnight) != "01 января" ||
+    HistoryDate.Title(midnight.AddDays(-2), midnight) != "31 декабря 2025")
+    throw new Exception("History date boundary");
+
 var requests = new Queue<JsonObject>();
 var clock = new TestClock();
 var store = new ChatStore(requests.Enqueue, clock);

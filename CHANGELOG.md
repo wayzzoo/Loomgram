@@ -12,6 +12,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Changed
 
+- Use Mac date separator spacing and display the calendar date for
+  earlier days, adding the year only when it differs from today.
 - Ctrl+Page Up/Down now moves between chats. Ctrl+Shift+Up/Down moves
   between folders and stops at the ends, following Unigram.
 - Measure text when the chat list builds a message row. Resizing no longer

@@ -598,6 +598,17 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   responded but PrintWindow returned black. Hardware keys, IME handling
   and real-account behavior remain unverified.
 
+- 2026-12-23: Imported the original opaque DatePill branch and date
+  geometry. The standalone Mac page stops at `telegram:dates`; the host
+  supplies local Russian unscheduled titles and measured label bounds.
+  Floating counters, scheduled labels and calendar navigation are absent.
+  The original history list rejects `.rowHeight(row.h)` at line 13;
+  removing it in a probe exposes `unknown view EmbeddedScreenSlot` on
+  line 12. The keyed Windows list remains in use. Debug x64 built with
+  no diagnostics on the incremental run. Nine runtime tests and synthetic
+  store checks including midnight and year rollover passed. Final native
+  appearance is unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

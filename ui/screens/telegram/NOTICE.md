@@ -108,9 +108,11 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - `packages/ChatUI/Sources/ChatUI/Loom`: unchanged bar, motion and date
   modules. `../adapted/chat.input.send.view.loom` substitutes local icon
   sizing and record merging.
-- `../adapted/DatePill.loom` (2026-12-23) specializes desktop-base
-  `DatePill` to the non-floating service background and date spans, without
-  glass, counter or motion. WinUI measures the label for `dateLayout`.
+- `tools/history.mjs` extracts the opaque branch of desktop-base
+  `DatePill` for `../adapted/DatePill.loom` and maps the date metrics.
+  The original `DatePill` and `chat.history.date-pill.loom` are in
+  `tools/telegram`. WinUI measures the label for `dateLayout` and formats
+  unscheduled Russian dates. The counter and motion are inactive.
 - `../adapted/MessageBubbleMask.loom` (2026-12-23) uses the static
   `Text(spans:)` branches of desktop-base `MessageText` and `MessageMetaText`
   for the body, captions, time and edit label from `chat.history.drawn.bubble`.

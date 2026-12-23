@@ -319,7 +319,8 @@ on change(source) {
     }
 }
 func sendState() = sendInks(["key": "send", "w": composerRowHeight(), "h": composerRowHeight(), "hidden": false, "sparkles": false, "morph": false])
-func dayFrame(w) = dateLayout(["w": max(160, w + 24), "h": 32, "floating": false, "vertical": false, "text": ["w": w, "h": 16]], ["fullWidth": true, "dateInset": 12, "pillX": 10, "pillY": 4])
+func dayFrame(w, h) = dateLayout(["w": historyWidth() - 2 * historyMetrics().historyInset,
+    "h": dateMetrics().rowHeight, "floating": false, "vertical": false, "text": ["w": w, "h": h]], dateMetrics())
 func currentChat() = live ? first(chats, c => c.id == selected) : chats[selected]
 func messages() = live ? (historyChat == selected ? historyRows : []) : chats[selected].messages
 func showChat() = (wide() || detail) && (!live || currentChat() != nil)
@@ -716,8 +717,12 @@ HStack(spacing: 0) {
                         VStack(spacing: 5) {
                         if live ? (m.day ?? "") != "" : i == 0 {
                             let title = live ? m.day : "Сегодня"
-                            DatePill(row: ["serviceColor": "#30545885", "spans": [["text": title, "size": 12, "weight": "semibold", "color": "#fff"]]],
-                                f: dayFrame(live ? m.dayWidth : 60)).accessibilityLabel(title)
+                            let frames = dayFrame(live ? m.dayWidth : 60, m.dayHeight ?? 16)
+                            if frames != nil {
+                                DatePill(row: ["serviceColor": "#30545885", "spans": [["text": title, "size": 12, "weight": "semibold", "color": "#fff"]]],
+                                    f: frames, counter: nil, motion: 0).accessibilityLabel(title)
+                                    .margin(top: frames.pill[1], bottom: dateMetrics().rowHeight - frames.pill[1] - frames.pill[3])
+                            }
                         }
                         HStack(alignment: .bottom, spacing: 0) {
                             if m.mine { Spacer() }

@@ -235,11 +235,11 @@ internal static class ChatBindings
             var date = messages[i].Time.Date;
             string day = "";
             long width = 0;
+            long height = 0;
             if (previous != date)
             {
                 previous = date;
-                day = date == today ? "Сегодня" : date == today.AddDays(-1) ? "Вчера" :
-                    date.ToString(date.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"));
+                day = HistoryDate.Title(date, today);
                 label ??= new TextBlock
                 {
                     FontSize = 12,
@@ -249,10 +249,11 @@ internal static class ChatBindings
                 label.Text = day;
                 label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 width = (long)Math.Ceiling(label.DesiredSize.Width) + 2;
+                height = (long)Math.Ceiling(label.DesiredSize.Height);
             }
             var message = messages[i];
 
-            result[i] = Message(message, day, width);
+            result[i] = Message(message, day, width, height);
         }
         return LoomArgument.List(result);
     }
@@ -262,11 +263,11 @@ internal static class ChatBindings
         ("italic", run.Style.HasFlag(TextStyle.Italic)), ("mono", run.Style.HasFlag(TextStyle.Mono)),
         ("underline", run.Style.HasFlag(TextStyle.Underline)), ("strike", run.Style.HasFlag(TextStyle.Strike)));
 
-    private static LoomArgument Message(MessageRow message, string day, long width) => LoomArgument.Record(
+    private static LoomArgument Message(MessageRow message, string day, long width, long height) => LoomArgument.Record(
         ("seconds", message.Time.ToUnixTimeSeconds()),
         ("edited", message.Edited),
         ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
-        ("day", day), ("dayWidth", width),
+        ("day", day), ("dayWidth", width), ("dayHeight", height),
         ("id", message.Id), ("text", message.Media?.Caption ?? message.Text), ("at", message.Time.ToString("HH:mm", CultureInfo.InvariantCulture)),
         ("preview", message.Text), ("reply", message.Reply), ("sending", message.Sending),
         ("still", (long)(message.Media?.File ?? 0)), ("above", message.Media?.Above ?? false),

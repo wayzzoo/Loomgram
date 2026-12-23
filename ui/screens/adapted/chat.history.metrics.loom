@@ -24,3 +24,8 @@ func historyMetrics() = [
     "groupRoundVideos": 0, "selectionCheckBottom": 0, "selectionCheckOffset": 0,
     "replyLeadingInset": 8, "replyTrailingInset": 6, "replyVerticalInset": 2, "replyMinimumHeight": 38
 ]
+
+func dateMetrics() = ["fullWidth": true, "dateInset": 40,
+    "verticalDateInset": 120, "verticalOffset": 40,
+    "pillX": 8, "pillY": 3,
+    "counterGap": 6, "pillTop": 0, "rowHeight": 30]

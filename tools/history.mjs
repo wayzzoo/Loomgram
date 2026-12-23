@@ -6,8 +6,22 @@ const output = name => new URL(`../ui/screens/adapted/chat.history.${name}.loom`
 
 // Swift reads row from document metadata. Make the same record available
 // to the Windows list without copying individual values into the page.
-const row = source('metrics').match(/^meta row = (\[[\s\S]*?\n\])/)[1]
-writeFileSync(output('metrics'), `func historyMetrics() = ${row}\n`)
+const metrics = source('metrics')
+const row = metrics.match(/^meta row = (\[[\s\S]*?\n\])/)[1]
+const metric = name => Number(metrics.match(new RegExp(`^meta ${name} = (\\d+)$`, 'm'))[1])
+writeFileSync(output('metrics'), `func historyMetrics() = ${row}
+
+func dateMetrics() = ["fullWidth": true, "dateInset": ${metric('datePillMaximumWidthInset')},
+    "verticalDateInset": ${metric('datePillVerticalTopicWidthInset')}, "verticalOffset": ${metric('serviceVerticalTopicOffset')},
+    "pillX": ${metric('servicePillHorizontalInset')}, "pillY": ${metric('servicePillVerticalInset')},
+    "counterGap": ${metric('dateCounterGap')}, "pillTop": ${metric('datePillTop')}, "rowHeight": ${metric('dateRowHeight')}]
+`)
+
+const pill = readFileSync(new URL('telegram/DatePill.loom', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+const opaque = pill.replace(', glass)', ')').replace(/        if glass \{[\s\S]+?\} else \{\n([\s\S]+?)\n        \}/,
+    (_, branch) => branch.replace(/^    /gm, ''))
+assert(!opaque.includes('.glass(') && opaque.includes('date-service'))
+writeFileSync(new URL('../ui/screens/adapted/DatePill.loom', import.meta.url), opaque)
 
 // The Mac host sends events to a separate planning page. Import its pure
 // functions into the list instead. Skip the unavailable localization and
