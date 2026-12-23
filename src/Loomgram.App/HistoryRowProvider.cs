@@ -6,6 +6,8 @@ using Windows.Foundation;
 
 namespace Loomgram;
 
+using System;
+
 internal sealed class HistoryRowProvider
 {
     private readonly Dictionary<(long Key, long Revision), LoomArgument> rows = new();
@@ -21,9 +23,21 @@ internal sealed class HistoryRowProvider
         rows.Clear();
     }
 
-    internal void Set(long key, long revision, LoomArgument value)
+    internal LoomArgument Set(long key, long revision, double height, LoomArgument value)
     {
+        if (!double.IsFinite(height) || height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(height));
+
+        if (revision <= 0)
+            throw new ArgumentOutOfRangeException(nameof(revision));
+
         rows[(key, revision)] = value;
+
+        return LoomArgument.Record(
+            ("k", key),
+            ("r", revision),
+            ("h", height)
+        );
     }
 
     internal static LoomArgument TextBubble(
