@@ -429,6 +429,20 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   Group sender names inside bubbles still need the Mac host's sender-name
   layout and peer colors for the drawn row. No replacement was added.
 
+- 2026-12-23: Kept the original MediaBubble still branch. Filter photo and
+  video cover sizes before choosing the closest to 800 px. Fall back to
+  static JPEG/PNG video thumbnails only. Limit TDLib preview requests
+  (including avatars) to 4 MiB and recheck size and eligibility on completion.
+  Exclude secret chats, spoilers, self-destructing and auto-deleting media
+  and messages with ephemeral content. Synthetic ChatStore tests covered
+  fallback, hidden media, late completions, size limits and rejection of
+  document and video file IDs. The incremental Windows x64 Debug build
+  passed. Native rendering and macOS comparison remain unverified.
+  Inspected desktop-base `DocumentFile` and ChatUI `audioFilePresentation`
+  in `chat.history.drawn.audio.loom`. Remote documents require RadialProgress
+  (unsupported in pinned loom-rs), transfer state, icon and `chatAudio`
+  bindings. Document cards, downloads and opening files remain unavailable.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

@@ -26,7 +26,7 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
     bool SupportsText, bool Allowed, long Outbox,
     long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false,
     bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "",
-    int DraftDate = 0, bool PlainDraft = false)
+    int DraftDate = 0, bool PlainDraft = false, bool AllowsStills = false)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
@@ -34,7 +34,7 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
     Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
-    TextRun[] Runs = null, bool Edited = false)
+    TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -53,6 +53,7 @@ internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] C
 internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = null)
 {
     private const int PageSize = 100, HistoryLimit = 100;
+    private const long PreviewLimit = 4 * 1024 * 1024;
     private readonly TimeProvider timeSource = clock ?? TimeProvider.System;
     private readonly Dictionary<long, ChatRow> chats = new();
 
@@ -396,7 +397,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private static MessageRow WithContent(MessageRow row, JsonNode content)
     {
         var body = MessageText.Read(content?["text"] as JsonObject ?? content?["caption"] as JsonObject);
-        var media = ReadStill(content, row.Ephemeral, body.Body);
+        var media = row.AllowsStill ? ReadStill(content, body.Body) : null;
         var runs = body.Runs;
         if (runs != null && media != null && (string)content["@type"] == "messageVideo")
             runs = [new TextRun("Видео\n", 0), .. runs];
@@ -427,32 +428,49 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         };
     }
 
-    private static Still ReadStill(JsonNode content, bool ephemeral, string caption)
+    private static bool FitsPreview(JsonNode file) =>
+        (long?)file?["size"] is not (< 0 or > PreviewLimit) &&
+        (long?)file?["expected_size"] is not (< 0 or > PreviewLimit);
+
+    private static Still ReadStill(JsonNode content, string caption)
     {
-        if (ephemeral || (bool?)content?["has_spoiler"] == true || (bool?)content?["is_secret"] == true)
+        if ((bool?)content?["has_spoiler"] == true || (bool?)content?["is_secret"] == true)
             return null;
         bool video = (string)content?["@type"] == "messageVideo";
-        JsonNode size;
-        if (video)
-            size = content["video"]?["thumbnail"];
-        else if ((string)content?["@type"] == "messagePhoto" && content["photo"]?["sizes"] is JsonArray sizes)
-            size = sizes.Where(s => s?["photo"] != null && (int)s["width"] > 0 && (int)s["height"] > 0)
-                .OrderBy(s => Math.Abs(Math.Max((int)s["width"], (int)s["height"]) - 800)).FirstOrDefault();
-        else return null;
-        var source = size?[video ? "file" : "photo"];
-        if (source == null || (long?)source["size"] > 4194304 || (long?)source["expected_size"] > 4194304)
-            return null;
-        int width = (int)size["width"], height = (int)size["height"];
-        if (width <= 0 || height <= 0 || width > 4096 || height > 4096) return null;
+        if (!video && (string)content?["@type"] != "messagePhoto") return null;
+        int originalVideo = (int?)content["video"]?["video"]?["id"] ?? 0;
         if (video) caption = caption.Length == 0 ? "Видео" : "Видео\n" + caption;
-        return new Still((int)source["id"], width, height, caption, (bool?)content["show_caption_above_media"] == true);
+        bool above = (bool?)content["show_caption_above_media"] == true;
+        Still Candidate(JsonNode size, string key)
+        {
+            var file = size?[key];
+            int width = (int?)size?["width"] ?? 0, height = (int?)size?["height"] ?? 0;
+            int id = (int?)file?["id"] ?? 0;
+            if (id <= 0 || id == originalVideo || width is <= 0 or > 4096 || height is <= 0 or > 4096 || !FitsPreview(file))
+                return null;
+            return new Still(id, width, height, caption, above);
+        }
+
+        if (content[video ? "cover" : "photo"]?["sizes"] is JsonArray sizes)
+        {
+            var best = sizes.Select(s => Candidate(s, "photo")).Where(s => s != null)
+                .MinBy(s => Math.Abs(Math.Max(s.Width, s.Height) - 800));
+            if (best != null) return best;
+        }
+        if (!video) return null;
+        var thumbnail = content["video"]?["thumbnail"];
+        return (string)thumbnail?["format"]?["@type"] is "thumbnailFormatJpeg" or "thumbnailFormatPng"
+            ? Candidate(thumbnail, "file") : null;
     }
 
-    private static MessageRow ReadMessage(JsonNode message)
+    private MessageRow ReadMessage(JsonNode message, bool historyRow = false)
     {
         if (message == null) return null;
         var sender = message["sender_id"];
-        bool ephemeral = message["self_destruct_type"] != null;
+        bool ephemeral = message["self_destruct_type"] != null || (double?)message["self_destruct_in"] > 0;
+        bool allowsStill = historyRow && !ephemeral && message["ephemeral_content"] == null &&
+            ((double?)message["auto_delete_in"] ?? 0) == 0 &&
+            chats.GetValueOrDefault((long)message["chat_id"])?.AllowsStills == true;
         var time = DateTimeOffset.FromUnixTimeSeconds((long)message["date"]).ToLocalTime();
         return WithContent(new MessageRow((long)message["id"], "",
             time,
@@ -460,16 +478,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             null, ephemeral, (string)message["sending_state"]?["@type"] ?? "",
             (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
                 (long?)message["reply_to"]?["message_id"] ?? 0 : 0,
-            Edited: (int?)message["edit_date"] > 0), message["content"]);
+            Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill), message["content"]);
     }
 
     private static int SmallPhoto(JsonNode photo) => (int?)photo?["small"]?["id"] ?? 0;
 
+    private bool CanLoadPhoto(int file) => ready && file > 0 &&
+        (history.Values.Any(m => m.Media?.File == file) || chats.Values.Any(c => c.Photo == file) ||
+         users.Values.Any(u => (u.Contact || u.Id == self) && u.Photo == file));
+
     public void DownloadPhoto(int file, Action<string> done)
     {
-        if (!ready || file <= 0 || (!chats.Values.Any(c => c.Photo == file) &&
-            !users.Values.Any(u => (u.Contact || u.Id == self) && u.Photo == file) &&
-            !history.Values.Any(m => m.Media?.File == file)))
+        if (!CanLoadPhoto(file))
         {
             done(null);
             return;
@@ -479,7 +499,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         send(new JsonObject
         {
             ["@type"] = "downloadFile", ["@extra"] = request, ["file_id"] = file,
-            ["priority"] = 4, ["offset"] = 0, ["limit"] = 0, ["synchronous"] = true
+            ["priority"] = 4, ["offset"] = 0, ["limit"] = PreviewLimit, ["synchronous"] = true
         });
     }
 
@@ -495,7 +515,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 outgoing.Done(false);
                 return;
             }
-            var sent = ReadMessage(update);
+            var sent = ReadMessage(update, historyRow: true);
             if (sent.Sending == "messageSendingStatePending")
                 pending[(outgoing.Chat, sent.Id)] = outgoing.Done;
             else outgoing.Done(sent.Sending == "");
@@ -509,7 +529,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (request < 0 && downloads.Remove(request, out var download))
         {
             var local = update["local"];
-            download.Done(kind == "file" && (int?)update["id"] == download.File &&
+            download.Done(kind == "file" && (int?)update["id"] == download.File && FitsPreview(update) &&
+                CanLoadPhoto(download.File) &&
                 (bool?)local?["is_downloading_completed"] == true ? (string)local["path"] : null);
             return;
         }
@@ -562,7 +583,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 {
                     if ((long)row["chat_id"] != chat) continue;
                     long key = (long)row["id"];
-                    history.TryAdd(key, ReadMessage(row));
+                    history.TryAdd(key, ReadMessage(row, historyRow: true));
                     if (next == 0 || key < next) next = key;
                 }
                 // A live update can arrive before the first history page.
@@ -676,7 +697,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         ? (long?)c["type"]["user_id"] ?? 0
                         : 0, Group: type == "chatTypeBasicGroup" ||
                             (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false),
-                    Marked: (bool?)c["is_marked_as_unread"] == true);
+                    Marked: (bool?)c["is_marked_as_unread"] == true,
+                    AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup");
                 chats[id] = WithDraft(created, c["draft_message"]);
                 ReplacePositions(id, c["positions"]);
                 break;
@@ -731,7 +753,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     done(kind == "updateMessageSendSucceeded");
                 if (chat == 0 || (long)message["chat_id"] != chat) return;
                 if ((long?)update["old_message_id"] is long old) history.Remove(old);
-                history[(long)message["id"]] = ReadMessage(message);
+                history[(long)message["id"]] = ReadMessage(message, historyRow: true);
+                break;
+            case "updateMessageEphemeralContent" when chat == id && update["ephemeral_content"] != null:
+                long hiddenId = (long)update["message_id"];
+                if (history.TryGetValue(hiddenId, out var hidden))
+                    history[hiddenId] = hidden with { Media = null, Runs = null, AllowsStill = false };
                 break;
             case "updateMessageContent" when current != null:
                 long mid = (long)update["message_id"];

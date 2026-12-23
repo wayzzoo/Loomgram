@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Show video covers in conversation history, falling back to a JPEG or PNG
+  thumbnail when a suitable cover is unavailable.
 - Show bold, italic, underlined, strikethrough and monospaced text in
   messages and captions. Edited messages carry an indicator by the time.
 - Restore plain, single-line Telegram drafts when opening writable chats.
@@ -15,6 +17,9 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Choose another photo size when the preferred preview exceeds the 4 MiB
+  limit. Skip previews in secret chats and for messages with an active
+  auto-delete timer. Ignore late downloads after a preview is removed.
 - Mask text spoilers in conversations, chat previews and replies. Spoilers
   stay hidden; revealing them is not available yet.
 

@@ -215,7 +215,90 @@ Check(Draft(0, null).ComposerDraft == "");
 Check(Draft(18, "new").ComposerDraft == "");
 Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
-Console.WriteLine("History, sending, activity, contacts, search, markers, calls and draft safety passed.");
+CheckMedia();
+Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts and media passed.");
+
+static void CheckMedia()
+{
+    var queue = new Queue<JsonObject>();
+    var media = new ChatStore(queue.Enqueue);
+    media.Start();
+    void Open(string type, long id)
+    {
+        var chat = JsonNode.Parse("""
+            {"@type":"updateNewChat","chat":{"title":"Fixture","type":{},"unread_count":0,
+             "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}}
+            """).AsObject();
+        chat["chat"]["id"] = id;
+        chat["chat"]["type"]["@type"] = type;
+        media.Apply(chat);
+        media.SelectChat(id);
+        Check(media.Snapshot().Chat == id);
+        queue.Clear();
+    }
+
+    Still Preview(Action<JsonObject> change = null)
+    {
+        var message = Message(10);
+        message["chat_id"] = media.Snapshot().Chat;
+        message["content"] = JsonNode.Parse("""
+            {"@type":"messageVideo","caption":{"text":"Caption"},"show_caption_above_media":true,
+             "cover":{"sizes":[{"width":800,"height":450,"photo":{"id":1,"size":4194305}},
+                                {"width":640,"height":360,"photo":{"id":2,"size":2048}}]},
+             "video":{"video":{"id":4},"thumbnail":{"format":{"@type":"thumbnailFormatJpeg"},
+                 "file":{"id":3},"width":320,"height":180}}}
+            """);
+        change?.Invoke(message);
+        media.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = message });
+        return media.Snapshot().History.Single().Media;
+    }
+
+    Open("chatTypePrivate", 100);
+    Check(Preview() is { File: 2, Width: 640, Height: 360, Above: true, Caption: "Видео\nCaption" });
+    Check(Preview(m => m["content"]["cover"]["sizes"][1]["photo"]["expected_size"] = 5000000L) is { File: 3 });
+    Check(Preview(m =>
+    {
+        m["content"]["@type"] = "messagePhoto";
+        m["content"]["photo"] = m["content"]["cover"].DeepClone();
+    }) is { File: 2, Caption: "Caption" });
+    Check(Preview(m =>
+    {
+        m["content"]["cover"] = null;
+        m["content"]["video"]["thumbnail"]["format"]["@type"] = "thumbnailFormatMpeg4";
+    }) == null);
+    Check(Preview(m => m["content"]["has_spoiler"] = true) == null);
+    Check(Preview(m => m["content"]["is_secret"] = true) == null);
+    Check(Preview(m => m["self_destruct_type"] = new JsonObject()) == null);
+    Check(Preview(m => m["self_destruct_in"] = 5.0) == null);
+    Check(Preview(m => m["auto_delete_in"] = 10.0) == null);
+    Check(Preview(m => m["ephemeral_content"] = new JsonObject()) == null);
+    Check(Preview(m => m["content"] = JsonNode.Parse("""
+        {"@type":"messageDocument","document":{"document":{"id":5},"thumbnail":{"file":{"id":6}}}}
+        """)) == null);
+    foreach (int file in new[] { 4, 5, 6 }) media.DownloadPhoto(file, path => Check(path == null));
+    Check(queue.Count == 0);
+    Check(Preview()?.File == 2);
+    string Complete(long size, Action beforeCompletion = null)
+    {
+        string result = "pending";
+        media.DownloadPhoto(2, path => result = path);
+        var request = queue.Dequeue();
+        Check((int)request["file_id"] == 2 && (long)request["limit"] == 4194304);
+        beforeCompletion?.Invoke();
+        media.Apply(new JsonObject { ["@type"] = "file", ["id"] = 2, ["size"] = size,
+            ["@extra"] = request["@extra"].DeepClone(),
+            ["local"] = new JsonObject { ["is_downloading_completed"] = true, ["path"] = "fixture" } });
+        return result;
+    }
+    Check(Complete(2048) == "fixture");
+    Check(Complete(4194305) == null);
+    Check(Complete(2048, () => media.Apply(JsonNode.Parse("""
+        {"@type":"updateMessageEphemeralContent","chat_id":100,"message_id":10,"ephemeral_content":{}}
+        """).AsObject())) == null);
+    Check(media.Snapshot().History.Single().Media == null);
+    Open("chatTypeSecret", 300);
+    Check(Preview() == null && queue.Count == 0);
+}
 
 JsonObject Take(string type)
 {
