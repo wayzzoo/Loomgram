@@ -72,6 +72,7 @@ internal static class DevelopmentReload
                     {
                         "--library", Path.Combine(sources, "history.json"),
                         "--library", Path.Combine(sources, "macMotion.json"),
+                        "--library", Path.Combine(sources, "app.json"),
                         "-o", output, Path.Combine(sources, name + ".loom")
                     }
                 };

@@ -1,0 +1,12 @@
+{
+    "name": "app",
+    "functions": [
+        {
+            "name": "rowData",
+            "parameters": [
+                "key",
+                "revision"
+            ]
+        }
+    ]
+}

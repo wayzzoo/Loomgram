@@ -48,7 +48,7 @@ internal sealed partial class MainWindow : Window
         root.ActualThemeChanged += ApplyTheme;
         Closed += OnClosed;
         ApplyTheme(root, null);
-        page.RegisterMeasurements();
+        page.RegisterLibraries();
         presenter.Open(page);
         AddShortcut(Windows.System.VirtualKey.F, "find");
         AddShortcut(Windows.System.VirtualKey.Number1, "contacts");
@@ -278,10 +278,16 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     private DateTime displayDate;
     private readonly ChatBindings.Measurements measurements = new();
 
-    internal void RegisterMeasurements()
+    private readonly HistoryRowProvider historyRows = new();
+
+    internal void RegisterLibraries()
     {
         Libraries = new LoomLibraries();
         Libraries.Implement("history.measure", measurements.Measure);
+        Libraries.Implement("history.measureTranscript", measurements.MeasureTranscript);
+        Libraries.Implement("macMotion.ease", MacMotion.Ease);
+        Libraries.Implement("macMotion.springRemaining", MacMotion.SpringRemaining);
+        Libraries.Implement("app.rowData", historyRows.RowData);
     }
 
     protected override unsafe void OnOpened()

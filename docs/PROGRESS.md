@@ -641,6 +641,14 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   `PageSection` error. Compilation stops at `UnsupportedNotice.loom:14`
   (`pixelCenter`). No runtime or visual verification of the drawn list.
 
+- 2026-12-24: Registered transcript measurement, motion functions and
+  `app.rowData` on the chat view. Added the app manifest to chat builds
+  and development reload. Isolated incremental Debug x64 build passed
+  with no warnings. The provider has no published rows yet and returns
+  null for all zero revisions, including unsupported rows. The separate
+  drawn history probe stops at `BubbleFrame.loom:7` (`mask`). No native
+  or runtime verification of the new bindings yet.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

@@ -1,6 +1,7 @@
 {
     "libraries": [
         "history.json",
-        "macMotion.json"
+        "macMotion.json",
+        "app.json"
     ]
 }

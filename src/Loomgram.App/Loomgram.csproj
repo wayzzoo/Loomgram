@@ -22,6 +22,7 @@
     <PageSource>$(MSBuildProjectDirectory)\..\..\ui\screens\chats.loom</PageSource>
     <HistoryLibrary>$(MSBuildProjectDirectory)\..\..\ui\screens\history.json</HistoryLibrary>
     <MotionLibrary>$(MSBuildProjectDirectory)\..\..\ui\screens\macMotion.json</MotionLibrary>
+    <AppLibrary>$(MSBuildProjectDirectory)\..\..\ui\screens\app.json</AppLibrary>
     <PageOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\chats.loomp</PageOutput>
     <AuthOutput>$(MSBuildProjectDirectory)\obj\$(Configuration)\loom\auth.loomp</AuthOutput>
     <TdDir Condition="'$(TdDir)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\TdProbe-17568637004</TdDir>
@@ -65,9 +66,9 @@
     <Exec Command="&quot;$(Engine)\target\debug\loom-compile.exe&quot; -o &quot;$(AuthOutput)&quot; &quot;$(MSBuildProjectDirectory)\..\..\ui\screens\auth.loom&quot;" />
   </Target>
   <Target Name="CompileChats" BeforeTargets="PrepareForBuild"
-          Inputs="$(PageSource);$(HistoryLibrary);$(MotionLibrary);@(TelegramModule);$(Engine)\target\debug\loom-compile.exe"
+          Inputs="$(PageSource);$(HistoryLibrary);$(MotionLibrary);$(AppLibrary);@(TelegramModule);$(Engine)\target\debug\loom-compile.exe"
           Outputs="$(PageOutput)">
     <MakeDir Directories="$(MSBuildProjectDirectory)\obj\$(Configuration)\loom" />
-    <Exec Command="&quot;$(Engine)\target\debug\loom-compile.exe&quot; --library &quot;$(HistoryLibrary)&quot; --library &quot;$(MotionLibrary)&quot; -o &quot;$(PageOutput)&quot; &quot;$(PageSource)&quot;" />
+    <Exec Command="&quot;$(Engine)\target\debug\loom-compile.exe&quot; --library &quot;$(HistoryLibrary)&quot; --library &quot;$(MotionLibrary)&quot; --library &quot;$(AppLibrary)&quot; -o &quot;$(PageOutput)&quot; &quot;$(PageSource)&quot;" />
   </Target>
 </Project>

@@ -119,15 +119,41 @@ func wide() = viewport.width >= 680
 func sidebarWidth() = wide() ? 324 : viewport.width
 func sidebarInset() = 10
 
+
+func photoSize(m) {
+    let metrics = historyMetrics()
+    let hasCaption = (m.text ?? "") != ""
+    let side = max(1, historyWidth() - metrics.historyInset * 2 - 56)
+
+    return mediaDimensions([
+        "m" : metrics,
+        "width": side,
+        "kind" : "photo",
+        "size": [m.mw, m.mh],
+        "bubble": true,
+        "caption": hasCaption
+    ])
+}
+
 func photoLayout(m) {
     let metrics = historyMetrics()
-    let side = max(1, historyWidth() - metrics.historyInset * 2 - 56)
-    let size = mediaDimensions(["m": metrics, "width": side, "kind": "photo",
-        "size": [m.mw, m.mh], "bubble": true, "caption": false])
+    let size = photoSize(m)
+
+    let hasCaption = (m.text ?? "") != "" &&
+        (m.textHeight ?? 0) > 0
+
+    let caption = hasCaption
+        ? [m.textWidth, m.textHeight]
+        : nil
+
+    let above = hasCaption && m.above
+
     return mediaRow(["m": metrics, "width": historyWidth(), "incoming": !m.mine,
-        "size": [size.width, size.height], "height": (m.stampHeight ?? 0) + 4,
-        "avatar": 0, "header": 0, "bottom": 0, "bubble": false, "caption": nil,
-        "inside": false, "centered": false, "left": false, "invert": false],
+        "size": [size.width, size.height],
+        "height": (m.stampHeight ?? 0) + (hasCaption && !above ? 0 : 4),
+        "avatar": 0, "header": 0, "bottom": 0, "bubble": hasCaption, "caption": caption,
+        "last": m.lastWidth ?? 0,
+        "inside": false, "centered": false, "left": false, "invert": above],
         m.frames)
 }
 func messageColumn(m) = textColumn(["m": historyMetrics(), "width": historyWidth(), "list": false, "incoming": !m.mine, "vertical": false, "avatar": 0, "wideAvatar": 0, "buttons": 0,"forward": 0,"after": 0,"webpage": nil])
@@ -172,9 +198,16 @@ func plainText(m) =
     m.spans == nil
 func measuredMessage(row, read) {
     let plain = plainText(row)
-    let width = floor(messageColumn(row).block)
+    let caption = (row.still ?? 0) > 0 &&
+        (row.text ?? "") != "" &&
+        row.spans == nil
+
+    let width = caption
+        ? max(1, floor(photoSize(row).width - historyMetrics().bubblePadding * 2))
+        : floor(messageColumn(row).block)
     let m = live && width > 0
-        ? mergeRecord(row, history.measure(plain ? row.text : "", width, row.at, row.edited, row.sending)) : row
+        ? mergeRecord(row, history.measure((plain || caption) ? row.text : "", width, row.at, row.edited, row.sending)) : row
+
     let labels = bubbleStampLabels(["incoming": !m.mine, "read": read, "typing": false, "log": false,
         "sending": (m.sending ?? "") != "", "failed": m.sending == "messageSendingStateFailed"])
     let edit = m.edited ? editPart(["height": m.stampHeight, "label": [m.editWidth, m.stampHeight]]) : nil

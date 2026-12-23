@@ -178,11 +178,47 @@ internal static class ChatBindings
         private TextBlock text;
         private TextBlock time;
 
+        private TextBlock transcript;
+
         internal void Clear()
         {
             rows.Clear();
             order.Clear();
             if (text != null) text.Text = "";
+        }
+
+        internal LoomArgument MeasureTranscript(LoomArguments args)
+        {
+            if (args.Count != 1)
+                return default;
+
+            string title = args[0].ToText() ?? "";
+
+            try
+            {
+                transcript ??= new TextBlock
+                {
+                    FontFamily = new FontFamily(
+                        "ms-appx:///Fonts/OpenSans.ttc#Open Sans"
+                    ),
+                    FontSize = 13,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                    IsTextScaleFactorEnabled = false,
+                    TextWrapping = Microsoft.UI.Xaml.TextWrapping.NoWrap
+                };
+
+                transcript.Text = title;
+
+                transcript.Measure(new Size(
+                    double.PositiveInfinity,
+                    double.PositiveInfinity));
+
+                return transcript.DesiredSize.Width;
+            }
+            catch (Exception)
+            {
+                return default;
+            }
         }
 
         internal LoomArgument Measure(LoomArguments args)
@@ -274,6 +310,34 @@ internal static class ChatBindings
         };
         var size = MeasureMessage(label, title, double.PositiveInfinity);
         return LoomArgument.Record(("text", title), ("w", size.Width), ("h", size.Height));
+    }
+
+    internal static LoomArgument MessageSpans(MessageRow message)
+    {
+        if (message.Runs is { Length: > 0 })
+            return LoomArgument.List(
+                Array.ConvertAll(message.Runs, Span)
+            );
+
+        return LoomArgument.List(
+            LoomArgument.Record(
+                ("text", message.Media?.Caption ?? message.Text)
+            )
+        );
+    }
+
+    internal static LoomArgument TimeSpans(MessageRow message)
+    {
+        string time = message.Time.ToString(
+            "HH:mm",
+            CultureInfo.InvariantCulture
+        );
+
+        return LoomArgument.List(
+            LoomArgument.Record(
+                ("text", time)
+            )
+        );
     }
 
     private static LoomArgument Message(MessageRow message, string day, long width, long height) => LoomArgument.Record(
