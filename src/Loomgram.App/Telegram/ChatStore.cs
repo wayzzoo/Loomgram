@@ -44,7 +44,7 @@ internal sealed record ContactRow(long Id, string Name, int Photo, string Status
 }
 internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat,
     MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches, CallPage Calls,
-    UserRow Account)
+    UserRow Account, long ContactTicket)
 {
     public override string ToString() => nameof(ChatSnapshot);
 }
@@ -64,6 +64,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
     private long self, contactsRequest, contactRequest, requestedUser, resolvedContact, searchRequest;
+    private long resolvedTicket;
     private bool contactsVisible;
     private string query = "";
     private long[] matches = [];
@@ -76,6 +77,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<int, int> unread = new();
     private readonly List<(int Id, string Title)> folders = [(0, "Все чаты")];
     private readonly SortedDictionary<long, MessageRow> history = new();
+    // Published arrays are immutable. Presence and list changes can share them.
+    private MessageRow[] historySnapshot;
     private readonly HashSet<int> complete = new();
     private int folder;
     private int visibleLimit = PageSize;
@@ -181,7 +184,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     private void CancelContact()
     {
-        requestedUser = contactRequest = resolvedContact = 0;
+        requestedUser = contactRequest = resolvedContact = resolvedTicket = 0;
     }
 
     public void ResolveContact(long userId)
@@ -262,6 +265,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         exhausted = false;
         viewed = 0;
         history.Clear();
+        historySnapshot = null;
     }
 
     public void SelectChat(long id)
@@ -272,6 +276,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (chat == id) return;
         ClearHistory();
         chat = id;
+        Dirty = true;
         OpenChat(chat);
         RequestHistory(0);
     }
@@ -527,6 +532,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             if (outgoing.Chat == chat)
             {
                 history[sent.Id] = sent;
+                historySnapshot = null;
                 Dirty = true;
             }
             return;
@@ -557,7 +563,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             contactRequest = 0;
             if (kind == "chat" && (long?)update["id"] is long contact &&
                 chats.TryGetValue(contact, out var peer) && peer.UserId == requestedUser)
+            {
                 resolvedContact = contact;
+                resolvedTicket = request;
+            }
             Dirty = true;
             return;
         }
@@ -588,7 +597,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 {
                     if ((long)row["chat_id"] != chat) continue;
                     long key = (long)row["id"];
-                    history.TryAdd(key, ReadMessage(row, historyRow: true));
+                    if (history.TryAdd(key, ReadMessage(row, historyRow: true))) historySnapshot = null;
                     if (next == 0 || key < next) next = key;
                 }
                 // A live update can arrive before the first history page.
@@ -642,6 +651,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     var user = update["user"];
                     var status = user["status"];
                     long userId = (long)user["id"];
+                    var previousUser = users.GetValueOrDefault(userId);
 
                     users[userId] = new UserRow(
                         userId,
@@ -655,6 +665,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         user["usernames"]?["active_usernames"] is JsonArray { Count: > 0 } names
                             ? (string)names[0] ?? "" : ""
                     );
+                    if (historySnapshot != null && chats.GetValueOrDefault(chat)?.Group == true &&
+                        previousUser?.Name != users[userId].Name && historySnapshot.Any(m => m.Sender == userId))
+                        historySnapshot = null;
                     break;
 
                 }
@@ -706,6 +719,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     Marked: (bool?)c["is_marked_as_unread"] == true,
                     AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup");
                 chats[id] = WithDraft(created, c["draft_message"]);
+                if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
                 break;
             case "updateChatPhoto" when current != null:
@@ -735,6 +749,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 break;
             case "updateChatTitle" when current != null:
                 chats[id] = current with { Title = (string)update["title"] };
+                if (historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 break;
             case "updateChatReadInbox" when current != null:
                 chats[id] = current with { Unread = (int)update["unread_count"] };
@@ -760,28 +775,38 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 if (chat == 0 || (long)message["chat_id"] != chat) return;
                 if ((long?)update["old_message_id"] is long old) history.Remove(old);
                 history[(long)message["id"]] = ReadMessage(message, historyRow: true);
+                historySnapshot = null;
                 break;
             case "updateMessageEphemeralContent" when chat == id && update["ephemeral_content"] != null:
                 long hiddenId = (long)update["message_id"];
                 if (history.TryGetValue(hiddenId, out var hidden))
+                {
                     history[hiddenId] = hidden with { Media = null, Runs = null, AllowsStill = false };
+                    historySnapshot = null;
+                }
                 break;
             case "updateMessageContent" when current != null:
                 long mid = (long)update["message_id"];
                 if (current.Preview?.Id == mid) chats[id] = current with { Preview = WithContent(current.Preview, update["new_content"]) };
                 if (chat == id && history.TryGetValue(mid, out var existing))
+                {
                     history[mid] = WithContent(existing, update["new_content"]);
+                    historySnapshot = null;
+                }
                 break;
             case "updateMessageEdited" when chat == id && (int?)update["edit_date"] > 0:
                 long editedId = (long)update["message_id"];
                 if (history.TryGetValue(editedId, out var edited))
+                {
                     history[editedId] = edited with { Edited = true };
+                    historySnapshot = null;
+                }
                 break;
             case "updateDeleteMessages" when current != null:
                 foreach (var deleted in update["message_ids"].AsArray())
                 {
                     if (pending.Remove((id, (long)deleted), out var cancelled)) cancelled(false);
-                    if (chat == id) history.Remove((long)deleted);
+                    if (chat == id && history.Remove((long)deleted)) historySnapshot = null;
                     if (current.Preview?.Id == (long)deleted) chats[id] = current with { Preview = null };
                 }
                 break;
@@ -905,9 +930,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             .Select(user => new ContactRow(user.Id, user.Name, user.Photo, GetUserStatus(user.Id)))
             .OrderBy(user => user.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(user => user.Id).ToArray() : [];
-        var messages = chat != 0 && chats[chat].Group
+        historySnapshot ??= chat != 0 && chats[chat].Group
             ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
-        return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, messages, contacts,
-            resolvedContact, searchRequest == 0 ? query : "", results, calls.Snapshot(chats), users.GetValueOrDefault(self));
+        return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, historySnapshot, contacts,
+            resolvedContact, searchRequest == 0 ? query : "", results, calls.Snapshot(chats), users.GetValueOrDefault(self),
+            resolvedTicket);
     }
 }

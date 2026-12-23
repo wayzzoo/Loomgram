@@ -135,6 +135,14 @@ store.SelectChat(200);
 Check((long)Take("closeChat")["chat_id"] == 100);
 Check((long)Take("openChat")["chat_id"] == 200);
 Take("getChatHistory");
+Check(store.Snapshot().History.Length == 0);
+store.ResolveContact(200);
+var repeat = Take("createPrivateChat");
+store.Apply(new JsonObject { ["@type"] = "chat", ["@extra"] = repeat["@extra"].DeepClone(), ["id"] = 200L });
+var reopened = store.Snapshot();
+Check(reopened.ResolvedContact == 200 && reopened.ContactTicket != directory.ContactTicket);
+store.SelectChat(200);
+Check(requests.Count == 0);
 store.ShowContacts(false);
 Check(store.Snapshot() is { Chat: 200, Contacts.Length: 0 });
 store.Search("old");
@@ -217,7 +225,53 @@ Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
 CheckMedia();
 CheckArchive();
+CheckLongHistory();
 Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts, media and archive passed.");
+
+static void CheckLongHistory()
+{
+    var queue = new Queue<JsonObject>();
+    var store = new ChatStore(queue.Enqueue);
+    void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
+    Apply("""{"@type":"updateNewChat","chat":{"id":-5,"type":{"@type":"chatTypeBasicGroup"},"title":"Group","unread_count":0,"positions":[{"list":{"@type":"chatListMain"},"order":"77"}]}}""");
+    Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Original"}}""");
+    store.Start();
+    store.SelectChat(-5);
+    queue.Dequeue();
+    queue.Dequeue();
+    const int count = 100 + 20 * 99;
+    for (long last = count; last >= 100; last -= 99)
+    {
+        var request = queue.Dequeue();
+        Check((string)request["@type"] == "getChatHistory" && (int)request["limit"] == 100);
+        Check((long)request["from_message_id"] == (last == count ? 0 : last));
+        var rows = new JsonArray();
+        for (long id = last; id > last - 100; id--)
+        {
+            var message = Message(id);
+            message["chat_id"] = -5L;
+            message["is_outgoing"] = false;
+            message["sender_id"] = new JsonObject { ["user_id"] = 11L };
+            rows.Add(message);
+        }
+        store.Apply(new JsonObject { ["@type"] = "messages", ["@extra"] = request["@extra"].DeepClone(), ["messages"] = rows });
+        if (last > 100) store.Older(-5, last - 99);
+    }
+    var first = store.Snapshot().History;
+    Check(first.Length == count && first[0].Id == 1 && first[^1].Id == count && first[0].Author == "Original");
+    var start = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 20; i++)
+    {
+        Apply("""{"@type":"updateUserStatus","user_id":11,"status":{"@type":"userStatusRecently"}}""");
+        Check(ReferenceEquals(store.Snapshot().History, first));
+    }
+    var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+    Console.WriteLine($"20 presence updates over {count} messages: {bytes} allocated bytes.");
+    Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Updated"}}""");
+    Check(store.Snapshot().History[0].Author == "Updated" && first[0].Author == "Original");
+    Apply("""{"@type":"updateDeleteMessages","chat_id":-5,"message_ids":[1],"is_permanent":true}""");
+    Check(store.Snapshot().History[0].Id == 2 && first[0].Id == 1);
+}
 
 static void CheckArchive()
 {

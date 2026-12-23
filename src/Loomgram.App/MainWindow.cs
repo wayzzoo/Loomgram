@@ -348,7 +348,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[3] = LoomValue.From(snapshot.Calls.Failed);
             Send("callsLoaded"u8, args, 4);
         }
-        if (snapshot.ResolvedContact != 0 && previous?.ResolvedContact != snapshot.ResolvedContact)
+        if (snapshot.ResolvedContact != 0 && previous?.ContactTicket != snapshot.ContactTicket)
         {
             args[0] = LoomValue.From(snapshot.ResolvedContact);
             Send("contactReady"u8, args, 1);
@@ -360,7 +360,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             Send("searchResults"u8, args, 2);
         }
         bool sameHistory = !newDay && previous?.Chat == snapshot.Chat &&
-            previous.History.AsSpan().SequenceEqual(snapshot.History);
+            (ReferenceEquals(previous.History, snapshot.History) || previous.History.AsSpan().SequenceEqual(snapshot.History));
         previous = snapshot;
         if (snapshot.Chat == 0 || sameHistory) return;
         args[0] = LoomValue.From(snapshot.Chat);

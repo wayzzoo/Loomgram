@@ -474,6 +474,15 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   The chatListBack artwork mapping is unconfirmed; return via Escape or
   Chats reselect. No archive mutations, expanded row or archive settings.
 
+- 2026-12-23: Fixed repeated contact selection by comparing resolution
+  tickets, and publish the cleared history on chat switches. Reuse an
+  immutable history array until messages or relevant sender names change.
+  In a synthetic 2,080-message group, 20 presence updates allocated
+  8,081,808 bytes before and 69,392 after on the store thread. These are
+  cumulative managed allocations, not process memory. Store tests covered
+  21 overlapping pages, author refresh, deletion, retained snapshots and
+  repeat contact selection. All eight Loom runtime checks passed.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

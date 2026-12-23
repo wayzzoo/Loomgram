@@ -23,6 +23,9 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Reopen the same contact reliably and clear the previous conversation
+  while the next history page is loading.
+- Reduce memory allocations when presence changes in long group chats.
 - Keep TDLib search ranking and show empty results correctly. Switching
   folders clears search without adding outside results to the folder.
 - Choose another photo size when the preferred preview exceeds the 4 MiB
