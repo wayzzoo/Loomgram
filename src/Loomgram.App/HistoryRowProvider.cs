@@ -32,10 +32,13 @@ internal sealed class HistoryRowProvider
         Point textOrigin,
         Point timeOrigin,
         StatusIcon? state = null,
-        StatusIcon? read = null)
+        StatusIcon? read = null,
+        Point? editOrigin = null)
     {
         Rect stateFrame = state?.Frame ?? default;
         Rect readFrame = read?.Frame ?? default;
+        bool showEdit = message.Edited && editOrigin.HasValue;
+        Point edit = editOrigin ?? default;
         return LoomArgument.Record(
             ("list", true),
             ("out", message.Mine),
@@ -52,6 +55,13 @@ internal sealed class HistoryRowProvider
             ("time", ChatBindings.TimeSpans(message)),
             ("dx", timeOrigin.X),
             ("dy", timeOrigin.Y),
+
+            ("edit", showEdit
+                ? ChatBindings.EditSpans()
+                : LoomArgument.None),
+            ("ex", edit.X),
+            ("ey", edit.Y),
+
 
             ("state", state?.Image),
             ("sx", stateFrame.X),

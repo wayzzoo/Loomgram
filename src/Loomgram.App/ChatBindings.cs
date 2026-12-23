@@ -340,6 +340,16 @@ internal static class ChatBindings
         );
     }
 
+    internal static LoomArgument EditSpans()
+    {
+        return LoomArgument.List(
+            LoomArgument.Record(
+                ("text", "изм."),
+                ("size", 11.0)
+            )
+        );
+    }
+
     private static LoomArgument Message(MessageRow message, string day, long width, long height) => LoomArgument.Record(
         ("unreadLabel", message.UnreadStart ? UnreadLabel() : default),
         ("seconds", message.Time.ToUnixTimeSeconds()),
