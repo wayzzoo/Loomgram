@@ -211,6 +211,63 @@ func plainText(m) =
     (m.reply ?? 0) == 0 &&
     (m.file ?? "") == "" &&
     m.spans == nil
+func measuredListMessage(row, read) {
+    let labels = listStampLabels([
+        "incoming": !row.mine,
+        "read": read,
+        "date": row.at,
+        "sending": (row.sending ?? "") != "",
+        "failed": row.sending == "messageSendingStateFailed",
+        "log": false
+    ])
+
+    let stamp = history.measure(
+        "",
+        1,
+        labels.date,
+        row.edited,
+        row.sending
+    )
+
+    let edit = row.edited ? editPart([
+        "height": stamp.stampHeight,
+        "label": [stamp.editWidth, stamp.stampHeight]
+    ]) : nil
+
+    let frames = listStampFrames([
+        "height": stamp.stampHeight,
+        "date": [stamp.timeWidth, stamp.stampHeight],
+        "state": labels.sent ? [12, 12] : nil,
+        "read": labels.read ? [12, 12] : nil,
+        "hasEdit": row.edited,
+        "editLead": edit.lead ?? 0,
+        "sending": false,
+        "hidesDate": false,
+        "failed": stamp.failedWidth > 0
+            ? [stamp.failedWidth, stamp.stampHeight]
+            : nil
+    ])
+
+    let data = [...row, "stampWidth": frames.width]
+    let width = max(1, floor(messageColumn(data).block))
+
+    let measured = history.measure(
+        row.text,
+        width,
+        labels.date,
+        row.edited,
+        row.sending
+    )
+
+    return [
+        ...mergeRecord(data, measured),
+        "frames": ["normal": frames],
+        "editFrame": edit.label,
+        "stampWidth": frames.width
+    ]
+}
+
+
 func measuredMessage(row, read) {
     let plain = plainText(row)
     let caption = (row.still ?? 0) > 0 &&
@@ -758,7 +815,9 @@ HStack(spacing: 0) {
                 List(spacing: 5) {
                     for row, i in items key (row.id ?? i) {
                         let read = live ? row.id <= current.outbox : i + 1 < count(items)
-                        let m = measuredMessage(row, read)
+                        let m = live && row.list && plainText(row)
+                            ? measuredListMessage(row, read)
+                            : measuredMessage(row, read)
                         let neighbors = bubbleNeighbors(items, i, historyMetrics().groupWindow)
                         let photo = (m.still ?? 0) > 0 ? photoLayout(m) : nil
                         let layout = canLayoutText(m) ? messageLayout(m) : nil
