@@ -55,6 +55,10 @@ internal sealed partial class MainWindow : Window
         AddShortcut(Windows.System.VirtualKey.Number3, "chats");
         AddShortcut(Windows.System.VirtualKey.Number4, "settings");
         AddShortcut(Windows.System.VirtualKey.End, "latest");
+        AddShortcut(Windows.System.VirtualKey.PageUp, "previousFolder");
+        AddShortcut(Windows.System.VirtualKey.PageDown, "nextFolder");
+        AddShortcut(Windows.System.VirtualKey.Up, "previousChat", Windows.System.VirtualKeyModifiers.Menu);
+        AddShortcut(Windows.System.VirtualKey.Down, "nextChat", Windows.System.VirtualKeyModifiers.Menu);
         root.PointerWheelChanged += (_, args) =>
         {
             if (!page.IsOpen || args.KeyModifiers != Windows.System.VirtualKeyModifiers.None) return;
@@ -75,11 +79,12 @@ internal sealed partial class MainWindow : Window
         UpdateCaptionLayout();
     }
 
-    private void AddShortcut(Windows.System.VirtualKey key, string command)
+    private void AddShortcut(Windows.System.VirtualKey key, string command,
+        Windows.System.VirtualKeyModifiers modifiers = Windows.System.VirtualKeyModifiers.Control)
     {
         var shortcut = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
         {
-            Key = key, Modifiers = Windows.System.VirtualKeyModifiers.Control
+            Key = key, Modifiers = modifiers
         };
         shortcut.Invoked += (_, args) =>
         {

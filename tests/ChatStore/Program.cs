@@ -216,7 +216,46 @@ Check(Draft(18, "new").ComposerDraft == "");
 Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
 CheckMedia();
-Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts and media passed.");
+CheckArchive();
+Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts, media and archive passed.");
+
+static void CheckArchive()
+{
+    var queue = new Queue<JsonObject>();
+    var store = new ChatStore(queue.Enqueue);
+    void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
+    Apply("""{"@type":"updateChatFolders","chat_folders":[{"id":7,"name":{"text":{"text":"Work"}}}],"main_chat_list_position":1}""");
+    Apply("""{"@type":"updateUnreadChatCount","chat_list":{"@type":"chatListArchive"},"total_count":2,"unread_count":1}""");
+    store.Start();
+    var main = queue.Dequeue();
+    Check(store.Snapshot().Folders is [{ Id: 7 }, { Id: 0, HasArchive: true }]);
+    Apply("""{"@type":"updateNewChat","chat":{"id":1,"title":"First","unread_count":0,"positions":[{"list":{"@type":"chatListMain"},"order":"4"}]}}""");
+    Apply("""{"@type":"updateNewChat","chat":{"id":2,"title":"Second","unread_count":0,"positions":[{"list":{"@type":"chatListArchive"},"order":"3"},{"list":{"@type":"chatListFolder","chat_folder_id":7},"order":"1"}]}}""");
+    Apply("""{"@type":"updateNewChat","chat":{"id":3,"title":"Third","unread_count":0,"positions":[{"list":{"@type":"chatListArchive"},"order":"7","is_pinned":true}]}}""");
+    Check(store.Snapshot().Chats is [{ Id: 1 }]);
+    store.Search("old");
+    var old = queue.Dequeue();
+    store.SelectFolder(ChatStore.Archive);
+    var archive = queue.Dequeue();
+    Check((string)archive["chat_list"]["@type"] == "chatListArchive");
+    store.Apply(new JsonObject { ["@type"] = "error", ["code"] = 404, ["@extra"] = main["@extra"].DeepClone() });
+    store.Apply(new JsonObject { ["@type"] = "chats", ["chat_ids"] = new JsonArray(1L), ["@extra"] = old["@extra"].DeepClone() });
+    Check(store.Snapshot() is { Folder: ChatStore.Archive, Matches.Length: 0, Chats: [{ Id: 3, Pinned: true }, { Id: 2 }] });
+    store.Search("a");
+    store.Apply(new JsonObject { ["@type"] = "chats", ["chat_ids"] = new JsonArray(2L, 1L, 3L, 2L),
+        ["@extra"] = queue.Dequeue()["@extra"].DeepClone() });
+    Check(store.Snapshot().Matches.SequenceEqual(new long[] { 2, 3 }));
+    Apply("""{"@type":"updateChatPosition","chat_id":3,"position":{"list":{"@type":"chatListArchive"},"order":"0"}}""");
+    Check(store.Snapshot() is { Matches: [2], Chats: [{ Id: 2 }] });
+    store.SelectChat(3);
+    Check(store.Snapshot().Chat == 0 && queue.Count == 0);
+    Apply("""{"@type":"updateChatFolders","chat_folders":[{"id":7,"name":{"text":{"text":"Work"}}}],"main_chat_list_position":0}""");
+    Check(store.Snapshot().Folder == ChatStore.Archive);
+    store.SelectFolder(7);
+    Check(store.Snapshot() is { Matches.Length: 0, Chats: [{ Id: 2, Pinned: false }] });
+    store.SelectFolder(0);
+    Check(store.Snapshot().Chats is [{ Id: 1 }]);
+}
 
 static void CheckMedia()
 {

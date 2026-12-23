@@ -459,6 +459,21 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   and timeout. Seven Loom tests and incremental x64 Debug build passed.
   Live pagination and native input remain unverified.
 
+- 2026-12-23: Added read-only archive navigation via the collapsed
+  ArchiveSummary branch and a separate TDLib chatListArchive cursor.
+  Archive presence comes from total_count or known positions. Preserve
+  filter order and per-list pins. Filter the first 100 local search hits
+  by known archive positions in archive mode. Normal search keeps TDLib
+  order, including empty results. Added WinUI folder and chat shortcuts.
+  The compiler rejected the block form of visibleChats in a view and
+  unsupported pixelCenter; used an expression and omitted pixel snapping.
+  ChatStore and eight Loom tests passed, including folder order, removal
+  during archive search, stale responses, tab return and keyboard routing.
+  Incremental x64 Debug build passed with the two known PRI249 warnings.
+  Native key handling, live archive and macOS comparison remain unverified.
+  The chatListBack artwork mapping is unconfirmed; return via Escape or
+  Chats reselect. No archive mutations, expanded row or archive settings.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

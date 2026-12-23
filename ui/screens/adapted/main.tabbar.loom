@@ -28,7 +28,7 @@ component TabBarCountBadge(text, ink, fill) {
     }.padding(h: 4).frame(minWidth: 20, height: 20).background(fill).cornerRadius(10)
 }
 
-component MainTabBar(width, tabs, selected, scale) {
+component MainTabBar(width, tabs, selected, scale, archive) {
     let w = capsuleWidth(width)
     let n = count(tabs)
     HStack(spacing: 0) {
@@ -53,7 +53,10 @@ component MainTabBar(width, tabs, selected, scale) {
                     .onTap {
                         if tab.available {
                             if selected == tab.key {
-                                if selected == "chats" { scroll.to("chatList", "top") }
+                                if selected == "chats" {
+                                    if archive { archive = false; emit("openFolder", 0) }
+                                    scroll.to("chatList", "top")
+                                }
                                 if selected == "contacts" { scroll.to("contacts", "top") }
                                 if selected == "calls" { scroll.to("recentCalls", "top") }
                             } else {

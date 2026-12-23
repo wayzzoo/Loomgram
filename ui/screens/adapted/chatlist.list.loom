@@ -3,6 +3,19 @@ import "../telegram/ListHighlight.loom"
 import "../telegram/sidebar-icons.loom"
 import "../telegram/icons.loom"
 
+component ArchiveSummary(title) {
+    HStack(spacing: 0, alignment: .center) {
+        FilterArchiveIcon(ink: .secondary).margin(trailing: 4)
+        Text(title).font(size: 13, weight: .semibold).color(.secondary).lineLimit(1).margin(trailing: 2)
+        PeerMusicChevronIcon(ink: .secondary).frame(width: 9, height: 16)
+    }.justify(.center).padding(leading: 2).frame(height: 30).fillWidth()
+        .background(.card, opacity: 0.4).border(.separator, 1).cornerRadius(10)
+}
+
+component ArchiveCollapsed(title) {
+    ArchiveSummary(title: title).margin(leading: 5, top: 5, trailing: 6)
+}
+
 func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : count > 1 ? str(count)
     : mention || (count == 1 && transfer) ? "" : count == 1 ? "1" : markedUnread ? " " : ""
 

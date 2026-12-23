@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace Loomgram.Telegram;
 
-internal sealed record FolderRow(int Id, string Title, int Unread);
+internal sealed record FolderRow(int Id, string Title, int Unread, bool HasArchive = false);
 
 internal sealed record UserRow(
     long Id,
@@ -53,6 +53,8 @@ internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] C
 internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = null)
 {
     private const int PageSize = 100, HistoryLimit = 100;
+    internal const int Archive = -2;
+    private int archiveCount;
     private const long PreviewLimit = 4 * 1024 * 1024;
     private readonly TimeProvider timeSource = clock ?? TimeProvider.System;
     private readonly Dictionary<long, ChatRow> chats = new();
@@ -92,6 +94,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private static int ListId(JsonNode list) => (string)list?["@type"] switch
     {
         "chatListMain" => 0,
+        "chatListArchive" => Archive,
         "chatListFolder" => (int)list["chat_folder_id"],
         _ => -1
     };
@@ -105,7 +108,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private void Position(long id, JsonNode position)
     {
         int list = ListId(position["list"]);
-        if (list < 0) return;
+        if (list == -1) return;
         // tdjson serializes int64 (including order) as decimal strings.
         if (long.TryParse(position["order"]?.ToString(), CultureInfo.InvariantCulture, out var order) && order > 0)
         {
@@ -138,10 +141,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     public void SelectFolder(int id)
     {
-        if (!ready || !folders.Any(f => f.Id == id)) return;
+        if (!ready || (id != Archive && !folders.Any(f => f.Id == id))) return;
         CancelContact();
         if (folder != id)
         {
+            Search("");
             folder = id;
             visibleLimit = PageSize;
             listRequest = 0;
@@ -225,6 +229,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         {
             ["@type"] = "loadChats", ["@extra"] = listRequest, ["limit"] = remaining,
             ["chat_list"] = folder == 0 ? new JsonObject { ["@type"] = "chatListMain" } :
+                folder == Archive ? new JsonObject { ["@type"] = "chatListArchive" } :
                 new JsonObject { ["@type"] = "chatListFolder", ["chat_folder_id"] = folder }
         });
     }
@@ -262,7 +267,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     public void SelectChat(long id)
     {
         if (!ready || !chats.ContainsKey(id) ||
-            (!Orders(folder).ContainsKey(id) && resolvedContact != id && !matches.Contains(id))) return;
+            (!Orders(folder).ContainsKey(id) && resolvedContact != id && (folder == Archive || !matches.Contains(id)))) return;
         CancelContact();
         if (chat == id) return;
         ClearHistory();
@@ -675,9 +680,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 foreach (var f in update["chat_folders"].AsArray())
                     folders.Add(((int)f["id"], (string)f["name"]["text"]["text"]));
                 folders.Insert(Math.Clamp((int)update["main_chat_list_position"], 0, folders.Count), (0, "Все чаты"));
-                if (ready && !folders.Any(f => f.Id == folder)) SelectFolder(0);
+                if (ready && folder != Archive && !folders.Any(f => f.Id == folder)) SelectFolder(0);
                 break;
             case "updateUnreadChatCount":
+                if (ListId(update["chat_list"]) == Archive) archiveCount = (int?)update["total_count"] ?? 0;
                 unread[ListId(update["chat_list"])] = (int)update["unread_count"];
                 break;
             case "updateNewChat":
@@ -881,14 +887,17 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             if (action.Until <= now.ToUnixTimeSeconds()) activities.Remove(key);
             else nextRefresh = Math.Min(nextRefresh, action.Until);
         }
-        var tabs = folders.Select(f => new FolderRow(f.Id, f.Title, unread.GetValueOrDefault(f.Id))).ToArray();
+        bool hasArchive = archiveCount > 0 || Orders(Archive).Count > 0;
+        var tabs = folders.Select(f => new FolderRow(f.Id, f.Title, unread.GetValueOrDefault(f.Id),
+            f.Id == 0 && hasArchive)).ToArray();
         var rows = Orders(folder).Where(p => chats.ContainsKey(p.Key)).OrderByDescending(p => p.Value)
             .ThenByDescending(p => p.Key)
             .Take(visibleLimit)
             .Select(p => Present(chats[p.Key]))
             .ToList();
         var listed = rows.Select(row => row.Id).ToHashSet();
-        foreach (long key in matches.Append(chat).Append(resolvedContact))
+        var results = folder == Archive ? matches.Where(Orders(Archive).ContainsKey).ToArray() : matches;
+        foreach (long key in results.Append(chat).Append(resolvedContact))
             if (key != 0 && listed.Add(key) && chats.TryGetValue(key, out var extra))
                 rows.Add(Present(extra) with { Outside = true });
         ContactRow[] contacts = contactsVisible ? users.Values
@@ -899,6 +908,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var messages = chat != 0 && chats[chat].Group
             ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
         return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, messages, contacts,
-            resolvedContact, query, matches, calls.Snapshot(chats), users.GetValueOrDefault(self));
+            resolvedContact, searchRequest == 0 ? query : "", results, calls.Snapshot(chats), users.GetValueOrDefault(self));
     }
 }

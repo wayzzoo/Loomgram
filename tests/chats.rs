@@ -98,6 +98,70 @@ fn cloud_draft_seeds_only_an_untouched_composer_on_open() {
 }
 
 #[test]
+fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.resize(1100., 750., 1.);
+    view.update(0.);
+    assert!(view.send("connected", &[]));
+    let tabs = Value::list([7, 0, 9].map(|id| record(&[
+        ("id", Value::string(&id.to_string())), ("listId", Value::Int(id)),
+        ("title", Value::string("Test")), ("titleWidth", Value::Int(30)),
+        ("titleHeight", Value::Int(16)), ("badgeText", Value::string("")),
+        ("badgeWidth", Value::Int(0)), ("badgeHeight", Value::Int(0)),
+        ("hasArchive", Value::Bool(id == 0)),
+    ])).to_vec());
+    let row = |id, outside| record(&[
+        ("id", Value::Int(id)), ("name", Value::string("Test")), ("outside", Value::Bool(outside)),
+        ("unread", Value::Int(0)), ("messages", Value::list(vec![record(&[("text", Value::string("Body"))])])),
+    ]);
+    let directory = |v: &mut View, id, rows| assert!(v.send("directory", &[
+        tabs.clone(), Value::Int(id), Value::list(rows), Value::Int(0)]));
+    let main = vec![row(10, false), row(20, false), row(30, true)];
+    directory(&mut view, 0, main.clone());
+    view.update(1.);
+    assert!(!view.tap("chat-30"));
+    assert!(view.tap("archive"));
+    view.update(2.);
+    assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, args } if &*name == "openFolder" && args == [Value::Int(-2)])));
+    directory(&mut view, -2, vec![row(30, false)]);
+    directory(&mut view, 0, main.clone());
+    view.update(3.);
+    assert_eq!(state(&view, "loadedFolder"), &Value::Int(-2));
+    assert!(!view.tap("chat-10"));
+    assert!(view.tap("chat-30"));
+    assert!(view.tap("tabs.item.chats"));
+    directory(&mut view, 0, main);
+    view.update(4.);
+    assert_eq!(state(&view, "folder"), &Value::Int(1));
+    assert!(!view.tap("chat-30"));
+    view.set(view.slot("query").unwrap(), Value::string("Test"));
+    assert!(view.send("searchResults", &[Value::string("Test"), Value::list(vec![])]));
+    view.update(5.);
+    assert!(!view.tap("chat-10"));
+    assert!(view.send("searchResults", &[Value::string("Test"), Value::list(vec![Value::Int(20), Value::Int(30), Value::Int(10)])]));
+    assert!(view.send("searchResults", &[Value::string("old"), Value::list(vec![])]));
+    view.update(6.);
+    assert!(view.send("shortcut", &[Value::string("previousChat")]));
+    view.update(7.);
+    assert_eq!(state(&view, "selected"), &Value::Int(20));
+    assert!(view.send("shortcut", &[Value::string("nextChat")]));
+    view.update(8.);
+    assert_eq!(state(&view, "selected"), &Value::Int(30));
+    assert!(view.send("shortcut", &[Value::string("nextFolder")]));
+    view.update(9.);
+    assert_eq!(state(&view, "folder"), &Value::Int(2));
+    directory(&mut view, 9, vec![row(20, false)]);
+    view.update(10.);
+    assert_eq!(state(&view, "query"), &Value::string(""));
+    assert!(!view.tap("chat-30"));
+    assert!(view.send("shortcut", &[Value::string("previousFolder")]));
+    assert_eq!(state(&view, "folder"), &Value::Int(1));
+}
+
+#[test]
 fn reply_jump_loads_contiguous_history_and_respects_cancellation() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

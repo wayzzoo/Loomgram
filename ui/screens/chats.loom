@@ -36,6 +36,7 @@ state live = false
 state remoteFolders = []
 state remoteUnread = 0
 state loadedFolder = 0
+state archive = false
 state historyChat = 0
 state historyRows = []
 state messaging = false
@@ -251,9 +252,11 @@ func mainTabs() = [
     ["key": "settings", "title": "Настройки", "available": true, "badge": ""]
 ]
 func folderRows() = filter(chats, c => c.outside != true)
-func visibleChats() = live && trim(query) != "" && foundQuery == trim(query) && count(foundIds) > 0
-    ? filter(chats, c => indexOf(foundIds, c.id) >= 0)
-    : filter(folderRows(), c => (live ? loadedFolder == remoteFolders[folder]?.listId : (folder == 0 || (folder == 1 ? group(c) : c.unread > 0))) && contains(lower(c.name), lower(trim(query))))
+func wantedList() = archive ? -2 : remoteFolders[folder]?.listId ?? 0
+func visibleChats() = live && loadedFolder != wantedList() ? []
+    : live && trim(query) != "" && foundQuery == trim(query)
+    ? filter(map(foundIds, id => first(chats, c => c.id == id)), c => c != nil)
+    : filter(folderRows(), c => (live || folder == 0 || (folder == 1 ? group(c) : c.unread > 0)) && contains(lower(c.name), lower(trim(query))))
 func folderData(id, title, width, unread) = ["id": id, "title": title, "titleWidth": width, "titleHeight": 16, "badgeWidth": unread > 0 ? 20 : 0, "badgeHeight": 20, "badgeText": unread > 0 ? str(unread) : ""]
 func folderTabs() = [
     folderData("all", "Все чаты", 58, 0),
@@ -295,12 +298,18 @@ on connected() {
 
 on directory(tabs, listId, rows, unread) {
     if live {
-        let wanted = remoteFolders[folder]?.listId ?? 0
+        let wanted = wantedList()
         let ids = map(tabs, t => t.listId)
-        let next = indexOf(ids, wanted) < 0 ? 0 : wanted
+        let next = archive ? -2 : indexOf(ids, wanted) < 0 ? 0 : wanted
         if next != listId { return }
+        if loadedFolder != listId {
+            query = ""
+            foundQuery = ""
+            foundIds = []
+            scroll.to("chatList", "top", false)
+        }
         remoteFolders = tabs
-        folder = max(0, indexOf(ids, listId))
+        folder = max(0, indexOf(ids, archive ? 0 : listId))
         loadedFolder = listId
         remoteUnread = unread
         chats = rows
@@ -334,8 +343,10 @@ on contactReady(id) {
 }
 
 on searchResults(text, ids) {
+    if text != trim(query) { return }
     foundQuery = text
     foundIds = ids
+    scroll.to("chatList", "top", false)
 }
 
 on historyLoaded(chat, rows) {
@@ -411,6 +422,26 @@ on pickedFile(chat, filename) {
 
 on shortcut(command) {
     jumpTarget = 0
+    if command == "previousFolder" || command == "nextFolder" {
+        if mainTab != "chats" || !live || count(remoteFolders) == 0 { return }
+        if archive { archive = false } else {
+            folder = (folder + count(remoteFolders) + (command == "nextFolder" ? 1 : -1)) % count(remoteFolders)
+        }
+        detail = false
+        emit("openFolder", wantedList())
+        return
+    }
+    if command == "previousChat" || command == "nextChat" {
+        if mainTab != "chats" { return }
+        let rows = visibleChats()
+        let current = indexOf(map(rows, c => c.id), selected)
+        let next = current < 0 ? 0 : current + (command == "nextChat" ? 1 : -1)
+        if next >= 0 && next < count(rows) {
+            openChat(rows[next].id)
+            scroll.to("chatRows", next, "nearest", false)
+        }
+        return
+    }
     if command == "latest" {
         if showChat() {
             restoreDistance = -1
@@ -430,9 +461,14 @@ on shortcut(command) {
 on key(name) {
     if name == "escape" {
         if jumpTarget != 0 { jumpTarget = 0; return }
-        if replying != 0 { cancelReply() } else if query != "" {
+        if mainTab == "chats" && query != "" && (searchFocused || !detail || replying == 0) {
             query = ""
             if live { emit("searchChats", "") }
+        } else if replying != 0 {
+            cancelReply()
+        } else if archive && mainTab == "chats" && (wide() || !detail) {
+            archive = false
+            emit("openFolder", 0)
         } else { detail = false }
     }
 }
@@ -493,7 +529,7 @@ HStack(spacing: 0) {
         } else {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("Чаты").font(.title, size: 18, weight: .semibold).color("#263441|#dee7f0")
+                Text(archive ? "Архив" : "Чаты").font(.title, size: 18, weight: .semibold).color("#263441|#dee7f0")
                 Spacer()
                 if !live { Text("Демо").font(size: 12).color(muted()) }
                 if themeAction != "" {
@@ -507,35 +543,43 @@ HStack(spacing: 0) {
                     TextField("Поиск", text: $query).font(size: 13).id("search").fillWidth()
                         .onFocus { searchFocused = focused }
                         .onChange {
+                            scroll.to("chatList", "top", false)
                             if live { debounce("searchChats", 0.25) { emit("searchChats", trim(query)) } }
                         }
                 }.onTap { ui.focus("search") }.margin(v: 4)
             }
-            if !live || count(remoteFolders) > 1 {
+            if !archive && (!live || count(remoteFolders) > 1) {
                 FolderStrip(tabs: live ? remoteFolders : folderTabs(), selected: $folder, geometry: $folderGeometry ,online: live)
             }
-            if count(visibleChats()) == 0 {
+            let rows = visibleChats()
+            let showArchive = live && !archive && loadedFolder == 0 && wantedList() == 0 && trim(query) == "" && remoteFolders[folder]?.hasArchive == true
+            if count(rows) == 0 && !showArchive {
                 Text(!live && folder == 2 ? "Нет непрочитанных чатов" : "Чаты не найдены").color(muted()).padding(20)
                 Spacer()
             } else {
                 ScrollView {
+                    VStack(spacing: 0) {
+                    if showArchive {
+                        ArchiveCollapsed(title: "Архив").onTap { archive = true; emit("openFolder", -2) }.id("archive")
+                    }
                     List(spacing: 0) {
-                        for c, i in visibleChats() key c.id {
+                        for c, i in rows key c.id {
                             ChatRow(chat: localRow(c, active(c)), selectedRow: active(c),
-                            edge: showChat() && visibleChats()[i + 1]?.id == selected,
+                            edge: showChat() && rows[i + 1]?.id == selected,
                             hovered: hoveredChat == c.id)
                             .onHover { hoveredChat = hovering ? c.id : 0}
                             .onTap { openChat(c.id) }
                             .id("chat-\(c.id)")
                         }
-                    }.padding(leading: sidebarInset() - 3, trailing: sidebarInset() - 4, top: 5, bottom: 4)
+                    }.padding(leading: sidebarInset() - 3, trailing: sidebarInset() - 4, top: 5, bottom: 4).id("chatRows")
+                    }.fillWidth()
                 }.fillHeight().fillWidth().clip().id("chatList")
-                    .loadMore(id: "folderChats", threshold: 560, enabled: live && query == "", token: "\(loadedFolder):\(count(folderRows()))")
+                    .loadMore(id: "folderChats", threshold: 560, enabled: live && trim(query) == "", token: "\(loadedFolder):\(count(folderRows()))")
                 Spacer().frame(height: 68)
             }
         }.fillHeight().fillWidth()
         }
-        MainTabBar(width: sidebarWidth(), tabs: mainTabs(), selected: $mainTab, scale: backingScale).margin(bottom: 16)
+        MainTabBar(width: sidebarWidth(), tabs: mainTabs(), selected: $mainTab, scale: backingScale, archive: $archive).margin(bottom: 16)
         }.padding(top: wide() ? 0 : captionHeight).frame(width: sidebarWidth()).fillHeight().background(surface())
             .cornerRadius(topLeading: 0, topTrailing: wide() && !maximized ? 20 : 0,
                           bottomLeading: 0, bottomTrailing: wide() && !maximized ? 20 : 0).clip()

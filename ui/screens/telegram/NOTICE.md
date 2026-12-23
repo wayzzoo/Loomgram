@@ -8,6 +8,12 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   `Icon_CallOutgoing` and `Icon_CreatePhoneCall` under `tabs/`, applying
   the original TelegramTheme SVG matrices. `sidebar-icons.loom` uses the
   resulting paths in the detailed chat list and recent calls.
+- 2026-12-23: `../adapted/chatlist.list.loom` uses `ArchiveCollapsed`
+  from ChatListUI `chatlist.list.loom` and desktop-base `ArchiveSummary`.
+  The same generator applies the original TelegramTheme matrices to
+  `tabs/Icon_FilterArchive.svg` and `tabs/Icon_Peer_Music_Chevron.svg`.
+  The title uses local callout styling. Pixel snapping is unsupported;
+  the original 30-point height, margins, border and corner radius remain.
 - `../adapted/ReplyHeader.loom` specializes the text-only branches of
   desktop-base `ReplyHeader` and `ComposerAccessoryPreview`, with plain
   text and the single-color stripe from `chat.input.accessory.view`.

@@ -7,6 +7,10 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Browse archived chats from All Chats. Press Escape or select Chats again
+  to return. Archive search is limited to known archived chats.
+- Use Ctrl+Page Up/Down to switch folders and Alt+Up/Down to open adjacent
+  chats in the current list or search results.
 - Click a reply to load older history and center the original in the same
   chat. Press Escape or scroll with the mouse wheel to cancel the jump.
 - Show video covers in conversation history, falling back to a JPEG or PNG
@@ -19,6 +23,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Keep TDLib search ranking and show empty results correctly. Switching
+  folders clears search without adding outside results to the folder.
 - Choose another photo size when the preferred preview exceeds the 4 MiB
   limit. Skip previews in secret chats and for messages with an active
   auto-delete timer. Ignore late downloads after a preview is removed.

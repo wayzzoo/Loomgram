@@ -32,7 +32,8 @@ internal static class ChatBindings
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         string count = folder.Unread == 0 ? "" : folder.Unread.ToString(CultureInfo.InvariantCulture);
         return LoomArgument.Record(("id", folder.Id.ToString(CultureInfo.InvariantCulture)), ("listId", (long)folder.Id),
-            ("title", folder.Title), ("titleWidth", Math.Ceiling(label.DesiredSize.Width)), ("titleHeight", 16L),
+            ("title", folder.Title), ("hasArchive", folder.HasArchive),
+            ("titleWidth", Math.Ceiling(label.DesiredSize.Width)), ("titleHeight", 16L),
             ("badgeText", count), ("badgeWidth", count == "" ? 0L : Math.Max(20L, 8L * count.Length + 8)),
             ("badgeHeight", 20L));
     }
