@@ -35,6 +35,7 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4129.50" />
     <Compile Include="$(RuntimeSources)\*.cs;$(RuntimeSources)\Modern\*.cs" />
     <Content Include="Fonts/OpenSans.ttc;Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts/Inter.ttf;Fonts/Inter-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="LICENSE.QRCoder.txt;LICENSE.SkiaSharp.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PresenterDll)" Link="loom_presenter.dll" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(Engine)\LICENSE" Link="LICENSE.loom-rs.txt" CopyToOutputDirectory="PreserveNewest" />

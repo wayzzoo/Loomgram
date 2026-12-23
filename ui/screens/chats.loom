@@ -617,7 +617,7 @@ HStack(spacing: 0) {
                                 }
                                 if (m.file ?? "") != "" { Text(m.file).font(.subtitle).lineLimit(2) }
                                 let spans = m.spans ?? [["text": m.text]]
-                                if m.above && m.text != "" { MessageText(s: spans).font(size: 15).color("#24303c|#dfe8f1") }
+                                if m.above && m.text != "" { MessageText(s: spans).font(.message).color("#24303c|#dfe8f1") }
                                 if (m.still ?? 0) > 0 {
                                     let fit = min(1, min(max(1, min(440, historyWidth() * 0.78) - 24) / m.mw, 400 / m.mh))
                                     let w = max(1, round(m.mw * fit))
@@ -628,11 +628,11 @@ HStack(spacing: 0) {
                                 if !m.above && m.text != "" {
                                     ViewThatFits {
                                         HStack(spacing: 8, alignment: .bottom) {
-                                            MessageText(s: spans).font(size: 15).color("#24303c|#dfe8f1")
+                                            MessageText(s: spans).font(.message).color("#24303c|#dfe8f1")
                                             MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                         }
                                         VStack(spacing: 1, alignment: .leading) {
-                                            MessageText(s: spans).font(size: 15).color("#24303c|#dfe8f1")
+                                            MessageText(s: spans).font(.message).color("#24303c|#dfe8f1")
                                             MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                         }
                                     }

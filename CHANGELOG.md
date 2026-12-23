@@ -5,6 +5,11 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Changed
+
+- Use Inter Regular at 18 DIP for messages and media captions. Keep
+  Open Sans for timestamps and the chat list.
+
 ### Fixed
 
 - Align the Calls title offset to whole physical pixels to avoid blurry text

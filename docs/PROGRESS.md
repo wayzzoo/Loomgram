@@ -500,6 +500,14 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   Segoe UI Variable Text in an isolated demo; retained Open Sans. Other
   reported text softness remains unconfirmed.
 
+- 2026-12-23: Owner selected the Inter Regular 18 DIP sample for a trial.
+  Added a dedicated message font for history and captions. Verified the
+  OpenCode font blob, bundled license and packaged page in dev-wheel.
+  The x64 Debug build passed with two known PRI249 warnings. Nine Loom
+  tests passed with the message theme. A native offline capture confirmed
+  single-line and wrapped text with timestamps at the local display scale.
+  Live captions, other scales and hosted packaging remain unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

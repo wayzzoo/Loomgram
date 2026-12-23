@@ -1,7 +1,16 @@
 use loom_page::{PropKey, Value};
-use loom_page::look::Theme;
+use loom_page::look::{Font, NamedFont, Theme};
 use loom_page::view::{Logic, View};
 use std::sync::Arc;
+
+fn chat_theme() -> Theme {
+    let mut theme = Theme::default();
+    theme.fonts.insert("message".into(), NamedFont {
+        font: Font { family: "Inter, Open Sans, Segoe UI".into(), size: 18., weight: 400, flags: 0 },
+        line_height: 0.,
+    });
+    theme
+}
 
 fn state<'a>(view: &'a View, name: &str) -> &'a Value {
     &view.slots()[view.slot(name).unwrap()]
@@ -17,7 +26,7 @@ fn record(pairs: &[(&str, Value)]) -> Value {
 fn cloud_draft_seeds_only_an_untouched_composer_on_open() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(1100., 750., 1.);
     view.update(0.);
     assert!(view.send("connected", &[]));
@@ -101,7 +110,7 @@ fn cloud_draft_seeds_only_an_untouched_composer_on_open() {
 fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(1100., 750., 1.);
     view.update(0.);
     assert!(view.send("connected", &[]));
@@ -165,7 +174,7 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
 fn reply_jump_loads_contiguous_history_and_respects_cancellation() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(1100., 750., 1.);
     view.update(0.);
     assert!(view.send("connected", &[]));
@@ -261,7 +270,7 @@ fn reply_jump_loads_contiguous_history_and_respects_cancellation() {
 fn live_folders_route_by_id_and_ignore_late_history() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(1100., 750., 1.);
     view.update(0.);
     assert!(view.send("connected", &[]));
@@ -427,7 +436,7 @@ fn live_folders_route_by_id_and_ignore_late_history() {
 fn calls_title_offset_lands_on_physical_pixels() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.set(view.slot("mainTab").unwrap(), Value::string("calls"));
     for (i, scale) in [1., 1.25, 1.5, 1.75, 2.].into_iter().enumerate() {
         let now = i as f64;
@@ -449,7 +458,7 @@ fn calls_title_offset_lands_on_physical_pixels() {
 fn bottom_tabs_preserve_navigation_and_drafts() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(400., 720., 1.);
     view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
     view.update(0.);
@@ -491,7 +500,7 @@ fn bottom_tabs_preserve_navigation_and_drafts() {
 fn picked_file_stays_in_the_intended_chat() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(1100., 750., 1.);
     view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
     view.set(view.slot("canAttach").unwrap(), Value::Bool(true));
@@ -513,7 +522,7 @@ fn picked_file_stays_in_the_intended_chat() {
 fn chat_header_clears_window_buttons() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.set(view.slot("detail").unwrap(), Value::Bool(true));
     view.set(view.slot("captionHeight").unwrap(), Value::Int(32));
     view.set(view.slot("captionRight").unwrap(), Value::Int(138));
@@ -535,7 +544,7 @@ fn chat_header_clears_window_buttons() {
 fn local_conversation_survives_search_navigation_and_resize() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
-    view.set_theme(Theme::default());
+    view.set_theme(chat_theme());
     view.resize(400.0, 720.0, 1.0);
     view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
     view.update(0.0);

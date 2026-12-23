@@ -14,6 +14,11 @@ with builds. Review GPL compatibility and distribution terms before publishing.
 in a TrueType collection. Glyphs are unchanged. Keep the included
 `Fonts/OFL.txt` (SIL Open Font License 1.1) with the fonts.
 
+`src/Loomgram.App/Fonts/Inter.ttf` is the unmodified variable font from
+[OpenCode](https://github.com/anomalyco/opencode/blob/f4103f5c3a4aad2fc7755e31d0b5347eea5e23d1/packages/ui/src/assets/fonts/Inter.ttf).
+Keep `Fonts/Inter-OFL.txt` from [Inter](https://github.com/rsms/inter/blob/master/LICENSE.txt)
+with the font (SIL Open Font License 1.1).
+
 Before distribution check the name and [Telegram API terms](https://core.telegram.org/api/terms):
 identify the app as independent, disclose Telegram API use, obtain our own
 credentials, avoid the official logo and support required sponsored messages.

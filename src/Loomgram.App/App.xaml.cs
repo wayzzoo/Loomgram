@@ -11,7 +11,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        LoomPages.UseFonts("Fonts/OpenSans.ttc");
+        LoomPages.UseFonts("Fonts/OpenSans.ttc", "Fonts/Inter.ttf");
         window = System.Environment.GetCommandLineArgs() switch
         {
 #if DEBUG

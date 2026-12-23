@@ -248,6 +248,7 @@ internal sealed partial class MainWindow : Window
             [new("text", dark ? 0xfff1f5f9u : 0xff19232du),
              new("accent", dark ? 0xff61b6f9u : 0xff087bc1u)],
             [new("body", "Open Sans, Segoe UI", 14),
+             new("message", "Inter, Open Sans, Segoe UI", 18, 400),
              new("subtitle", "Open Sans, Segoe UI", 14, 600),
              new("title", "Open Sans, Segoe UI", 18, 600)]);
         if (page.IsOpen)
