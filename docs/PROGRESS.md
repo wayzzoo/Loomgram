@@ -483,6 +483,13 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   21 overlapping pages, author refresh, deletion, retained snapshots and
   repeat contact selection. All eight Loom runtime checks passed.
 
+- 2026-12-23: Verified 0.0.6-alpha x64 Debug, manifest 0.0.6.0,
+  packaged Loom page, shortcut and TdProbe build. Two known PRI249
+  warnings remain. The first demo close attempt ran before a window was
+  available. A fresh no-argument demo reached a visible window, peaked at
+  183,218,176 working-set bytes and exited with code 0 via CloseMainWindow.
+  Authenticated shutdown, sustained memory use and live data remain untested.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
