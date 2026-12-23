@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="../../src/Loomgram.App/Telegram/ChatStore.cs" />
     <Compile Include="../../src/Loomgram.App/Telegram/RecentCalls.cs" />
+    <Compile Include="../../src/Loomgram.App/Telegram/MessageText.cs" />
   </ItemGroup>
 </Project>

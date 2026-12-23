@@ -95,6 +95,10 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - `../adapted/DatePill.loom` (2026-12-23) specializes desktop-base
   `DatePill` to the non-floating service background and date spans, without
   glass, counter or motion. WinUI measures the label for `dateLayout`.
+- `../adapted/MessageBubbleMask.loom` (2026-12-23) uses the static
+  `Text(spans:)` branches of desktop-base `MessageText` and `MessageMetaText`
+  for the body, captions, time and edit label from `chat.history.drawn.bubble`.
+  The existing stacks position text without AppKit offsets or text morphs.
 - `skins/desktop-base/components`: `../adapted/ChatInputSend*.loom` adds
   explicit imports and a local Picture component, omits field blur and
   the sparkle time offset. The local chat page supplies state and actions.

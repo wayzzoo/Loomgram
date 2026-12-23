@@ -7,9 +7,21 @@ func bubbleNeighbors(messages, i) {
     return attached ? (next ? "both" : "bottom") : (next ? "top" : "none")
 }
 
+component MessageText(s) {
+    Text(spans: s)
+}
+
+component MessageMetaText(spans) {
+    Text(spans: spans)
+}
+
 component MessageStamp(m, read, checks, mutedInk) {
     HStack(spacing: 4, alignment: .center) {
-        Text(m.at).font(size: 11).lineLimit(1).color(m.mine ? "#448754|#a0d5ff" : mutedInk)
+        let ink = m.mine ? "#448754|#a0d5ff" : mutedInk
+        if m.edited == true {
+            MessageMetaText(spans: [["text": "изм.", "size": 11, "color": ink]]).lineLimit(1)
+        }
+        MessageMetaText(spans: [["text": m.at, "size": 11, "color": ink]]).lineLimit(1)
         if m.sending == "messageSendingStateFailed" { Text("Не отправлено").font(size: 11).color(.text) }
         if m.mine && checks {
             ZStack {

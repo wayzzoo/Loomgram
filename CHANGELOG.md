@@ -7,9 +7,16 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Show bold, italic, underlined, strikethrough and monospaced text in
+  messages and captions. Edited messages carry an indicator by the time.
 - Restore plain, single-line Telegram drafts when opening writable chats.
   Local edits and clears take priority during the session. Cloud drafts
   remain read-only, including after sending a message.
+
+### Fixed
+
+- Mask text spoilers in conversations, chat previews and replies. Spoilers
+  stay hidden; revealing them is not available yet.
 
 ## [0.0.5-alpha] - 2026-12-23
 

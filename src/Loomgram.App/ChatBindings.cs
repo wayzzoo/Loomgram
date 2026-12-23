@@ -109,7 +109,14 @@ internal static class ChatBindings
         return LoomArgument.List(result);
     }
 
+    private static LoomArgument Span(TextRun run) => LoomArgument.Record(
+        ("text", run.Body), ("weight", run.Style.HasFlag(TextStyle.Bold) ? "bold" : "regular"),
+        ("italic", run.Style.HasFlag(TextStyle.Italic)), ("mono", run.Style.HasFlag(TextStyle.Mono)),
+        ("underline", run.Style.HasFlag(TextStyle.Underline)), ("strike", run.Style.HasFlag(TextStyle.Strike)));
+
     private static LoomArgument Message(MessageRow message, string day, long width) => LoomArgument.Record(
+        ("edited", message.Edited),
+        ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
         ("day", day), ("dayWidth", width),
         ("id", message.Id), ("text", message.Media?.Caption ?? message.Text), ("at", message.Time.ToString("HH:mm", CultureInfo.InvariantCulture)),
         ("preview", message.Text), ("reply", message.Reply), ("sending", message.Sending),

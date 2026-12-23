@@ -51,7 +51,6 @@ state initialDraft = ""
 state initialDraftDate = 0
 state localOverride = false
 state replying = 0
-state replyText = ""
 state ticket = 0
 state pendingTicket = 0
 state failedSend = false
@@ -122,7 +121,7 @@ func remember() {
     if selected != 0 {
         localDrafts = filter(localDrafts, d => d.chat != selected)
         if localOverride || draft != initialDraft || replying != 0 || pendingTicket != 0 || failedSend {
-            localDrafts.append(["chat": selected, "body": draft, "reply": replying, "excerpt": replyText,
+            localDrafts.append(["chat": selected, "body": draft, "reply": replying,
                 "pending": pendingTicket, "failed": failedSend, "base": initialDraft, "date": initialDraftDate])
         }
     }
@@ -138,7 +137,6 @@ func restoreDraft(id) {
         (saved.base == initialDraft && saved.date == initialDraftDate))
     draft = localOverride ? saved.body : initialDraft
     replying = saved?.reply ?? 0
-    replyText = saved?.excerpt ?? ""
     pendingTicket = saved?.pending ?? 0
     failedSend = saved?.failed ?? false
     requestedOldest = 0
@@ -147,13 +145,12 @@ func restoreDraft(id) {
 }
 
 func cancelReply() {
-    if pendingTicket == 0 { replying = 0; replyText = "" }
+    if pendingTicket == 0 { replying = 0 }
 }
 
 func replyTo(m) {
     if live && writable() && pendingTicket == 0 && m.sending == "" {
         replying = m.id
-        replyText = excerpt(m)
         ui.focus("draft")
     }
 }
@@ -366,7 +363,7 @@ on sent(chat, number, success) {
             localDrafts = filter(localDrafts, d => d.chat != chat)
             if !success || saved.base != "" {
                 localDrafts.append(["chat": chat, "body": success ? "" : saved.body, "reply": success ? 0 : saved.reply,
-                    "excerpt": success ? "" : saved.excerpt, "pending": 0, "failed": !success,
+                    "pending": 0, "failed": !success,
                     "base": saved.base, "date": saved.date])
             }
         }
@@ -540,7 +537,8 @@ HStack(spacing: 0) {
                                         }
                                 }
                                 if (m.file ?? "") != "" { Text(m.file).font(.subtitle).lineLimit(2) }
-                                if m.above && m.text != "" { Text(m.text).font(size: 15).color("#24303c|#dfe8f1") }
+                                let spans = m.spans ?? [["text": m.text]]
+                                if m.above && m.text != "" { MessageText(s: spans).font(size: 15).color("#24303c|#dfe8f1") }
                                 if (m.still ?? 0) > 0 {
                                     let fit = min(1, min(max(1, min(440, historyWidth() * 0.78) - 24) / m.mw, 400 / m.mh))
                                     let w = max(1, round(m.mw * fit))
@@ -551,11 +549,11 @@ HStack(spacing: 0) {
                                 if !m.above && m.text != "" {
                                     ViewThatFits {
                                         HStack(spacing: 8, alignment: .bottom) {
-                                            Text(m.text).font(size: 15).color("#24303c|#dfe8f1")
+                                            MessageText(s: spans).font(size: 15).color("#24303c|#dfe8f1")
                                             MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                         }
                                         VStack(spacing: 1, alignment: .leading) {
-                                            Text(m.text).font(size: 15).color("#24303c|#dfe8f1")
+                                            MessageText(s: spans).font(size: 15).color("#24303c|#dfe8f1")
                                             MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                         }
                                     }
@@ -600,7 +598,7 @@ HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     Spacer()
                     if live && replying != 0 {
-                        ComposerAccessoryPreview(title: replyAuthor(quoted(replying)), excerpt: replyText, width: max(64, historyWidth() - 32))
+                        ComposerAccessoryPreview(title: replyAuthor(quoted(replying)), excerpt: quoted(replying) == nil ? "Сообщение" : excerpt(quoted(replying)), width: max(64, historyWidth() - 32))
                             .background(surface()).accessibilityLabel("Отменить ответ").onTap { cancelReply() }.id("reply.cancel")
                     }
                     if fileName() != "" {

@@ -34,6 +34,39 @@ store.Viewed(100, 50);
 store.Viewed(100, 100);
 store.Viewed(100, 100);
 Check((long)Take("viewMessages")["message_ids"][0] == 100);
+var styled = MessageText.Read(JsonNode.Parse("""
+    {"text":"A😀bc","entities":[
+      {"offset":1,"length":3,"type":{"@type":"textEntityTypeBold"}},
+      {"offset":1,"length":2,"type":{"@type":"textEntityTypeBold"}},
+      {"offset":3,"length":2,"type":{"@type":"textEntityTypeItalic"}},
+      {"offset":2,"length":1,"type":{"@type":"textEntityTypeCode"}}]}
+    """));
+Check(styled.Runs is [{ Body: "A" }, { Body: "😀", Style: TextStyle.Bold },
+    { Body: "b", Style: TextStyle.Bold | TextStyle.Italic }, { Body: "c", Style: TextStyle.Italic }]);
+Check(MessageText.Read(JsonNode.Parse("""
+    {"text":"😀hidden","entities":[{"offset":1,"length":2,"type":{"@type":"textEntityTypeSpoiler"}}]}
+    """)).Body == "•••");
+store.Apply(new JsonObject { ["@type"] = "updateChatLastMessage", ["chat_id"] = 100L,
+    ["last_message"] = Message(100), ["positions"] = JsonNode.Parse("""
+        [{"list":{"@type":"chatListMain"},"order":"12345"}]
+        """) });
+Apply("""{"@type":"updateMessageEdited","chat_id":100,"message_id":100,"edit_date":1000000001}""");
+Apply("""
+    {"@type":"updateMessageContent","chat_id":100,"message_id":100,"new_content":{
+      "@type":"messagePhoto","photo":{"sizes":[{"width":80,"height":60,"photo":{"id":42}}]},
+      "caption":{"text":"aSECRETb","entities":[
+        {"offset":1,"length":6,"type":{"@type":"textEntityTypeSpoiler"}},
+        {"offset":2,"length":3,"type":{"@type":"textEntityTypeUnderline"}}]}}}
+    """);
+var masked = store.Snapshot();
+Check(masked.History.Last() is { Edited: true, Text: "a•••b", Media.Caption: "a•••b" });
+Check(masked.Chats.First().Preview.Text == "a•••b");
+Check(string.Concat(masked.History.Last().Runs.Select(run => run.Body)) == "a•••b");
+Apply("""
+    {"@type":"updateMessageContent","chat_id":100,"message_id":100,
+     "new_content":{"@type":"messageText","text":{"text":"plain","entities":[]}}}
+    """);
+Check(store.Snapshot().History.Last() is { Edited: true, Text: "plain", Media: null, Runs: null });
 bool? result = null;
 store.SendText(100, "Hello", 99, ok => result = ok);
 var request = Take("sendMessage");

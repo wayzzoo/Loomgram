@@ -33,7 +33,8 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
-    Still Media, bool Ephemeral, string Sending, long Reply, string Author = "")
+    Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
+    TextRun[] Runs = null, bool Edited = false)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -392,11 +393,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         return row with { Draft = text, DraftDate = date, PlainDraft = plain };
     }
 
-    private static string Text(JsonNode content)
+    private static MessageRow WithContent(MessageRow row, JsonNode content)
     {
-        string text = content?["text"] is JsonObject formatted ? (string)formatted["text"] :
-            content?["caption"] is JsonObject caption ? (string)caption["text"] : null;
-        if (!string.IsNullOrEmpty(text)) return text;
+        var body = MessageText.Read(content?["text"] as JsonObject ?? content?["caption"] as JsonObject);
+        var media = ReadStill(content, row.Ephemeral, body.Body);
+        var runs = body.Runs;
+        if (runs != null && media != null && (string)content["@type"] == "messageVideo")
+            runs = [new TextRun("Видео\n", 0), .. runs];
+        return row with { Text = body.Body.Length > 0 ? body.Body : Description(content), Media = media, Runs = runs };
+    }
+
+    private static string Description(JsonNode content)
+    {
         return (string)content?["@type"] switch
         {
             "messagePhoto" => "Фото", "messageVideo" => "Видео",
@@ -404,7 +412,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             "messageSticker" => "Стикер", "messageAnimation" => "GIF",
             "messageAudio" => (string)content["audio"]?["title"] is { Length: > 0 } title ? title : "Аудио",
             "messageDocument" => (string)content["document"]?["file_name"] is { Length: > 0 } name ? name : "Файл",
-            "messagePoll" => (string)content["poll"]?["question"]?["text"] ?? "Опрос",
+            "messagePoll" => MessageText.Read(content["poll"]?["question"]).Body is { Length: > 0 } question ? question : "Опрос",
             "messageStory" => "История", "messageVenue" => "Место", "messagePaidMedia" => "Платные медиа",
             "messagePinMessage" => "Закреплено сообщение",
             "messageVideoChatStarted" => "Видеочат начался", "messageVideoChatEnded" => "Видеочат завершён",
@@ -419,7 +427,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         };
     }
 
-    private static Still ReadStill(JsonNode content, bool ephemeral)
+    private static Still ReadStill(JsonNode content, bool ephemeral, string caption)
     {
         if (ephemeral || (bool?)content?["has_spoiler"] == true || (bool?)content?["is_secret"] == true)
             return null;
@@ -436,7 +444,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             return null;
         int width = (int)size["width"], height = (int)size["height"];
         if (width <= 0 || height <= 0 || width > 4096 || height > 4096) return null;
-        string caption = (string)content["caption"]?["text"] ?? "";
         if (video) caption = caption.Length == 0 ? "Видео" : "Видео\n" + caption;
         return new Still((int)source["id"], width, height, caption, (bool?)content["show_caption_above_media"] == true);
     }
@@ -447,12 +454,13 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var sender = message["sender_id"];
         bool ephemeral = message["self_destruct_type"] != null;
         var time = DateTimeOffset.FromUnixTimeSeconds((long)message["date"]).ToLocalTime();
-        return new MessageRow((long)message["id"], Text(message["content"]),
+        return WithContent(new MessageRow((long)message["id"], "",
             time,
             (bool)message["is_outgoing"], (long?)sender?["user_id"] ?? (long?)sender?["chat_id"] ?? 0,
-            ReadStill(message["content"], ephemeral), ephemeral, (string)message["sending_state"]?["@type"] ?? "",
+            null, ephemeral, (string)message["sending_state"]?["@type"] ?? "",
             (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
-                (long?)message["reply_to"]?["message_id"] ?? 0 : 0);
+                (long?)message["reply_to"]?["message_id"] ?? 0 : 0,
+            Edited: (int?)message["edit_date"] > 0), message["content"]);
     }
 
     private static int SmallPhoto(JsonNode photo) => (int?)photo?["small"]?["id"] ?? 0;
@@ -727,10 +735,14 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 break;
             case "updateMessageContent" when current != null:
                 long mid = (long)update["message_id"];
-                var text = Text(update["new_content"]);
-                if (current.Preview?.Id == mid) chats[id] = current with { Preview = current.Preview with { Text = text } };
+                if (current.Preview?.Id == mid) chats[id] = current with { Preview = WithContent(current.Preview, update["new_content"]) };
                 if (chat == id && history.TryGetValue(mid, out var existing))
-                    history[mid] = existing with { Text = text, Media = ReadStill(update["new_content"], existing.Ephemeral) };
+                    history[mid] = WithContent(existing, update["new_content"]);
+                break;
+            case "updateMessageEdited" when chat == id && (int?)update["edit_date"] > 0:
+                long editedId = (long)update["message_id"];
+                if (history.TryGetValue(editedId, out var edited))
+                    history[editedId] = edited with { Edited = true };
                 break;
             case "updateDeleteMessages" when current != null:
                 foreach (var deleted in update["message_ids"].AsArray())

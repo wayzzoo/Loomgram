@@ -417,6 +417,18 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   Synthetic store checks, six Loom tests and incremental x64 Debug build
   passed. Native text input and cross-device behavior remain unverified.
 
+- 2026-12-23: Mapped TDLib UTF-16 ranges to message and caption spans.
+  Redact spoilers before binding text, including poll questions and preview
+  updates. Invalid spoiler boundaries mask the full text. Replies use the
+  loaded original or a generic label to avoid stale excerpts. Edit dates
+  come from both message snapshots and `updateMessageEdited`.
+  Store tests covered overlapping styles, surrogate boundaries, captions,
+  redaction and edits. Six Loom tests and the x64 Debug build passed;
+  standalone and packaged pages matched. Native typography and macOS
+  comparison remain unverified. No spoiler reveal or link activation.
+  Group sender names inside bubbles still need the Mac host's sender-name
+  layout and peer colors for the drawn row. No replacement was added.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
