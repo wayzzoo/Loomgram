@@ -524,6 +524,105 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   the group when space is limited and reserves the Windows caption area.
   The reported avatar offset did not reproduce in the synthetic photo preview.
 
+- 2026-12-23: Connected the Windows presenter's existing image callback
+  in an intermediate copy of the pinned C# binding. The C++ DLL and upstream
+  checkout remain unchanged. Single still previews decode serially off the
+  UI thread with a 4 MiB input limit, 800 px output cap and 16-entry cache.
+  The presenter copies premultiplied BGRA on the UI thread. Avatar overlays
+  remain native. The isolated x64 Debug build succeeded with four PRI249
+  resource qualifier warnings (TEXT-LAYOUT, MEDIA-LAYOUT, TELEGRAM-MACOS,
+  LOOM-RS). Both layout sources were present and the built-in synthetic
+  photo preview displayed the images and captions.
+- 2026-12-23: Bound Mac textColumn, textBody and textRow to Inter 12 DIP
+  measurements cached by immutable row and last width. Grouping no longer
+  reduces top padding. The ten-minute cutoff is a local assumption. For
+  Hebrew and Arabic text the host conservatively reserves the measured
+  width instead of trusting an end caret at x=0. Mixed bidi, additional DPI
+  scales, long-history resize cost and actual account data remain untested.
+  Replies, styled text and captions retain the stack layout.
+- Isolated Windows captures at 760 and 1100 px and the Mac App Store
+  reference show similar flush photo edges and overlay time placement.
+  The fixtures differ. The Windows wallpaper, opaque surfaces and existing
+  tail still differ; the original mask requires unsupported pixelSnap,
+  blend and mask. The full-height scroll experiment put rows under the
+  header. Restored the bounded viewport and retained the 5 DIP list gap
+  after a 4 DIP gap caused a 2 DIP repeat-jump drift. All nine Rust
+  scenarios passed, including three timestamp placement checks. Synthetic
+  store tests passed (69,392 managed bytes for 20 presence updates over
+  2,080 messages; this excludes view measurement and rendering).
+
+- 2026-12-23: `node tools/message-tail.mjs` intersects the original mask's
+  two quadratic curves with its rectangle and destination-out ellipse for
+  the standard 16 DIP radius. Both inputs and the generated vector are
+  tracked. The six-point tail slot is now outside the body instead of
+  disappearing from the row. Nine runtime tests passed, including a new
+  incoming body offset assertion (13 + 6 + 11 DIP). PrintWindow returned
+  solid client areas for both this build and the preceding control page;
+  final antialiasing and edge alignment still need a native comparison.
+  The GNU-only Rust installation cannot rebuild the MSVC presenter here.
+
+- 2026-12-23: Moved measurements into the window's `history.measure`
+  library. The keyed list calls it synchronously. The window caches up
+  to 256 results and clears them on chat changes. The compiler, CI and
+  reload path take `ui/screens/history.json`. Nine runtime tests passed.
+  An isolated Debug run with 2,080 synthetic rows took 497 ms for the old
+  eager initial measurements and 397–431 ms per changed width. The new
+  window requested 36 initial measurements, then 35, 35 and zero new ones
+  across three resizes (15.4, 3.5, 5.3 and 0 ms inside cache misses).
+  These are single-run measurement times, not end-to-end frame timings.
+  The first temporary build included Unigram's UWP service by wildcard;
+  excluding that reference and restoring a missing fixture variable fixed
+  the harness. No user profile was opened.
+
+- 2026-12-23: Imported the complete `row` metrics record (including the
+  600-second group window), poll geometry dependency and 31 of 34 pure
+  functions from the pinned Mac history status page. The unmodified page
+  stops at `formatCompactNumber` on line 42. The generator excludes
+  commentsOverlayLook, channelLabels and commentsTexts (localization and
+  number formatting). Page event wrappers are unnecessary in the list.
+  `bubbleStampLabels`, `editPart` and `bubbleStampFrames` now determine
+  delivery, edit and time positions. The sending clock, animated mark
+  transitions, channel metadata and full drawn-row host remain unavailable.
+  Restored direct layout imports and a framed stamp root after compiler
+  diagnostics. All nine runtime tests passed, including a 29 DIP time
+  producing a 32 DIP incoming stamp. The synthetic WinUI run measured 36
+  initial rows out of 2,080. The native capture still returned blank.
+
+- 2026-12-23: Imported 11 navigation bindings from Unigram's pinned
+  `InitializeDefault` data and mapped the supported chat and folder
+  commands to the WinUI host. No UWP assembly or user shortcut file is
+  loaded. The archive action shares the click path. All nine runtime
+  scenarios passed, including ranked search order, boundary selection,
+  folder bounds and archive navigation. Debug x64 built with five PRI249
+  resource qualifier warnings including POLL-LAYOUT. The synthetic window
+  responded but PrintWindow returned black. Hardware keys, IME handling
+  and real-account behavior remain unverified.
+
+- 2026-12-23: Imported the original opaque DatePill branch and date
+  geometry. The standalone Mac page stops at `telegram:dates`; the host
+  supplies local Russian unscheduled titles and measured label bounds.
+  Floating counters, scheduled labels and calendar navigation are absent.
+  The original history list rejects `.rowHeight(row.h)` at line 13;
+  removing it in a probe exposes `unknown view EmbeddedScreenSlot` on
+  line 12. The keyed Windows list remains in use. Debug x64 built with
+  no diagnostics on the incremental run. Nine runtime tests and synthetic
+  store checks including midnight and year rollover passed. Final native
+  appearance is unverified.
+
+- 2026-12-23: Imported the Mac unread separator, fill layer, header frames
+  and unread row planner. WinUI measures the Russian label because Loom
+  lacks `text.measure`. Bounded the original loop to its two layers after
+  a compiler warning. The store captures the inbox marker on selection,
+  excludes newer arrivals from the opening count when the last ID is known,
+  and invalidates the snapshot when pagination ends. The separator breaks
+  bubble grouping. Automatic opening at the divider remains pending; the
+  Mac opening planner needs row heights from the unavailable list host.
+  Nine runtime scenarios passed, including a single 32 DIP separator.
+  Store tests passed across partial pages, read updates and edits. Debug
+  x64 built with five PRI249 warnings. The isolated photo fixture responded
+  but PrintWindow sampled a single color throughout the client area.
+  Visual comparison and live TDLib behavior remain unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

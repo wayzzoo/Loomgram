@@ -20,10 +20,20 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   The accessory dismisses on tap or Escape; menus, thumbnail, rich spans
   and cross-chat quotes are unavailable.
 
+- 2026-12-23: `chat.history.media-layout.loom` and the functions in
+  `../adapted/chat.history.text-layout.loom` come from
+  `packages/ChatUI/Sources/ChatUI/Loom`. `chat.history.poll-layout.loom`
+  is an unchanged dependency of `chat.history.status.loom`. `node
+  tools/history.mjs` extracts the entire row record and pure planning
+  functions from the pinned metrics and status pages in `tools/telegram`.
+  It omits three unsupported localization and compact-number functions.
+  The static metadata branch of `chat.history.drawn.bubble.loom` uses
+  the original mark canvases in `../adapted/MessageBubbleMask.loom`.
 - `../adapted/MediaBubble.loom` specializes the `c.still` branch of
-  `skins/desktop-base/components/MediaBubble.loom` to one cell. The native
-  `Media` binding supplies a sized TDLib image. Captions and timestamps
-  remain in the existing message layout. Albums and playback are omitted.
+  `skins/desktop-base/components/MediaBubble.loom` to one cell. Loom
+  `Image` reads TDLib previews through the Windows presenter. The static
+  `MediaVisualPill` branch uses the original `BubbleFill` with a translucent
+  black fill, without blur or `aboveNatives`. Albums and playback are omitted.
 
 - `../adapted/chatlist.list.loom` uses `ChatRowPortrait.loom` in the
   visible, unmasked state and `prelude.loom`'s `Avatar` circle branch.
@@ -98,19 +108,31 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - `packages/ChatUI/Sources/ChatUI/Loom`: unchanged bar, motion and date
   modules. `../adapted/chat.input.send.view.loom` substitutes local icon
   sizing and record merging.
-- `../adapted/DatePill.loom` (2026-12-23) specializes desktop-base
-  `DatePill` to the non-floating service background and date spans, without
-  glass, counter or motion. WinUI measures the label for `dateLayout`.
+- `tools/history.mjs` extracts the opaque branch of desktop-base
+  `DatePill` for `../adapted/DatePill.loom` and maps the date metrics.
+  The original `DatePill` and `chat.history.date-pill.loom` are in
+  `tools/telegram`. WinUI measures the label for `dateLayout` and formats
+  unscheduled Russian dates. The counter and motion are inactive.
+- `tools/history.mjs` imports desktop-base `UnreadSeparator`, the fill
+  branch of `ServiceMessage` and `unreadRow` from `chat.history.header-texts`.
+  WinUI supplies the localized label and its size. The layer loop is bounded
+  to the two entries returned by `unreadRow`. `chat.history.header.frames.loom`
+  is unchanged. Original components are preserved in `tools/telegram`.
 - `../adapted/MessageBubbleMask.loom` (2026-12-23) uses the static
   `Text(spans:)` branches of desktop-base `MessageText` and `MessageMetaText`
   for the body, captions, time and edit label from `chat.history.drawn.bubble`.
-  The existing stacks position text without AppKit offsets or text morphs.
+  Plain messages use `textRow` offsets; formatted text, replies and captions
+  retain the stack layout. Text morphs are omitted.
 - `skins/desktop-base/components`: `../adapted/ChatInputSend*.loom` adds
   explicit imports and a local Picture component, omits field blur and
   the sparkle time offset. The local chat page supplies state and actions.
 - `SearchFieldFrame` uses a plain native editor and the transformed
   `Icon_SearchField.svg` path in `search-icon.loom`. `SidebarPanel` supplies
   the 20-point corner reference. `MessageBubbleMask` uses the standard
-  16/8 radii from `TelegramTheme/ChatMessageBubbleImages.swift`. The tail
-  approximates the original ellipse subtraction with a filled vector path;
-  neighbors are inferred from the sender in the local fixture.
+  16/8 radii from `TelegramTheme/ChatMessageBubbleImages.swift`. The original
+  `skins/desktop-base/components/MessageBubbleMask.loom` is preserved in
+  `tools/telegram` under the same license. `node tools/message-tail.mjs`
+  resolves its standard iOS tail's `destinationOut` ellipse against the
+  original path and rectangle at build preparation time. `message-tail.loom`
+  contains the resulting arc and quadratic segments. Neighbors are inferred
+  from sender, day and the original `groupWindow` cutoff.

@@ -1,9 +1,19 @@
+import "../telegram/BubbleFill.loom"
+
+component MediaVisualPill(p) {
+    BubbleFill(c: "#00000080", w: p.w, h: p.h).cornerRadius(p.r).offset(x: p.x, y: p.y)
+}
+
 component MediaBubble(b) {
     ZStack(alignment: .topLeading) {
         for c in slice(b.cells, 0, 1) key c.img {
             if c.still {
-                Media(c.img).frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
+                Image(c.img).contentMode("fill").frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
             }
+        }
+        if b.pill != nil {
+            MediaVisualPill(p: b.pill)
+            content
         }
     }.frame(width: b.w, height: b.h)
 }

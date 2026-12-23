@@ -1,0 +1,5 @@
+component MessageBubbleTail(incoming, ink) {
+    Path("M0 0H16V7.5A11.5 10.5 0 0 0 20.747411 15.99928Q20.624278 16 20.5 16Q7.403076 16 7.012035 8H0Z")
+        .fill(ink).frame(width: 20.747411, height: 16)
+        .scale(x: incoming ? -1 : 1, y: 1).offset(x: incoming ? -4.747411 : 4.747411)
+}

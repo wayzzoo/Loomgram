@@ -1,0 +1,21 @@
+<Project>
+  <!-- The pinned Windows C# binding leaves LoomPresenterApp.image unset.
+       Add the callback to the generated build copy only. -->
+  <Target Name="ConnectLoomImages" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_LoomBridge>$(RuntimeSources)\Modern\LoomView.cs</_LoomBridge>
+      <_ImageBridge>$(IntermediateOutputPath)LoomView.Images.g.cs</_ImageBridge>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_LoomBridge)">
+      <Output TaskParameter="Lines" ItemName="_BridgeLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_ImageHook Include="@(_BridgeLine)" Condition="'%(_BridgeLine.Identity)' == 'if (hasContents)'" />
+      <Compile Remove="$(_LoomBridge)" />
+      <Compile Include="$(_ImageBridge)" />
+    </ItemGroup>
+    <Error Condition="'@(_ImageHook->Count())' != '1'" Text="Review the Loom image callback for this presenter revision." />
+    <WriteLinesToFile File="$(_ImageBridge)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="@(_BridgeLine->Replace('if (hasContents)', 'ConnectImages(host, hasContents)%3B if (hasContents)'))" />
+  </Target>
+</Project>

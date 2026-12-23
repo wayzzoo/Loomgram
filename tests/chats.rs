@@ -6,7 +6,7 @@ use std::sync::Arc;
 fn chat_theme() -> Theme {
     let mut theme = Theme::default();
     theme.fonts.insert("message".into(), NamedFont {
-        font: Font { family: "Inter, Open Sans, Segoe UI".into(), size: 18., weight: 400, flags: 0 },
+        font: Font { family: "Inter, Open Sans, Segoe UI".into(), size: 12., weight: 400, flags: 0 },
         line_height: 0.,
     });
     theme
@@ -159,6 +159,10 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     assert!(view.send("shortcut", &[Value::string("nextChat")]));
     view.update(8.);
     assert_eq!(state(&view, "selected"), &Value::Int(30));
+    for (command, expected) in [("lastChat", 10), ("nextChat", 10), ("firstChat", 20)] {
+        assert!(view.send("shortcut", &[Value::string(command)]));
+        assert_eq!(state(&view, "selected"), &Value::Int(expected));
+    }
     assert!(view.send("shortcut", &[Value::string("nextFolder")]));
     view.update(9.);
     assert_eq!(state(&view, "folder"), &Value::Int(2));
@@ -166,8 +170,13 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     view.update(10.);
     assert_eq!(state(&view, "query"), &Value::string(""));
     assert!(!view.tap("chat-30"));
+    assert!(view.send("shortcut", &[Value::string("nextFolder")]));
+    assert_eq!(state(&view, "folder"), &Value::Int(2));
     assert!(view.send("shortcut", &[Value::string("previousFolder")]));
     assert_eq!(state(&view, "folder"), &Value::Int(1));
+    assert!(view.send("shortcut", &[Value::string("archive")]));
+    assert_eq!(state(&view, "archive"), &Value::Bool(true));
+    assert_eq!(state(&view, "detail"), &Value::Bool(false));
 }
 
 #[test]
@@ -311,15 +320,30 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     assert_eq!(state(&view, "selected"), &Value::Int(chat));
     assert!(has_photo(&view), "conversation header");
     assert!(!view.tap("send"));
+    check_message_stamps(&mut view, chat);
     let history = Value::list(vec![record(&[("id", Value::Int(123)), ("text", Value::string("Example")),
         ("edited", Value::Bool(true)), ("spans", Value::list(vec![
             record(&[("text", Value::string("Ex")), ("weight", Value::string("bold"))]),
             record(&[("text", Value::string("ample")), ("italic", Value::Bool(true))]),
         ])),
         ("day", Value::string("Сегодня")), ("dayWidth", Value::Int(60)),
+        ("unreadLabel", record(&[("text", Value::string("Unread")), ("w", Value::Int(42)), ("h", Value::Int(18))])),
         ("mine", Value::Bool(false)), ("at", Value::string("11:30"))])]);
     assert!(view.send("historyLoaded", &[Value::Int(chat), history.clone()]));
     view.update(6.);
+    let items = view.items();
+    let mut stack = vec![items.root()];
+    let mut separators = Vec::new();
+    while let Some(idx) = stack.pop() {
+        stack.extend(items.children(idx));
+        if items.value_of(view.document(), idx, PropKey::Id).as_ref().and_then(Value::as_str)
+            == Some("history-unread") {
+            separators.push(items.id(idx));
+        }
+    }
+    assert_eq!(separators.len(), 1);
+    let corners = view.corners(separators[0], 6.).unwrap();
+    assert!((corners[2].1 - corners[0].1 - 32.).abs() < 1.);
     assert!(view.layout().unwrap().framed().iter().any(|&item| {
         view.items().value_of(view.document(), item, PropKey::Spans)
             .as_ref().and_then(Value::as_list).is_some_and(|runs| runs.len() == 2)
@@ -430,6 +454,51 @@ fn live_folders_route_by_id_and_ignore_late_history() {
         view.items().value_of(view.document(), item, PropKey::Text).as_ref().and_then(Value::as_str)
             == Some("@fixture")
     }));
+}
+
+fn check_message_stamps(view: &mut View, chat: i64) {
+    // At 1100 DIP the original textColumn reaches its 450 DIP cap.
+    for (n, (single, last, expected)) in [(true, 120, 2.), (false, 40, 17.), (false, 116, 32.)]
+        .into_iter().enumerate()
+    {
+        let row = record(&[
+            ("id", Value::Int(900)), ("text", Value::string("Example")),
+            ("at", Value::string("11:30")), ("mine", Value::Bool(false)),
+            ("measuredAt", Value::Int(450)), ("textWidth", Value::Int(120)),
+            ("textHeight", Value::Int(if single { 15 } else { 30 })),
+            ("lastWidth", Value::Int(last)), ("singleLine", Value::Bool(single)),
+            ("timeWidth", Value::Int(29)), ("stampHeight", Value::Int(15)),
+        ]);
+        let time = 5.1 + 0.2 * n as f64;
+        assert!(view.send("historyLoaded", &[Value::Int(chat), Value::list(vec![row])]));
+        view.update(time);
+        let mut stamp = None;
+        let mut text = None;
+        let mut stack = vec![view.items().root()];
+        while let Some(idx) = stack.pop() {
+            stack.extend(view.items().children(idx));
+            let prop = |key| view.items().value_of(view.document(), idx, key);
+            if prop(PropKey::Id).as_ref().and_then(Value::as_str) == Some("stamp-900") {
+                stamp = Some(view.items().id(idx));
+            }
+            if let Some([Value::Record(span)]) = prop(PropKey::Spans).as_ref().and_then(Value::as_list) {
+                if span.get("text").and_then(Value::as_str) == Some("Example") {
+                    text = Some(view.items().id(idx));
+                }
+            }
+        }
+        let body = view.corners(text.expect("body"), time).unwrap()[0];
+        let frame = view.corners(stamp.expect("timestamp frame"), time).unwrap();
+        let meta = frame[0];
+        let width = frame.iter().map(|p| p.0 - meta.0).fold(0., f64::max);
+        assert!((width - 32.).abs() < 1., "status width={width}");
+        let Value::Record(g) = state(view, "historyGeometry") else { panic!() };
+        let left = g.get("rootX").unwrap().as_finite_double().unwrap();
+        // historyInset + tail + bubblePadding
+        assert!((body.0 - left - 30.).abs() < 1., "body={body:?}, left={left}");
+        let delta = meta.1 - body.1;
+        assert!((delta - expected).abs() < 1., "case {n}: {delta}");
+    }
 }
 
 #[test]

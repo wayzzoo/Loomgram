@@ -5,15 +5,36 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Added
+
+- Show the Telegram macOS unread separator at the first unread incoming
+  message once the history reaches the opening read boundary.
+- Use Ctrl+E or Ctrl+Shift+F to search chats, Ctrl+9 to open the archive
+  and Ctrl+Alt+Home/End to select the first or last loaded chat.
+
 ### Changed
 
+- Use Mac date separator spacing and display the calendar date for
+  earlier days, adding the year only when it differs from today.
+- Ctrl+Page Up/Down now moves between chats. Ctrl+Shift+Up/Down moves
+  between folders and stops at the ends, following Unigram.
+- Measure text when the chat list builds a message row. Resizing no longer
+  sends the entire history to Loom a second time.
 - Split the chat header into a title and a separate group of call, search
   and menu icons. The icons are disabled until their actions are connected.
-- Use Inter Regular at 18 DIP for messages and media captions. Keep
+- Use Inter Regular at 12 DIP for messages and media captions. Keep
   Open Sans for timestamps and the chat list.
 
 ### Fixed
 
+- Restore the six-point tail inset and use the Telegram macOS curve at
+  the end of each message group.
+- Position timestamps, edit labels and delivery marks with Telegram
+  macOS status frames, preserving both original 12-point icon canvases.
+- Remove the extra frame around photo previews and show the time and
+  read marks over photos without a caption below.
+- Keep consistent padding within message groups and move timestamps below
+  the last line when plain text leaves too little room.
 - Measure folder titles with the bundled Open Sans font to prevent
   premature ellipses beside unread counts.
 - Align the Calls title offset to whole physical pixels to avoid blurry text

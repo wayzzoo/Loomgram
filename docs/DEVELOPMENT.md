@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force artifacts | Out-Null
 cargo build --manifest-path external/loom-rs/Cargo.toml --locked -j 1 --config profile.dev.debug=0 -p loom-compile -p loom-page
 $lib = 'external/loom-rs/target/debug'
 foreach ($page in 'bootstrap','chats') {
-    & "$lib/loom-compile.exe" --contract -o "artifacts/$page.loomp" "ui/screens/$page.loom"
+    & "$lib/loom-compile.exe" --library ui/screens/history.json --contract -o "artifacts/$page.loomp" "ui/screens/$page.loom"
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     rustc --edition 2024 --test "tests/$page.rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$page-test.exe"
     if ($LASTEXITCODE) { throw 'Test build failed' }
@@ -40,6 +40,9 @@ chat modules for the viewer only, from the project root:
 
 ```powershell
 $page = [IO.File]::ReadAllText("$pwd\ui\screens\chats.loom")
+# The standalone viewer has no WinUI text measurement callback. Only
+# the offline fixture uses this path; live history requires the app.
+$page = $page.Replace('import history', '').Replace('history.measure(plain ? row.text : "", width, row.at, row.edited, row.sending)', 'nil')
 $modules = (Get-ChildItem ui/screens/telegram/*.loom,ui/screens/adapted/*.loom | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
 $flat = ($page -replace 'import "[^"]+"','').Replace('state viewport', (($modules -replace 'import "[^"]+"','') + "`nstate viewport"))
 [IO.File]::WriteAllText("$pwd\artifacts\chats-viewer.loom", $flat)

@@ -1,0 +1,37 @@
+import "../telegram/chat.history.header.frames.loom"
+
+func unreadMetrics() = ["unreadHorizontalInset": 10, "unreadVerticalInset": 6,
+    "unreadRadius": 10, "unreadRowHeight": 32, "historyHeaderFont": 13]
+
+func unreadRow(h, m) {
+    let size = h.size
+    let row = ["w": h.w, "h": h.h, "text": size, "offset": h.vertical ? m.serviceVerticalTopicOffset : 0]
+    let box = unreadLayout(row, ["column": m.historyColumn, "wideWidth": m.historyWideWidth, "x": m.unreadHorizontalInset, "y": m.unreadVerticalInset])
+    let b = box.background
+    return b[2] <= 0 || b[3] <= 0 ? nil : ["layers": [
+        ["k": "fill.0", "t": "fill", "x": b[0], "y": b[1], "w": b[2], "h": b[3], "r": m.unreadRadius, "c": h.fill],
+        ["k": "text.u", "t": "label", "x": box.text[0], "y": box.text[1], "font": m.historyHeaderFont, "c": h.ink]
+    ]]
+}
+
+component ServiceMessage(l, ins = 0) {
+    if l.t == "fill" {
+        if l.an > 0 {
+            Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y).animation(duration: l.an, curve: "easeOut")
+        } else {
+            Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
+        }
+    }
+}
+
+component UnreadSeparator(layers, text = "", height = 0) {
+    ZStack(alignment: .topLeading) {
+        for l in slice(layers, 0, 2) key l.k {
+            if l.t == "label" {
+                Text(text).font(size: l.font).color(l.c).lineLimit(1).offset(x: l.x, y: l.y)
+            } else {
+                ServiceMessage(l: l)
+            }
+        }
+    }
+}

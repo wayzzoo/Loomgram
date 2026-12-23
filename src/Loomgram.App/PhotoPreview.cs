@@ -54,6 +54,8 @@ internal static class PhotoPreview
         for (long i = 0; i < 20; i++)
         {
             sample["chat"]["id"] = 123 - i;
+            sample["chat"]["unread_count"] = i == 0 ? 1 : 0;
+            sample["chat"]["last_read_inbox_message_id"] = i == 0 ? 7L : 0L;
             store.Apply(sample);
         }
         var window = new MainWindow(preview: new ChatPhotos(store.DownloadPhoto, profile));

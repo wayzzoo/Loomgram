@@ -24,6 +24,18 @@ portable text and compiler work. Merge status needs verification.
 
 Unigram's loom branch uses loom-rs `4ff63e303aa9bcbcb4c347882ba26314a27dbf65`
 and UWP `LoomLegacy`. Study `LoomHostedPage`, picture hosts and settings.
+`tools/unigram-shortcuts.mjs` reads a local copy of the pinned
+[`Telegram/Services/ShortcutsService.cs`](https://github.com/TelegramMessenger/Unigram/blob/ee696d2ff25b71c7a00be4962ba20dc206df2154/Telegram/Services/ShortcutsService.cs)
+(Fela Ameghino, GPLv3) and extracts the 11 default key combinations for
+supported chat navigation commands. Run `node tools/unigram-shortcuts.mjs
+<path-to-ShortcutsService.cs>` to regenerate `ChatShortcuts.cs`. Only
+the binding data is imported. WinUI registers accelerators and the chat
+page handles selection in visible order, following `MainPage.xaml.cs`
+`Scroll`, `ScrollFolder` and `ArchivedChats_Click`. The original UWP
+service depends on `Telegram.Navigation`, `Telegram.Collections`, UWP
+input, localized resources and settings. Custom recording and the recent
+chat switcher are unavailable. Keep GPL compatibility under review before
+distributing any combined sources.
 For macOS, inventory `LoomScreensPlugin`, `TelegramLibraries.json`, prelude
 dependencies and `LoomAppData` sources. Compare `settings.archive.guide`
 with `settings.about` before choosing a first port.
