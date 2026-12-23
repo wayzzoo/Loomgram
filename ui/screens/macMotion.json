@@ -1,0 +1,20 @@
+{
+    "name": "macMotion",
+    "functions": [
+        {
+            "name": "ease",
+            "parameters": [
+                "progress",
+                "curve"
+            ]
+        },
+        {
+            "name": "springRemaining",
+            "parameters": [
+                "time",
+                "frequency",
+                "damping"
+            ]
+        }
+    ]
+}

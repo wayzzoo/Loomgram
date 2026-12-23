@@ -68,8 +68,12 @@ internal static class DevelopmentReload
                 var start = new ProcessStartInfo(compiler)
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
-                    ArgumentList = { "--library", Path.Combine(sources, "history.json"),
-                        "-o", output, Path.Combine(sources, name + ".loom") }
+                    ArgumentList =
+                    {
+                        "--library", Path.Combine(sources, "history.json"),
+                        "--library", Path.Combine(sources, "macMotion.json"),
+                        "-o", output, Path.Combine(sources, name + ".loom")
+                    }
                 };
                 using var process = Process.Start(start);
                 var errors = process.StandardError.ReadToEndAsync();

@@ -623,6 +623,13 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   but PrintWindow sampled a single color throughout the client area.
   Visual comparison and live TDLib behavior remain unverified.
 
+- 2026-12-23: Added the motion manifest to incremental chat compilation
+  inputs and checked both library arguments in development reload. Isolated
+  Debug x64 build passed with five PRI249 warnings; MSBuild design-time
+  Compile passed. The two VS Code diagnostics were not reproduced. The
+  separate Mac history probe now reaches `formatNumber` in
+  `chat.history.drawn.reactions.loom:20`. Motion playback is unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
