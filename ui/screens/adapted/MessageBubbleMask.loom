@@ -2,8 +2,8 @@ import "../telegram/icons.loom"
 
 func bubbleNeighbors(messages, i) {
     let m = messages[i]
-    let attached = i > 0 && messages[i - 1].mine == m.mine && (m.mine || messages[i - 1].sender == m.sender)
-    let next = i + 1 < count(messages) && messages[i + 1].mine == m.mine && (m.mine || messages[i + 1].sender == m.sender)
+    let attached = i > 0 && (m.day ?? "") == "" && messages[i - 1].mine == m.mine && (m.mine || messages[i - 1].sender == m.sender)
+    let next = i + 1 < count(messages) && (messages[i + 1].day ?? "") == "" && messages[i + 1].mine == m.mine && (m.mine || messages[i + 1].sender == m.sender)
     return attached ? (next ? "both" : "bottom") : (next ? "top" : "none")
 }
 

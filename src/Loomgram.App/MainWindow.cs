@@ -270,6 +270,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
     protected override ILoomContents Contents { get; } = photos;
     private ChatSnapshot previous;
+    private DateTime displayDate;
 
     protected override unsafe void OnOpened()
     {
@@ -309,7 +310,10 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     internal unsafe void Display(ChatSnapshot snapshot)
     {
         LoomValue* args = stackalloc LoomValue[4];
-        if (previous?.Folder != snapshot.Folder ||
+        var today = DateTime.Today;
+        bool newDay = displayDate != today;
+        displayDate = today;
+        if (newDay || previous?.Folder != snapshot.Folder ||
             !previous.Folders.AsSpan().SequenceEqual(snapshot.Folders) ||
             !previous.Chats.AsSpan().SequenceEqual(snapshot.Chats))
         {
@@ -329,7 +333,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[0] = LoomArgument.List(Array.ConvertAll(snapshot.Contacts, ChatBindings.Contact)).Write(Arena);
             Send("contactsLoaded"u8, args, 1);
         }
-        if (previous?.Calls.Ready != snapshot.Calls.Ready || previous.Calls.More != snapshot.Calls.More ||
+        if (newDay || previous?.Calls.Ready != snapshot.Calls.Ready || previous.Calls.More != snapshot.Calls.More ||
             previous.Calls.Failed != snapshot.Calls.Failed ||
             !previous.Calls.Rows.AsSpan().SequenceEqual(snapshot.Calls.Rows))
         {
@@ -350,12 +354,12 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[1] = LoomArgument.List(Array.ConvertAll(snapshot.Matches, id => (LoomArgument)id)).Write(Arena);
             Send("searchResults"u8, args, 2);
         }
-        bool sameHistory = previous?.Chat == snapshot.Chat &&
+        bool sameHistory = !newDay && previous?.Chat == snapshot.Chat &&
             previous.History.AsSpan().SequenceEqual(snapshot.History);
         previous = snapshot;
         if (snapshot.Chat == 0 || sameHistory) return;
         args[0] = LoomValue.From(snapshot.Chat);
-        args[1] = LoomArgument.List(Array.ConvertAll(snapshot.History, ChatBindings.Message)).Write(Arena);
+        args[1] = ChatBindings.History(snapshot.History, today).Write(Arena);
         Send("historyLoaded"u8, args, 2);
     }
 

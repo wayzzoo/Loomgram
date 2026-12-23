@@ -58,6 +58,7 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     assert!(has_photo(&view), "conversation header");
     assert!(!view.tap("send"));
     let history = Value::list(vec![record(&[("id", Value::Int(123)), ("text", Value::string("Example")),
+        ("day", Value::string("Сегодня")), ("dayWidth", Value::Int(60)),
         ("mine", Value::Bool(false)), ("at", Value::string("11:30"))])]);
     assert!(view.send("historyLoaded", &[Value::Int(chat), history.clone()]));
     view.update(6.);

@@ -7,6 +7,7 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Separate conversation history by local calendar day and refresh dates at midnight.
 - View your name, public username and avatar in Settings.
 - See online dots and sent/read checks in the chat list.
 - Use Ctrl+1 through Ctrl+4 for Contacts, Calls, Chats and Settings, Ctrl+F

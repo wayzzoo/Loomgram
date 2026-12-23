@@ -82,7 +82,34 @@ internal static class ChatBindings
             ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }
 
-    internal static LoomArgument Message(MessageRow message) => LoomArgument.Record(
+    internal static LoomArgument History(MessageRow[] messages, DateTime today)
+    {
+        var result = new LoomArgument[messages.Length];
+        TextBlock label = null;
+        DateTime previous = DateTime.MinValue;
+        for (int i = 0; i < messages.Length; i++)
+        {
+            var date = messages[i].Time.Date;
+            string day = "";
+            long width = 0;
+            if (previous != date)
+            {
+                previous = date;
+                day = date == today ? "Сегодня" : date == today.AddDays(-1) ? "Вчера" :
+                    date.ToString(date.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"));
+                label ??= new TextBlock { FontSize = 12, FontFamily = new FontFamily("Open Sans, Segoe UI"),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+                label.Text = day;
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                width = (long)Math.Ceiling(label.DesiredSize.Width) + 2;
+            }
+            result[i] = Message(messages[i], day, width);
+        }
+        return LoomArgument.List(result);
+    }
+
+    private static LoomArgument Message(MessageRow message, string day, long width) => LoomArgument.Record(
+        ("day", day), ("dayWidth", width),
         ("id", message.Id), ("text", message.Media?.Caption ?? message.Text), ("at", message.Time.ToString("HH:mm", CultureInfo.InvariantCulture)),
         ("preview", message.Text), ("reply", message.Reply), ("sending", message.Sending),
         ("still", (long)(message.Media?.File ?? 0)), ("above", message.Media?.Above ?? false),

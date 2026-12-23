@@ -398,6 +398,12 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   is forwarded. Editing, stories, trust marks and profile video remain off.
   Windows/macOS visual parity has not been checked.
 
+- 2026-12-23: Added the non-glass DatePill branch with WinUI label
+  measurement and local calendar boundaries. Day changes refresh history,
+  chat dates and call dates. The x64 build and five Loom runtime tests
+  passed. The packaged page matched the standalone compilation. Native
+  measurements, midnight rollover and comparison with macOS remain pending.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

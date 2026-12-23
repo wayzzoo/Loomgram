@@ -1,0 +1,8 @@
+component DatePill(row, f) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: f.pill[2], height: f.pill[3]).background(row.serviceColor)
+            .cornerRadius(f.radius).id("date-service")
+        Text(spans: row.spans).frame(width: f.text[2], height: f.text[3]).clip()
+            .offset(x: f.text[0], y: f.text[1]).accessibility(role: "none")
+    }.frame(width: f.pill[2], height: f.pill[3])
+}

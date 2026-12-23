@@ -92,6 +92,9 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - `packages/ChatUI/Sources/ChatUI/Loom`: unchanged bar, motion and date
   modules. `../adapted/chat.input.send.view.loom` substitutes local icon
   sizing and record merging.
+- `../adapted/DatePill.loom` (2026-12-23) specializes desktop-base
+  `DatePill` to the non-floating service background and date spans, without
+  glass, counter or motion. WinUI measures the label for `dateLayout`.
 - `skins/desktop-base/components`: `../adapted/ChatInputSend*.loom` adds
   explicit imports and a local Picture component, omits field blur and
   the sparkle time offset. The local chat page supplies state and actions.
