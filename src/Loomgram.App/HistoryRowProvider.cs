@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using Loom;
 
+using Loomgram.Telegram;
+using Windows.Foundation;
+
 namespace Loomgram;
 
 internal sealed class HistoryRowProvider
@@ -15,6 +18,38 @@ internal sealed class HistoryRowProvider
     internal void Set(long key, long revision, LoomArgument value)
     {
         rows[(key, revision)] = value;
+    }
+
+    internal static LoomArgument TextBubble(
+        MessageRow message,
+        Rect frame,
+        Point textOrigin,
+        Point timeOrigin)
+    {
+        return LoomArgument.Record(
+            ("list", true),
+            ("out", message.Mine),
+
+            ("x", frame.X),
+            ("y", frame.Y),
+            ("w", frame.Width),
+            ("h", frame.Height),
+
+            ("text", ChatBindings.MessageSpans(message)),
+            ("tx", textOrigin.X),
+            ("ty", textOrigin.Y),
+
+            ("time", ChatBindings.TimeSpans(message)),
+            ("dx", timeOrigin.X),
+            ("dy", timeOrigin.Y),
+
+            ("tf", LoomArgument.None),
+            ("chrome", LoomArgument.None),
+            ("boxes", LoomArgument.List()),
+            ("marks", LoomArgument.List()),
+            ("parts", LoomArgument.List()),
+            ("media", LoomArgument.List())
+        );
     }
 
     internal LoomArgument RowData(LoomArguments args)
