@@ -9,6 +9,7 @@ import "./telegram/icons.loom"
 import "./adapted/chatlist.folders.loom"
 import "./adapted/chatlist.list.loom"
 import "./adapted/SearchFieldFrame.loom"
+import "./adapted/chat.history.text-layout.loom"
 import "./adapted/MessageBubbleMask.loom"
 import "./adapted/MediaBubble.loom"
 import "./adapted/ReplyHeader.loom"
@@ -41,6 +42,8 @@ state archive = false
 state historyChat = 0
 state headerMetrics = ["id": 0, "titleW": 0, "statusW": 0]
 state historyRows = []
+state measureChat = 0
+state measureWidth = 0
 state messaging = false
 state windowActive = false
 state historyGeometry = [:]
@@ -111,6 +114,52 @@ state chats = [
 func wide() = viewport.width >= 680
 func sidebarWidth() = wide() ? 324 : viewport.width
 func sidebarInset() = 10
+func historyMetrics() = ["historyInset": 13, "rowTopOffset": 10, "rowTightTop": 2, "bubblePadding": 11, "bubbleMaxWidth": 450, "avatarColumn": 36, "historyWideWidth": 0, "centeredThreadTailInset": 8, "timestampBottomInset": 6, "mediaDateGap": 10, "bubbleGap": 4, "bubbleGroupGap": 4]
+func messageColumn(m) = textColumn(["m": historyMetrics(), "width": historyWidth(), "list": false, "incoming": !m.mine, "vertical": false, "avatar": 0, "wideAvatar": 0, "buttons": 0,"forward": 0,"after": 0,"webpage": nil])
+func messageBody(m, column) = textBody([
+    "m": historyMetrics(),
+    "list": false,
+    "text": [m.textWidth, m.textHeight],
+    "last": [m.lastWidth, m.singleLine],
+    "stamp": [m.stampWidth, m.stampHeight],
+    "forward": 0,
+    "forwardWidth": 0,
+    "name": 0,
+    "commentsWidth": 0,
+    "markup": false,
+    "forces": false,
+    "above": false,
+    "webpage": nil
+], column, nil)
+func messageLayout(m, tight) {
+    let column = messageColumn(m)
+    let body = messageBody(m, column)
+
+    return textRow([
+        "m": historyMetrics(),
+        "width": historyWidth(),
+        "list": false,
+        "header": 0,
+        "tight": tight,
+        "above": false,
+        "centered": false,
+        "forward": 0,
+        "delta": 0,
+        "comments": 0,
+        "bottom": 0,
+        "stamp": [m.stampWidth, m.stampHeight]
+    ], column, body, nil, 0)
+}
+func canLayoutText(m) =
+    live &&
+    (m.textWidth ?? 0) > 0 &&
+    (m.textHeight ?? 0) > 0 &&
+    (m.stampWidth ?? 0) > 0 &&
+    (m.lastWidth ?? 0) > 0 &&
+    (m.still ?? 0) == 0 &&
+    (m.reply ?? 0) == 0 &&
+    (m.file ?? "") == "" &&
+    m.spans == nil
 func historyWidth() = viewport.width - (wide() ? sidebarWidth() : 0)
 func stackCaption() = !wide() || historyWidth() - captionRight < 280
 func headerTop() = stackCaption() ? captionHeight + 12 : 12
@@ -208,6 +257,15 @@ on historyWheel(x, y, delta) {
 
 on change(source) {
     if source != "historyTick" { return }
+    if showChat() && historyChat == selected && count(historyRows) > 0 {
+        let block = floor(messageColumn(historyRows.first).block)
+
+        if block > 0 && (measureChat != selected || measureWidth != block) {
+            measureChat = selected
+            measureWidth = block
+            emit("messageWidth", selected, block)
+        }
+    }
     if jumpTarget != 0 {
         if !showChat() || historyChat != selected || historyTick > jumpDeadline || quoted(jumpSource)?.reply != jumpTarget {
             jumpTarget = 0
@@ -616,6 +674,9 @@ HStack(spacing: 0) {
                 List(spacing: 5) {
                     for m, i in items key (m.id ?? i) {
                         let read = live ? m.id <= current.outbox : i + 1 < count(items)
+                        let neighbors = bubbleNeighbors(items, i)
+                        let tight = neighbors == "both" || neighbors == "bottom"
+                        let layout = canLayoutText(m) ? messageLayout(m,  tight) : nil
                         let checks = !live || m.sending == ""
                         VStack(spacing: 5) {
                         if live ? (m.day ?? "") != "" : i == 0 {
@@ -625,7 +686,7 @@ HStack(spacing: 0) {
                         }
                         HStack(alignment: .bottom, spacing: 0) {
                             if m.mine { Spacer() }
-                            MessageBubbleMask(incoming: !m.mine, neighbors: bubbleNeighbors(items, i),
+                            MessageBubbleMask(incoming: !m.mine, neighbors: neighbors, layout: layout,
                                               message: m, read: read, checks: checks, mutedInk: muted(),
                                               ink: m.mine ? "#dcf8c6|#2b5278" : surface()) {
                                 if live && (m.reply ?? 0) > 0 {
@@ -659,7 +720,7 @@ HStack(spacing: 0) {
                                 } else {
                                     MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                 }
-                            }.frame(maxWidth: min(440, historyWidth() * 0.78))
+                            }.frame(maxWidth: layout == nil ? min(440, historyWidth() * 0.78) : layout.bubble.w)
                                 .onTap { if live { failedSend = false } }.onDoubleTap { replyTo(m) }
                             if !m.mine { Spacer() }
                         }.fillWidth()

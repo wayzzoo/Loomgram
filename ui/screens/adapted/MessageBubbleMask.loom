@@ -34,7 +34,7 @@ component MessageStamp(m, read, checks, mutedInk) {
     }
 }
 
-component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mutedInk) {
+component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mutedInk, layout = nil) {
     let radius = 16
     let small = 8
     let attached = neighbors == "both" || neighbors == "bottom"
@@ -48,10 +48,29 @@ component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mut
                 .scale(x: incoming ? -1 : 1, y: 1).offset(x: incoming ? -4.75 : 4.75)
         }
         ZStack(alignment: .bottomTrailing) {
-            VStack(alignment: .leading, spacing: 3) { content }
-            MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+            if layout != nil {
+    let b = layout.bubble
+    let t = layout.content
+    let s = layout.stamp
+
+    ZStack(alignment: .topLeading) {
+        MessageText(s: [["text": message.text]])
+            .font(.message)
+            .color("#24303c|#dfe8f1")
+            .frame(width: t.w, height: t.h)
+            .offset(x: t.x - b.x, y: t.y - b.y)
+
+        MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+            .frame(width: s.w, height: s.h)
+            .offset(x: s.x - b.x, y: s.y - b.y)
+    }.frame(width: b.w, height: b.h)
+} else {
+    VStack(alignment: .leading, spacing: 3) { content }
+    MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+}
         }
-            .padding(h: 11, v: 6).background(ink)
+            .padding(h : layout == nil ? 11 : 0, v : layout == nil ? 6 : 0)
+            .background(ink)
             .cornerRadius(topLeading: incoming ? top : radius, topTrailing: incoming ? radius : top,
                           bottomLeading: incoming ? outer : radius, bottomTrailing: incoming ? radius : outer)
     }

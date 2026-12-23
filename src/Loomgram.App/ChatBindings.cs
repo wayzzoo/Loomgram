@@ -52,6 +52,82 @@ internal static class ChatBindings
         return (title, status);
     }
 
+    private static TextBlock CreateMessageLabel()
+    {
+        return new TextBlock
+        {
+            FontFamily = new FontFamily("ms-appx:///Fonts/Inter.ttf#Inter"),
+            FontSize = 12,
+            FontWeight = Microsoft.UI.Text.FontWeights.Normal,
+            IsTextScaleFactorEnabled = false,
+            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+        };
+    }
+
+    private static (double Width, double Height) MeasureMessage(
+        TextBlock label, string text, double maxWidth)
+    {
+        label.Text = text;
+
+        label.Measure(new Size(maxWidth, double.PositiveInfinity));
+
+        return (
+            Math.Ceiling(label.DesiredSize.Width),
+            Math.Ceiling(label.DesiredSize.Height)
+        );
+    }
+
+    private static (double Width, bool Single) MeasureLastLine(
+    TextBlock label, double maxWidth)
+    {
+        label.Arrange(new Rect(
+            0, 0, maxWidth, label.DesiredSize.Height));
+
+        var start = label.ContentStart.GetCharacterRect(
+            Microsoft.UI.Xaml.Documents.LogicalDirection.Forward);
+
+        var end = label.ContentEnd.GetCharacterRect(
+            Microsoft.UI.Xaml.Documents.LogicalDirection.Backward);
+
+        return (
+            Math.Ceiling(end.Right),
+            Math.Abs(start.Y - end.Y) < 1
+        );
+    }
+
+
+    private static (double Width, double Height) MeasureStamp(
+        TextBlock label, MessageRow message)
+    {
+        string time = message.Time.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        var size = MeasureMessage(label, time, double.PositiveInfinity);
+
+        double width = size.Width;
+
+        if (message.Edited)
+            width += MeasureMessage(label, "изм.", double.PositiveInfinity).Width + 4;
+
+        if (message.Mine && message.Sending == "")
+            width += 16 + 4;
+
+        if (message.Sending == "messageSendingStateFailed")
+            width += MeasureMessage(label, "Не отправлено", double.PositiveInfinity).Width + 4;
+
+        return (width, Math.Max(size.Height, 12));
+    }
+    private static TextBlock CreateStampLabel()
+    {
+        return new TextBlock
+        {
+            FontFamily = new FontFamily("ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
+            FontSize = 11,
+            FontWeight = Microsoft.UI.Text.FontWeights.Normal,
+            IsTextScaleFactorEnabled = false,
+            TextWrapping = Microsoft.UI.Xaml.TextWrapping.NoWrap
+        };
+    }
+
     internal static LoomArgument Folder(FolderRow folder)
     {
         double titleWidth = MeasureText(folder.Title, 13, false);
@@ -111,10 +187,12 @@ internal static class ChatBindings
             ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }
 
-    internal static LoomArgument History(MessageRow[] messages, DateTime today)
+    internal static LoomArgument History(MessageRow[] messages, DateTime today, double maxWidth = 0)
     {
         var result = new LoomArgument[messages.Length];
         TextBlock label = null;
+        TextBlock messageLabel = maxWidth > 0 ? CreateMessageLabel() : null;
+        TextBlock stampLabel = maxWidth > 0 ? CreateStampLabel() : null;
         DateTime previous = DateTime.MinValue;
         for (int i = 0; i < messages.Length; i++)
         {
@@ -126,13 +204,31 @@ internal static class ChatBindings
                 previous = date;
                 day = date == today ? "Сегодня" : date == today.AddDays(-1) ? "Вчера" :
                     date.ToString(date.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"));
-                label ??= new TextBlock { FontSize = 12, FontFamily = new FontFamily("Open Sans, Segoe UI"),
+                label ??= new TextBlock
+                {
+                    FontSize = 12,
+                    FontFamily = new FontFamily("ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
+                    IsTextScaleFactorEnabled = false,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
                 label.Text = day;
                 label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 width = (long)Math.Ceiling(label.DesiredSize.Width) + 2;
             }
-            result[i] = Message(messages[i], day, width);
+            var message = messages[i];
+
+            (double Width, double Height) size = (0, 0);
+            (double Width, bool Single) last = (0, false);
+            (double Width, double Height) stamp = (0, 0);
+
+            if (messageLabel != null && message.Media == null && message.Runs == null)
+            {
+                size = MeasureMessage(messageLabel, message.Text, maxWidth);
+                last = MeasureLastLine(messageLabel, maxWidth);
+            }
+            if (stampLabel != null)
+                stamp = MeasureStamp(stampLabel, message);
+
+            result[i] = Message(message, day, width, size, last, stamp);
         }
         return LoomArgument.List(result);
     }
@@ -142,7 +238,13 @@ internal static class ChatBindings
         ("italic", run.Style.HasFlag(TextStyle.Italic)), ("mono", run.Style.HasFlag(TextStyle.Mono)),
         ("underline", run.Style.HasFlag(TextStyle.Underline)), ("strike", run.Style.HasFlag(TextStyle.Strike)));
 
-    private static LoomArgument Message(MessageRow message, string day, long width) => LoomArgument.Record(
+    private static LoomArgument Message(MessageRow message, string day, long width, (double Width, double Height) size, (double Width, bool Single) last, (double Width, double Height) stamp) => LoomArgument.Record(
+        ("textWidth", size.Width),
+        ("textHeight", size.Height),
+        ("lastWidth", last.Width),
+        ("singleLine", last.Single),
+        ("stampWidth", stamp.Width),
+        ("stampHeight", stamp.Height),
         ("edited", message.Edited),
         ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
         ("day", day), ("dayWidth", width),
