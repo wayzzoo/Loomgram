@@ -5,6 +5,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+## [0.0.5-alpha] - 2026-12-23
+
 ### Added
 
 - Separate conversation history by local calendar day and refresh dates at midnight.

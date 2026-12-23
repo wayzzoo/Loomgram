@@ -5,12 +5,12 @@ powered by [Loom](https://github.com/TelegramMessenger/loom-rs) and inspired by 
 
 *In development.*
 
-## What's new in 0.0.4-alpha
+## What's new in 0.0.5-alpha
 
-- Open conversations from Contacts and search across folders.
-- See last-seen times, typing activity and group authors in previews.
-- Scroll through folders and older messages with the mouse wheel.
-- Jump from a reply to its original message in loaded history.
+- Browse recent calls and see your account in Settings.
+- See pins, muted chats, delivery checks and draft previews in the chat list.
+- Find messages by day in conversation history.
+- Switch tabs with Ctrl+1–4 and search chats with Ctrl+F.
 
 [Full changelog](CHANGELOG.md)
 
@@ -21,11 +21,11 @@ Loomgram — неофициальный нативный клиент Telegram �
 
 *В разработке.*
 
-## Что нового в 0.0.4-alpha
+## Что нового в 0.0.5-alpha
 
-- Переход к переписке из контактов и поиск по всем папкам.
-- Время последнего посещения, индикатор «печатает…» и имена авторов в превью групп.
-- Прокрутка папок и истории колёсиком мыши.
-- Переход от ответа к исходному сообщению в загруженной истории.
+- Журнал звонков и карточка аккаунта в настройках.
+- Значки закрепления, отключённых уведомлений и доставки, превью черновиков.
+- Разделители дат в переписке.
+- Переключение вкладок по Ctrl+1–4 и поиск чатов по Ctrl+F.
 
 [Полная история изменений](CHANGELOG.md)
