@@ -7,6 +7,9 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Preview the macOS drawn text list with synthetic chats, edit labels
+  and delivery checks in a separate Debug window.
+
 - Show the Telegram macOS unread separator at the first unread incoming
   message once the history reaches the opening read boundary.
 - Use Ctrl+E or Ctrl+Shift+F to search chats, Ctrl+9 to open the archive

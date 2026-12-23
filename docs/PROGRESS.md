@@ -1,4 +1,15 @@
-# Progress — 2026-12-22
+# Progress — 2026-12-24
+
+- [Drawn history preview](HISTORY_PREVIEW.md): Debug x64 build and Loom
+  contract passed. An earlier build reported five PRI249 warnings; the
+  incremental rebuild reported none. Native captures in
+  `artifacts/history-preview` show 80 synthetic rows scrolled to row 1,
+  six distinct rows after switching chats with overlapping IDs, and row
+  80 after returning. At 780×620 a long message initially overlapped its
+  timestamp; applying the measured column width produced four clear lines.
+  Edit labels and single/double checks are visible. ChatStore tests passed.
+  No matching macOS list capture, account or manual wheel test. Masked
+  backgrounds remain blocked by `.mask`; the default history is unchanged.
 
 Phase 2 host implementation started. Phase 1 manual input and DPI checks remain open.
 

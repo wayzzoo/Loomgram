@@ -28,7 +28,7 @@ internal sealed partial class MainWindow : Window
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
     };
 
-    public MainWindow(LoginWorker worker = null, ChatPhotos preview = null)
+    public MainWindow(LoginWorker worker = null, ILoomContents preview = null)
     {
         this.worker = worker;
         Title = "Loomgram";
@@ -72,7 +72,8 @@ internal sealed partial class MainWindow : Window
             if (page.IsOpen) page.Active(args.WindowActivationState != WindowActivationState.Deactivated);
         };
 #if DEBUG && LOOMGRAM_RELOAD
-        DevelopmentReload.Attach(this, page, "chats");
+        if (preview is not HistoryPreview)
+            DevelopmentReload.Attach(this, page, "chats");
 #endif
         page.SetTheme(root.ActualTheme == ElementTheme.Dark);
         UpdateCaptionLayout();
@@ -104,6 +105,20 @@ internal sealed partial class MainWindow : Window
     }
 
 #if DEBUG
+    internal void CheckHistory()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(2);
+        int step = 0;
+        timer.Tick += (_, _) =>
+        {
+            if (!page.IsOpen) { timer.Stop(); return; }
+            page.CheckHistory(step++);
+            if (step == 3) timer.Stop();
+        };
+        timer.Start();
+    }
+
     internal void PreviewHistory(ChatSnapshot snapshot)
     {
         if (worker == null) page.PreviewHistory(snapshot);
@@ -270,9 +285,13 @@ internal sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, LoginWorker worker, ChatPhotos photos) : LoomView
+internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, LoginWorker worker, ILoomContents photos) : LoomView
 {
+#if DEBUG
+    protected override LoomPage Page { get; } = LoomPage.Load(photos is HistoryPreview ? "history-preview.loomp" : "chats.loomp");
+#else
     protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
+#endif
     protected override ILoomContents Contents { get; } = photos;
     private ChatSnapshot previous;
     private DateTime displayDate;
@@ -300,7 +319,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         Set("canAttach"u8, Contents == null);
     }
 
-    protected override void OnClosing() => (Contents as ChatPhotos)?.Dispose();
+    protected override void OnClosing() => (Contents as IDisposable)?.Dispose();
 
     public void Active(bool value) => Set("windowActive"u8, value);
 
@@ -397,15 +416,27 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         previous = snapshot;
         if (snapshot.Chat == 0 || sameHistory) return;
         args[0] = LoomValue.From(snapshot.Chat);
-        args[1] = ChatBindings.History(snapshot.History, today).Write(Arena);
+#if DEBUG
+        if (Contents is HistoryPreview)
+            args[1] = historyRows.PublishText(snapshot.History).Write(Arena);
+        else
+#endif
+            args[1] = ChatBindings.History(snapshot.History, today).Write(Arena);
         Send("historyLoaded"u8, args, 2);
     }
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
 #if DEBUG
+    internal unsafe void CheckHistory(int step)
+    {
+        if (Contents is HistoryPreview)
+            Send(step == 0 ? "previewScroll"u8 : "previewSwitch"u8, null, 0);
+    }
+
     internal void PreviewHistory(ChatSnapshot snapshot)
     {
         Set("selected"u8, snapshot.Chat);
-        Set("messaging"u8, true);
+        Set("messaging"u8, Contents is not HistoryPreview);
+        if (Contents is HistoryPreview) Set("detail"u8, true);
         Display(snapshot);
     }
 #endif
@@ -441,6 +472,15 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             worker?.Search(e.Arguments[0].ToText());
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("openHistory"u8) && e.ArgumentCount == 1)
         {
+#if DEBUG
+            if (Contents is HistoryPreview preview)
+            {
+                var snapshot = preview.Select(e.Arguments[0].ToInt64());
+                Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()
+                    .TryEnqueue(() => { if (IsOpen) Display(snapshot); });
+                return;
+            }
+#endif
             previous = null;
             worker?.OpenChat(e.Arguments[0].ToInt64());
         }

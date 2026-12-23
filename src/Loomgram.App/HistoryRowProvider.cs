@@ -1,17 +1,34 @@
+using System;
 using System.Collections.Generic;
 using Loom;
-
 using Loomgram.Telegram;
 using Windows.Foundation;
 
 namespace Loomgram;
 
-using System;
-
 internal sealed class HistoryRowProvider
 {
     private readonly Dictionary<(long Key, long Revision), LoomArgument> rows = new();
 
+#if DEBUG
+    private long revision;
+    private readonly Dictionary<long, MessageRow> pending = new();
+
+    // The preview measures visible rows in Loom, so no estimated height is published.
+    internal LoomArgument PublishText(MessageRow[] messages)
+    {
+        Clear();
+        revision = checked(revision + 1);
+        var descriptors = new LoomArgument[messages.Length];
+        for (int i = 0; i < messages.Length; i++)
+        {
+            long key = messages[i].Id;
+            pending.Add(key, messages[i]);
+            descriptors[i] = LoomArgument.Record(("k", key), ("r", revision), ("id", key));
+        }
+        return LoomArgument.List(descriptors);
+    }
+#endif
 
     internal readonly record struct StatusIcon(
         string Image,
@@ -21,6 +38,9 @@ internal sealed class HistoryRowProvider
     internal void Clear()
     {
         rows.Clear();
+#if DEBUG
+        pending.Clear();
+#endif
     }
 
     internal LoomArgument Set(long key, long revision, double height, LoomArgument value)
@@ -109,8 +129,20 @@ internal sealed class HistoryRowProvider
         if (revision == 0)
             return LoomArgument.None;
 
-        return rows.TryGetValue((key, revision), out var value)
-            ? value
-            : LoomArgument.None;
+        if (rows.TryGetValue((key, revision), out var value)) return value;
+#if DEBUG
+        if (revision == this.revision && pending.Remove(key, out var message))
+        {
+            value = LoomArgument.Record(
+                ("list", true), ("out", message.Mine),
+                ("text", ChatBindings.MessageSpans(message)),
+                ("time", ChatBindings.TimeSpans(message)),
+                ("edit", message.Edited ? ChatBindings.EditSpans() : LoomArgument.None),
+                ("sending", message.Sending));
+            rows[(key, revision)] = value;
+            return value;
+        }
+#endif
+        return LoomArgument.None;
     }
 }

@@ -15,6 +15,8 @@ public partial class App : Application
         window = System.Environment.GetCommandLineArgs() switch
         {
 #if DEBUG
+            [_, "--history-preview"] => HistoryPreview.Open(),
+            [_, "--history-check"] => HistoryPreview.Open(check: true),
             [_, "--photo-preview"] => PhotoPreview.Open(),
             [_, "--auth-preview"] => new LoginWindow(null),
 #endif
