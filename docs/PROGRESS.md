@@ -630,6 +630,17 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   separate Mac history probe now reaches `formatNumber` in
   `chat.history.drawn.reactions.loom:20`. Motion playback is unverified.
 
+- 2026-12-23: Verified 3,179 local reference files against Git blob IDs
+  from the pinned macOS tree. The selected packages and desktop-base
+  include 1,971 Loom files (including tests), 145 Swift files and 1,051
+  SVGs. Indexed 2,201 distinct component names in the ignored snapshot.
+  `ChatLoomTextBubble.swift:1241` returns null for ordinary rows with
+  revision zero. The Rust prelude loader retains components and constants
+  but omits types. Expanding the bar fades from `Prelude.swift` and copying
+  five original type declarations into the isolated page bypassed the
+  `PageSection` error. Compilation stops at `UnsupportedNotice.loom:14`
+  (`pixelCenter`). No runtime or visual verification of the drawn list.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
