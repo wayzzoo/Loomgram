@@ -10,8 +10,10 @@ import "./telegram/icons.loom"
 import "./adapted/chatlist.folders.loom"
 import "./adapted/chatlist.list.loom"
 import "./adapted/SearchFieldFrame.loom"
+import "./adapted/chat.history.metrics.loom"
 import "./adapted/chat.history.text-layout.loom"
 import "./telegram/chat.history.media-layout.loom"
+import "./adapted/chat.history.status.loom"
 import "./adapted/MessageBubbleMask.loom"
 import "./adapted/MediaBubble.loom"
 import "./adapted/ReplyHeader.loom"
@@ -115,28 +117,17 @@ state chats = [
 func wide() = viewport.width >= 680
 func sidebarWidth() = wide() ? 324 : viewport.width
 func sidebarInset() = 10
-func historyMetrics() = [
-    "historyInset": 13, "rowTopOffset": 10, "rowTightTop": 2, "bubblePadding": 11,
-    "bubbleMaxWidth": 450, "avatarColumn": 36, "historyWideWidth": 0,
-    "centeredThreadTailInset": 8, "timestampBottomInset": 6,
-    "timestampBareOverlayInset": 2, "timestampOverlayTrailingOffset": 5,
-    "timestampOverlayBottomOffset": 2, "timestampOverlayMinimumX": 20,
-    "mediaMaxSize": 320, "photoBubbleMinimum": 100, "photoMinimumHeight": 46,
-    "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7,
-    "mediaReactionGap": 4, "bubbleGap": 4, "bubbleGroupGap": 4, "groupWindow": 600
-]
 
 func photoLayout(m) {
     let metrics = historyMetrics()
     let side = max(1, historyWidth() - metrics.historyInset * 2 - 56)
     let size = mediaDimensions(["m": metrics, "width": side, "kind": "photo",
         "size": [m.mw, m.mh], "bubble": true, "caption": false])
-    let stamp = ["stampWidth": (m.stampWidth ?? 0) + 8]
     return mediaRow(["m": metrics, "width": historyWidth(), "incoming": !m.mine,
         "size": [size.width, size.height], "height": (m.stampHeight ?? 0) + 4,
         "avatar": 0, "header": 0, "bottom": 0, "bubble": false, "caption": nil,
         "inside": false, "centered": false, "left": false, "invert": false],
-        ["overlay": stamp, "normal": stamp])
+        m.frames)
 }
 func messageColumn(m) = textColumn(["m": historyMetrics(), "width": historyWidth(), "list": false, "incoming": !m.mine, "vertical": false, "avatar": 0, "wideAvatar": 0, "buttons": 0,"forward": 0,"after": 0,"webpage": nil])
 func messageBody(m, column) = textBody([
@@ -178,12 +169,19 @@ func plainText(m) =
     (m.reply ?? 0) == 0 &&
     (m.file ?? "") == "" &&
     m.spans == nil
-func measuredMessage(row) {
+func measuredMessage(row, read) {
     let plain = plainText(row)
     let width = floor(messageColumn(row).block)
-    return live && width > 0 && (plain || (row.still ?? 0) > 0)
-        ? mergeRecord(row, history.measure(plain ? row.text : "", width, row.at, row.mine, row.edited, row.sending))
-        : row
+    let m = live && width > 0
+        ? mergeRecord(row, history.measure(plain ? row.text : "", width, row.at, row.edited, row.sending)) : row
+    let labels = bubbleStampLabels(["incoming": !m.mine, "read": read, "typing": false, "log": false,
+        "sending": (m.sending ?? "") != "", "failed": m.sending == "messageSendingStateFailed"])
+    let edit = m.edited ? editPart(["height": m.stampHeight, "label": [m.editWidth, m.stampHeight]]) : nil
+    let frames = bubbleStampFrames(["incoming": !m.mine, "leading": edit.lead ?? 0, "height": m.stampHeight,
+        "date": [m.timeWidth, m.stampHeight], "state": labels.sent ? [12, 12] : nil,
+        "read": labels.read ? [12, 12] : nil, "sending": false, "hidesDate": false,
+        "failed": (m.failedWidth ?? 0) > 0 ? [m.failedWidth, m.stampHeight] : nil])
+    return (m.timeWidth ?? 0) > 0 ? [...m, "frames": frames, "editFrame": edit.label, "stampWidth": frames.normal.stampWidth] : m
 }
 func canLayoutText(m) = live && plainText(m) && (m.textWidth ?? 0) > 0 &&
     (m.textHeight ?? 0) > 0 && (m.stampWidth ?? 0) > 0 && (m.lastWidth ?? 0) > 0
@@ -691,8 +689,8 @@ HStack(spacing: 0) {
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
                     for row, i in items key (row.id ?? i) {
-                        let m = measuredMessage(row)
-                        let read = live ? m.id <= current.outbox : i + 1 < count(items)
+                        let read = live ? row.id <= current.outbox : i + 1 < count(items)
+                        let m = measuredMessage(row, read)
                         let neighbors = bubbleNeighbors(items, i, historyMetrics().groupWindow)
                         let photo = (m.still ?? 0) > 0 ? photoLayout(m) : nil
                         let layout = canLayoutText(m) ? messageLayout(m) : nil

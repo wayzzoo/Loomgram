@@ -444,7 +444,7 @@ fn check_message_stamps(view: &mut View, chat: i64) {
             ("measuredAt", Value::Int(450)), ("textWidth", Value::Int(120)),
             ("textHeight", Value::Int(if single { 15 } else { 30 })),
             ("lastWidth", Value::Int(last)), ("singleLine", Value::Bool(single)),
-            ("stampWidth", Value::Int(32)), ("stampHeight", Value::Int(15)),
+            ("timeWidth", Value::Int(29)), ("stampHeight", Value::Int(15)),
         ]);
         let time = 5.1 + 0.2 * n as f64;
         assert!(view.send("historyLoaded", &[Value::Int(chat), Value::list(vec![row])]));
@@ -465,7 +465,10 @@ fn check_message_stamps(view: &mut View, chat: i64) {
             }
         }
         let body = view.corners(text.expect("body"), time).unwrap()[0];
-        let meta = view.corners(stamp.expect("timestamp frame"), time).unwrap()[0];
+        let frame = view.corners(stamp.expect("timestamp frame"), time).unwrap();
+        let meta = frame[0];
+        let width = frame.iter().map(|p| p.0 - meta.0).fold(0., f64::max);
+        assert!((width - 32.).abs() < 1., "status width={width}");
         let Value::Record(g) = state(view, "historyGeometry") else { panic!() };
         let left = g.get("rootX").unwrap().as_finite_double().unwrap();
         // historyInset + tail + bubblePadding

@@ -22,8 +22,13 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
 - 2026-12-23: `chat.history.media-layout.loom` and the functions in
   `../adapted/chat.history.text-layout.loom` come from
-  `packages/ChatUI/Sources/ChatUI/Loom`. The host supplies measurements
-  and the relevant constants from `chat.history.metrics.loom`.
+  `packages/ChatUI/Sources/ChatUI/Loom`. `chat.history.poll-layout.loom`
+  is an unchanged dependency of `chat.history.status.loom`. `node
+  tools/history.mjs` extracts the entire row record and pure planning
+  functions from the pinned metrics and status pages in `tools/telegram`.
+  It omits three unsupported localization and compact-number functions.
+  The static metadata branch of `chat.history.drawn.bubble.loom` uses
+  the original mark canvases in `../adapted/MessageBubbleMask.loom`.
 - `../adapted/MediaBubble.loom` specializes the `c.still` branch of
   `skins/desktop-base/components/MediaBubble.loom` to one cell. Loom
   `Image` reads TDLib previews through the Windows presenter. The static
@@ -123,4 +128,4 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   resolves its standard iOS tail's `destinationOut` ellipse against the
   original path and rectangle at build preparation time. `message-tail.loom`
   contains the resulting arc and quadratic segments. Neighbors are inferred
-  from sender, day and a local ten-minute cutoff.
+  from sender, day and the original `groupWindow` cutoff.

@@ -18,6 +18,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 - Restore the six-point tail inset and use the Telegram macOS curve at
   the end of each message group.
+- Position timestamps, edit labels and delivery marks with Telegram
+  macOS status frames, preserving both original 12-point icon canvases.
 - Remove the extra frame around photo previews and show the time and
   read marks over photos without a caption below.
 - Keep consistent padding within message groups and move timestamps below

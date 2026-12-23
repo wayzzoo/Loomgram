@@ -21,8 +21,42 @@ component MessageMetaText(spans) {
 }
 
 component MessageStamp(m, read, checks, mutedInk, overlay = false) {
+    ZStack {
+        StampContent(m: m, read: read, checks: checks, mutedInk: mutedInk, overlay: overlay)
+    }
+}
+
+component StampContent(m, read, checks, mutedInk, overlay) {
+    let ink = overlay ? "#fff" : m.mine ? "#448754|#a0d5ff" : mutedInk
+    if m.frames != nil {
+        let b = overlay ? m.frames.overlay : m.frames.normal
+        ZStack(alignment: .topLeading) {
+            MessageMetaText(spans: [["text": m.at, "size": 11, "color": ink]])
+                .lineLimit(1).offset(x: b.date.x, y: b.date.y)
+            if m.editFrame != nil {
+                MessageMetaText(spans: [["text": "изм.", "size": 11, "color": ink]])
+                    .lineLimit(1).offset(x: m.editFrame.x, y: m.editFrame.y)
+            }
+            if b.state != nil {
+                Path("M0 0 M12 12 " + pathMessageCheckMark1()).fill(ink)
+                    .frame(width: b.state.w, height: b.state.h).offset(x: b.state.x, y: b.state.y)
+            }
+            if b.read != nil {
+                Path("M0 0 M12 12 " + pathMessageCheckmark2()).fill(ink)
+                    .frame(width: b.read.w, height: b.read.h).offset(x: b.read.x, y: b.read.y)
+            }
+            if b.failed != nil {
+                Text("Не отправлено").font(size: 11).color(overlay ? "#fff" : .text)
+                    .lineLimit(1).offset(x: b.failed.x, y: b.failed.y)
+            }
+        }.frame(width: b.width, height: m.stampHeight)
+    } else {
+        UnmeasuredStamp(m: m, read: read, checks: checks, ink: ink, overlay: overlay)
+    }
+}
+
+component UnmeasuredStamp(m, read, checks, ink, overlay) {
     HStack(spacing: 4, alignment: .center) {
-        let ink = overlay ? "#fff" : m.mine ? "#448754|#a0d5ff" : mutedInk
         if m.edited == true {
             MessageMetaText(spans: [["text": "изм.", "size": 11, "color": ink]]).lineLimit(1)
         }

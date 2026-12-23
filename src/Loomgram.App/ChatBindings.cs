@@ -98,24 +98,6 @@ internal static class ChatBindings
     }
 
 
-    private static (double Width, double Height) MeasureStamp(
-        TextBlock label, string time, bool edited, bool mine, string sending)
-    {
-        var size = MeasureMessage(label, time, double.PositiveInfinity);
-
-        double width = size.Width;
-
-        if (edited)
-            width += MeasureMessage(label, "изм.", double.PositiveInfinity).Width + 4;
-
-        if (mine && sending == "")
-            width += 16 + 4;
-
-        if (sending == "messageSendingStateFailed")
-            width += MeasureMessage(label, "Не отправлено", double.PositiveInfinity).Width + 4;
-
-        return (width, Math.Max(size.Height, 12));
-    }
     private static TextBlock CreateStampLabel()
     {
         return new TextBlock
@@ -190,7 +172,7 @@ internal static class ChatBindings
     // Called synchronously by the lazy Loom list on the window thread.
     internal sealed class Measurements
     {
-        private readonly record struct Key(string Body, double Width, string Time, bool Mine, bool Edited, string Sending);
+        private readonly record struct Key(string Body, double Width, string Time, bool Edited, string Sending);
         private readonly Dictionary<Key, LoomArgument> rows = new();
         private readonly Queue<Key> order = new();
         private TextBlock text;
@@ -205,14 +187,18 @@ internal static class ChatBindings
 
         internal LoomArgument Measure(LoomArguments args)
         {
-            if (args.Count != 6) return default;
+            if (args.Count != 5) return default;
             var key = new Key(args[0].ToText() ?? "", args[1].ToDouble(), args[2].ToText() ?? "",
-                args[3].ToBoolean(), args[4].ToBoolean(), args[5].ToText() ?? "");
+                args[3].ToBoolean(), args[4].ToText() ?? "");
             if (!double.IsFinite(key.Width) || key.Width <= 0) return default;
             if (rows.TryGetValue(key, out var cached)) return cached;
             try
             {
-                var stamp = MeasureStamp(time ??= CreateStampLabel(), key.Time, key.Edited, key.Mine, key.Sending);
+                time ??= CreateStampLabel();
+                var stamp = MeasureMessage(time, key.Time, double.PositiveInfinity);
+                double edit = key.Edited ? MeasureMessage(time, "изм.", double.PositiveInfinity).Width : 0;
+                double failed = key.Sending == "messageSendingStateFailed"
+                    ? MeasureMessage(time, "Не отправлено", double.PositiveInfinity).Width : 0;
                 (double Width, double Height) size = default;
                 (double Width, bool Single) last = default;
                 if (key.Body.Length > 0)
@@ -224,7 +210,8 @@ internal static class ChatBindings
                 var result = LoomArgument.Record(
                     ("textWidth", size.Width), ("textHeight", size.Height),
                     ("lastWidth", last.Width), ("singleLine", last.Single),
-                    ("stampWidth", stamp.Width), ("stampHeight", stamp.Height));
+                    ("timeWidth", stamp.Width), ("stampHeight", Math.Max(stamp.Height, 12)),
+                    ("editWidth", edit), ("failedWidth", failed));
                 if (order.Count >= 256) rows.Remove(order.Dequeue());
                 order.Enqueue(key);
                 rows.Add(key, result);

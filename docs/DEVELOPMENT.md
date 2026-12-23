@@ -42,7 +42,7 @@ chat modules for the viewer only, from the project root:
 $page = [IO.File]::ReadAllText("$pwd\ui\screens\chats.loom")
 # The standalone viewer has no WinUI text measurement callback. Only
 # the offline fixture uses this path; live history requires the app.
-$page = $page.Replace('import history', '').Replace('history.measure(plain ? row.text : "", width, row.at, row.mine, row.edited, row.sending)', 'nil')
+$page = $page.Replace('import history', '').Replace('history.measure(plain ? row.text : "", width, row.at, row.edited, row.sending)', 'nil')
 $modules = (Get-ChildItem ui/screens/telegram/*.loom,ui/screens/adapted/*.loom | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
 $flat = ($page -replace 'import "[^"]+"','').Replace('state viewport', (($modules -replace 'import "[^"]+"','') + "`nstate viewport"))
 [IO.File]::WriteAllText("$pwd\artifacts\chats-viewer.loom", $flat)

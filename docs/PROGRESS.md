@@ -574,6 +574,20 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   excluding that reference and restoring a missing fixture variable fixed
   the harness. No user profile was opened.
 
+- 2026-12-23: Imported the complete `row` metrics record (including the
+  600-second group window), poll geometry dependency and 31 of 34 pure
+  functions from the pinned Mac history status page. The unmodified page
+  stops at `formatCompactNumber` on line 42. The generator excludes
+  commentsOverlayLook, channelLabels and commentsTexts (localization and
+  number formatting). Page event wrappers are unnecessary in the list.
+  `bubbleStampLabels`, `editPart` and `bubbleStampFrames` now determine
+  delivery, edit and time positions. The sending clock, animated mark
+  transitions, channel metadata and full drawn-row host remain unavailable.
+  Restored direct layout imports and a framed stamp root after compiler
+  diagnostics. All nine runtime tests passed, including a 29 DIP time
+  producing a 32 DIP incoming stamp. The synthetic WinUI run measured 36
+  initial rows out of 2,080. The native capture still returned blank.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
