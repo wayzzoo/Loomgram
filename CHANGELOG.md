@@ -5,6 +5,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+## [0.0.6-alpha] - 2026-12-23
+
 ### Added
 
 - Browse archived chats from All Chats. Press Escape or select Chats again

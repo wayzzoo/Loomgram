@@ -5,12 +5,12 @@ powered by [Loom](https://github.com/TelegramMessenger/loom-rs) and inspired by 
 
 *In development.*
 
-## What's new in 0.0.5-alpha
+## What's new in 0.0.6-alpha
 
-- Browse recent calls and see your account in Settings.
-- See pins, muted chats, delivery checks and draft previews in the chat list.
-- Find messages by day in conversation history.
-- Switch tabs with Ctrl+1–4 and search chats with Ctrl+F.
+- Browse archived chats and switch folders with Ctrl+Page Up/Down.
+- Restore single-line cloud drafts without overwriting local edits.
+- See formatted text, edit indicators and video covers.
+- Follow replies into older history in the same chat.
 
 [Full changelog](CHANGELOG.md)
 
@@ -21,11 +21,11 @@ Loomgram — неофициальный нативный клиент Telegram �
 
 *В разработке.*
 
-## Что нового в 0.0.5-alpha
+## Что нового в 0.0.6-alpha
 
-- Журнал звонков и карточка аккаунта в настройках.
-- Значки закрепления, отключённых уведомлений и доставки, превью черновиков.
-- Разделители дат в переписке.
-- Переключение вкладок по Ctrl+1–4 и поиск чатов по Ctrl+F.
+- Просмотр архива и переключение папок по Ctrl+Page Up/Down.
+- Восстановление однострочных облачных черновиков с сохранением локальных правок.
+- Форматирование текста, отметки редактирования и обложки видео.
+- Переход по ответу к более ранним сообщениям в том же чате.
 
 [Полная история изменений](CHANGELOG.md)
