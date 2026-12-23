@@ -117,6 +117,10 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - `SearchFieldFrame` uses a plain native editor and the transformed
   `Icon_SearchField.svg` path in `search-icon.loom`. `SidebarPanel` supplies
   the 20-point corner reference. `MessageBubbleMask` uses the standard
-  16/8 radii from `TelegramTheme/ChatMessageBubbleImages.swift`. The tail
-  approximates the original ellipse subtraction with a filled vector path;
-  neighbors are inferred from sender, day and a local ten-minute cutoff.
+  16/8 radii from `TelegramTheme/ChatMessageBubbleImages.swift`. The original
+  `skins/desktop-base/components/MessageBubbleMask.loom` is preserved in
+  `tools/telegram` under the same license. `node tools/message-tail.mjs`
+  resolves its standard iOS tail's `destinationOut` ellipse against the
+  original path and rectangle at build preparation time. `message-tail.loom`
+  contains the resulting arc and quadratic segments. Neighbors are inferred
+  from sender, day and a local ten-minute cutoff.

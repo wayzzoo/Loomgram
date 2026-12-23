@@ -551,6 +551,16 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   store tests passed (69,392 managed bytes for 20 presence updates over
   2,080 messages; this excludes view measurement and rendering).
 
+- 2026-12-23: `node tools/message-tail.mjs` intersects the original mask's
+  two quadratic curves with its rectangle and destination-out ellipse for
+  the standard 16 DIP radius. Both inputs and the generated vector are
+  tracked. The six-point tail slot is now outside the body instead of
+  disappearing from the row. Nine runtime tests passed, including a new
+  incoming body offset assertion (13 + 6 + 11 DIP). PrintWindow returned
+  solid client areas for both this build and the preceding control page;
+  final antialiasing and edge alignment still need a native comparison.
+  The GNU-only Rust installation cannot rebuild the MSVC presenter here.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

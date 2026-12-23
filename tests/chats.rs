@@ -464,8 +464,13 @@ fn check_message_stamps(view: &mut View, chat: i64) {
                 }
             }
         }
-        let mut y = |id| view.corners(id, time).unwrap()[0].1;
-        let delta = y(stamp.expect("timestamp frame")) - y(text.expect("body"));
+        let body = view.corners(text.expect("body"), time).unwrap()[0];
+        let meta = view.corners(stamp.expect("timestamp frame"), time).unwrap()[0];
+        let Value::Record(g) = state(view, "historyGeometry") else { panic!() };
+        let left = g.get("rootX").unwrap().as_finite_double().unwrap();
+        // historyInset + tail + bubblePadding
+        assert!((body.0 - left - 30.).abs() < 1., "body={body:?}, left={left}");
+        let delta = meta.1 - body.1;
         assert!((delta - expected).abs() < 1., "case {n}: {delta}");
     }
 }
