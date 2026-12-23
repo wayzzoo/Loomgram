@@ -514,22 +514,40 @@ on pickedFile(chat, filename) {
     if !live && chat >= 0 && chat < count(chats) { chats[chat].attachment = filename }
 }
 
+func openArchive() {
+    if !live || archive || first(remoteFolders, f => f.listId == 0)?.hasArchive != true { return }
+    if mainTab != "chats" {
+        mainTab = "chats"
+        emit("sidebarTab", "chats")
+    }
+    detail = false
+    archive = true
+    emit("openFolder", -2)
+}
+
 on shortcut(command) {
     jumpTarget = 0
+    if command == "archive" {
+        openArchive()
+        return
+    }
     if command == "previousFolder" || command == "nextFolder" {
         if mainTab != "chats" || !live || count(remoteFolders) == 0 { return }
         if archive { archive = false } else {
-            folder = (folder + count(remoteFolders) + (command == "nextFolder" ? 1 : -1)) % count(remoteFolders)
+            let target = folder + (command == "nextFolder" ? 1 : -1)
+            if target < 0 || target >= count(remoteFolders) { return }
+            folder = target
         }
         detail = false
         emit("openFolder", wantedList())
         return
     }
-    if command == "previousChat" || command == "nextChat" {
+    if contains(["previousChat", "nextChat", "firstChat", "lastChat"], command) {
         if mainTab != "chats" { return }
         let rows = visibleChats()
         let current = indexOf(map(rows, c => c.id), selected)
-        let next = current < 0 ? 0 : current + (command == "nextChat" ? 1 : -1)
+        let next = command == "firstChat" ? 0 : command == "lastChat" ? count(rows) - 1
+            : current < 0 ? 0 : current + (command == "nextChat" ? 1 : -1)
         if next >= 0 && next < count(rows) {
             openChat(rows[next].id)
             scroll.to("chatRows", next, "nearest", false)
@@ -654,7 +672,7 @@ HStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 0) {
                     if showArchive {
-                        ArchiveCollapsed(title: "Архив").onTap { archive = true; emit("openFolder", -2) }.id("archive")
+                        ArchiveCollapsed(title: "Архив").onTap { openArchive() }.id("archive")
                     }
                     List(spacing: 0) {
                         for c, i in rows key c.id {

@@ -588,6 +588,16 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   producing a 32 DIP incoming stamp. The synthetic WinUI run measured 36
   initial rows out of 2,080. The native capture still returned blank.
 
+- 2026-12-23: Imported 11 navigation bindings from Unigram's pinned
+  `InitializeDefault` data and mapped the supported chat and folder
+  commands to the WinUI host. No UWP assembly or user shortcut file is
+  loaded. The archive action shares the click path. All nine runtime
+  scenarios passed, including ranked search order, boundary selection,
+  folder bounds and archive navigation. Debug x64 built with five PRI249
+  resource qualifier warnings including POLL-LAYOUT. The synthetic window
+  responded but PrintWindow returned black. Hardware keys, IME handling
+  and real-account behavior remain unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

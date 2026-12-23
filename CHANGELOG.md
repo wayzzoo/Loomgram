@@ -5,8 +5,15 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Added
+
+- Use Ctrl+E or Ctrl+Shift+F to search chats, Ctrl+9 to open the archive
+  and Ctrl+Alt+Home/End to select the first or last loaded chat.
+
 ### Changed
 
+- Ctrl+Page Up/Down now moves between chats. Ctrl+Shift+Up/Down moves
+  between folders and stops at the ends, following Unigram.
 - Measure text when the chat list builds a message row. Resizing no longer
   sends the entire history to Loom a second time.
 - Split the chat header into a title and a separate group of call, search

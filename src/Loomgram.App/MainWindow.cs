@@ -56,10 +56,8 @@ internal sealed partial class MainWindow : Window
         AddShortcut(Windows.System.VirtualKey.Number3, "chats");
         AddShortcut(Windows.System.VirtualKey.Number4, "settings");
         AddShortcut(Windows.System.VirtualKey.End, "latest");
-        AddShortcut(Windows.System.VirtualKey.PageUp, "previousFolder");
-        AddShortcut(Windows.System.VirtualKey.PageDown, "nextFolder");
-        AddShortcut(Windows.System.VirtualKey.Up, "previousChat", Windows.System.VirtualKeyModifiers.Menu);
-        AddShortcut(Windows.System.VirtualKey.Down, "nextChat", Windows.System.VirtualKeyModifiers.Menu);
+        foreach (var binding in ChatShortcuts.Defaults)
+            AddShortcut(binding.Key, binding.Command, binding.Modifiers);
         root.PointerWheelChanged += (_, args) =>
         {
             if (!page.IsOpen || args.KeyModifiers != Windows.System.VirtualKeyModifiers.None) return;

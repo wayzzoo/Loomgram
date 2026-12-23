@@ -159,6 +159,10 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     assert!(view.send("shortcut", &[Value::string("nextChat")]));
     view.update(8.);
     assert_eq!(state(&view, "selected"), &Value::Int(30));
+    for (command, expected) in [("lastChat", 10), ("nextChat", 10), ("firstChat", 20)] {
+        assert!(view.send("shortcut", &[Value::string(command)]));
+        assert_eq!(state(&view, "selected"), &Value::Int(expected));
+    }
     assert!(view.send("shortcut", &[Value::string("nextFolder")]));
     view.update(9.);
     assert_eq!(state(&view, "folder"), &Value::Int(2));
@@ -166,8 +170,13 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     view.update(10.);
     assert_eq!(state(&view, "query"), &Value::string(""));
     assert!(!view.tap("chat-30"));
+    assert!(view.send("shortcut", &[Value::string("nextFolder")]));
+    assert_eq!(state(&view, "folder"), &Value::Int(2));
     assert!(view.send("shortcut", &[Value::string("previousFolder")]));
     assert_eq!(state(&view, "folder"), &Value::Int(1));
+    assert!(view.send("shortcut", &[Value::string("archive")]));
+    assert_eq!(state(&view, "archive"), &Value::Bool(true));
+    assert_eq!(state(&view, "detail"), &Value::Bool(false));
 }
 
 #[test]
