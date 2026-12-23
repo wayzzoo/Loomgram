@@ -21,7 +21,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     {
         ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
             Chat(103, "Фотографии", 3), Chat(104, "Видео", 2),
-            Chat(105, "Тестовая группа", 8) with { Group = true }, Chat(106, "Аудио", 1)];
+            Chat(105, "Тестовая группа", 8) with { Group = true }, Chat(106, "Аудио", 1),
+            Chat(107, "Альбомы", 2)];
         snapshot = new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, chats, 0,
             [], [], 0, "", [], new CallPage([], true, false, false), null, 0);
     }
@@ -52,6 +53,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             (104, 1) => "Видео",
             (104, 2) => "Видеосообщение",
             (106, _) => "Тестовая запись",
+            (107, 1) => "Две фотографии",
+            (107, 2) => "Четыре фотографии",
             (_, 77) => "Проверим, как ведёт себя длинное сообщение при изменении ширины окна. " +
                 "Время и галочки должны оставаться справа, а текст — переноситься на следующую строку.",
             (_, 78) => "Вижу две галочки.",
@@ -63,7 +66,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             new DateTimeOffset(DateTime.Today).AddHours(10);
         return new MessageRow(id, text, start.AddMinutes(id),
             mine, mine ? 1 : chat == 105 ? 10 + id % 4 : chat,
-            chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) : null,
+            chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) :
+                chat == 107 ? new Still(1, 200, 150, text, false) : null,
             false, "", chat == 101 && id == 79 ? 12 : 0, Author: author, Edited: id % 10 == 9,
             UnreadStart: chat == 101 && id == 77,
             Playback: chat == 106 ? new PlaybackInfo(PlaybackKind.Audio, 4, 8, 0, 0) : chat != 104 ? null : id == 1

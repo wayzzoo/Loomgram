@@ -3,6 +3,13 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-24: `tools/album-grid.mjs` ports the geometry and corner flags
+  from `packages/ChatCore/Sources/ChatCore/ChatAlbumGrid.swift`.
+  `tests/album-grid.mjs` adapts `ChatCoreTests/ChatAlbumGridTests.swift`.
+  `tools/history-preview.mjs` extracts list-mode branches from ChatUI
+  `chat.history.*`, LoomTelegram `families/chat.loom` and `prelude.loom`,
+  desktop-base `VideoMessageFrame`, and TelegramTheme check and music SVGs.
+  See [preview scope](../../../docs/HISTORY_PREVIEW.md) for omissions.
 - 2026-12-23: `node tools/sidebar-icons.mjs` extracts the painted paths
   and clip silhouettes from `Icon_ChatListPinned`, `Icon_DialogMute`,
   `Icon_CallOutgoing` and `Icon_CreatePhoneCall` under `tabs/`, applying

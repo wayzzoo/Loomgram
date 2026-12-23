@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {cpSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
+import {albumGrid} from './album-grid.mjs'
 
 // Generate a separate Debug page. Never overwrite the client's chats.loomp.
 const pin = '63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63'
@@ -61,7 +62,7 @@ const components = [
   lines(family, 1023, 1024), '        if c.img {',
   lines(family, 1025).replace('.preventsCapture(c.pc)', ''), '        }',
   lines(family, 1027, 1029), lines(family, 1056, 1059),
-  lines(family, 1072, 1073), lines(family, 1080, 1086).replace('in b.cells', 'in slice(b.cells, 0, 1)'),
+  lines(family, 1072, 1073), lines(family, 1080, 1086).replace('in b.cells', 'in slice(b.cells, 0, 10)'),
   lines(family, 1105, 1114).replaceAll('.aboveNatives(b.widget != null)', '')
     .replace('in b.parts', 'in slice(b.parts, 0, 2)').replace('in b.marks', 'in slice(b.marks, 0, 2)'),
   lines(family, 1119, 1120),
@@ -72,7 +73,19 @@ const components = [
   lines(family, 1538, 1539)
 ]
 writeFileSync(`${dir}/drawn.loom`, components.join('\n') + '\n')
+// Use the pinned test viewport. Keep cell coordinates relative to the list row.
+const albums = [2, 4].map(count => {
+  const grid = albumGrid(Array.from({length: count}, () => [200, 150]), 302, 300, 2, 2)
+  const cells = grid.cells.map(({x, y, w, h}, k) => {
+    const scale = Math.max(w / 200, h / 150)
+    const iw = 200 * scale, ih = 150 * scale
+    return `["k": ${k}, "img": "preview-photo", "x": ${x}, "y": ${y}, "w": ${w}, "h": ${h},
+      "iw": ${iw}, "ih": ${ih}, "ix": ${(w-iw)/2}, "iy": ${(h-ih)/2}]`
+  })
+  return `["width": ${grid.width}, "height": ${grid.height}, "cells": [${cells.join(',')}]]`
+})
 const adapter = `state previewBars = ""
+let previewAlbums = [${albums.join(',')}]
 state previewSeconds = 0
 func previewChrome(source, m, layout) {
     let metrics = historyMetrics()
@@ -103,7 +116,10 @@ func previewReply(source, m, layout, target) {
 }
 func previewMedia(source, m, layout, b) {
     let metrics = historyMetrics()
-    let size = mediaDimensions(["m": metrics, "width": messageColumn(m).block,
+    let album = selected == 107 ? previewAlbums[m.id - 1] : nil
+    let factor = album ? min(1, max(1, messageColumn(m).block) / album.width) : 1
+    let size = album ? ["width": album.width * factor, "height": album.height * factor] :
+        mediaDimensions(["m": metrics, "width": messageColumn(m).block,
         "size": [source.width, source.height], "kind": source.kind, "video": source.kind == "video",
         "bubble": false, "caption": m.text != "", "captionWidth": m.textWidth])
     let label = history.measure(m.text, max(1, floor(size.width)), m.at, false, "")
@@ -132,7 +148,10 @@ func previewMedia(source, m, layout, b) {
             "du": [["text": previewBars == "" ? "0:08" : "0:0" + str(previewSeconds) + " / 0:08",
                 "size": 13, "color": muted()]]],
         "round": ["player": "round", "id": m.id, "cw": cell.w, "ch": cell.h, "cx": cell.x, "cy": cell.y],
-        "cells": source.kind == "round" || source.kind == "music" ? [] : [[...cell, "k": "fixture",
+        "cells": album ? map(album.cells, c => [...c, "x": cell.x + c.x * factor, "y": cell.y + c.y * factor,
+            "w": c.w * factor, "h": c.h * factor, "iw": c.iw * factor, "ih": c.ih * factor,
+            "ix": c.ix * factor, "iy": c.iy * factor]) :
+            source.kind == "round" || source.kind == "music" ? [] : [[...cell, "k": "fixture",
             "img": source.kind == "photo" ? "preview-photo" : nil,
             "iw": iw, "ih": ih, "ix": (cell.w - iw) / 2, "iy": (cell.h - ih) / 2,
             "still": cell.w == iw && cell.h == ih && source.kind == "photo",

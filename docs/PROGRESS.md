@@ -1,5 +1,11 @@
 # Progress — 2026-12-24
 
+- `node tests/album-grid.mjs` matched all 13 upstream grid cases including
+  per-cell corner flags and pixel rounding. Debug x64 and the preview
+  contract passed without warnings. `albums.png` shows two and four
+  repeated synthetic images with aspect-fill crops and captions. This is
+  generation-time geometry; no TDLib album grouping or live grid reflow.
+
 - Debug x64 and the audio preview compiled without warnings. The native
   `audio.png` sequence shows the local `MusicFile` glyph, animated bars,
   a pause at 0:01, a scripted seek to 0:05 and playback through 0:07.

@@ -42,9 +42,14 @@ bar periods use `ChatLoomDrawnAudio.barDuration` for stable ID 1.
 The album glyph and placement follow `Appearance.swift` with the preview
 accent. This does not enable voice notes, recording or audible playback.
 
-The preview accepts only the plain list branches for a single image,
-video or circular message. It omits protected content, spoilers, album
-cells, the progress ring, transport overlays and non-circular mask shapes.
+`--album-preview` opens two synthetic albums with two and four images.
+`node tests/album-grid.mjs` compares the fixture generator with all 13
+cases from `ChatAlbumGridTests.swift`. The generator fixes the grid at
+the upstream test size and scales down for narrow windows. Runtime album
+grouping, adaptive reflow and outer corner masks remain unavailable.
+
+The preview omits protected content, spoilers, the progress ring,
+transport overlays and non-circular mask shapes.
 The host retains decoded fixture bitmaps until the window closes and drops
 video players when the presenter releases their slots.
 

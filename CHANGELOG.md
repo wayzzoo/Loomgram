@@ -15,6 +15,7 @@ Dates mark development milestones. Tags do not imply a public binary release.
   senders in the drawn history preview.
 - Preview a local audio track with playback bars, pause and a scripted
   seek in Debug builds.
+- Show two- and four-image albums in the Debug history preview.
 
 - Show the Telegram macOS unread separator at the first unread incoming
   message once the history reaches the opening read boundary.
