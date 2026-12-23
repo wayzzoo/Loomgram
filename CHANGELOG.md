@@ -12,6 +12,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Measure folder titles with the bundled Open Sans font to prevent
+  premature ellipses beside unread counts.
 - Align the Calls title offset to whole physical pixels to avoid blurry text
   at common Windows display scales.
 

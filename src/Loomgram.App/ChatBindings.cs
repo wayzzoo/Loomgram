@@ -28,12 +28,18 @@ internal static class ChatBindings
 
     internal static LoomArgument Folder(FolderRow folder)
     {
-        var label = new TextBlock { FontSize = 13, FontFamily = new FontFamily("Open Sans, Segoe UI"), Text = folder.Title };
+        var label = new TextBlock
+        {
+            FontSize = 13,
+            FontFamily = new FontFamily("ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
+            IsTextScaleFactorEnabled = false,
+            Text = folder.Title
+        };
         label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         string count = folder.Unread == 0 ? "" : folder.Unread.ToString(CultureInfo.InvariantCulture);
         return LoomArgument.Record(("id", folder.Id.ToString(CultureInfo.InvariantCulture)), ("listId", (long)folder.Id),
             ("title", folder.Title), ("hasArchive", folder.HasArchive),
-            ("titleWidth", Math.Ceiling(label.DesiredSize.Width)), ("titleHeight", 16L),
+            ("titleWidth", Math.Ceiling(label.DesiredSize.Width) + 1), ("titleHeight", 16L),
             ("badgeText", count), ("badgeWidth", count == "" ? 0L : Math.Max(20L, 8L * count.Length + 8)),
             ("badgeHeight", 20L));
     }

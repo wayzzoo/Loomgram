@@ -508,6 +508,17 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   single-line and wrapped text with timestamps at the local display scale.
   Live captions, other scales and hosted packaging remain unverified.
 
+- 2026-12-23: Folder title measurement now uses the packaged Open Sans
+  collection at Loom's fixed 13 DIP with 1 DIP rounding allowance.
+  Corrected a fixture encoding error and confirmed three intact labels
+  with Cyrillic, Latin, emoji and three-digit badges in a synthetic WinUI
+  capture. dev-layout built with two known PRI249 warnings. Other scales
+  and real folders remain unverified.
+  For the chat port, ChatUI/chat.header.part.title.loom defines HeaderTitle.
+  The pinned prelude Wallpaper uses gradient type "wallpaper"; drawing.rs
+  falls through to linear and ignores pattern data. Server backgrounds
+  need TDLib chat/default background bindings and renderer support.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
