@@ -5,6 +5,10 @@ using System.IO;
 using Loom;
 using Loomgram.Telegram;
 using SkiaSharp;
+using Microsoft.UI.Xaml.Controls;
+using Windows.Media.Editing;
+using Windows.Media.Playback;
+using Colors = Microsoft.UI.Colors;
 
 namespace Loomgram;
 
@@ -15,18 +19,19 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
 
     private HistoryPreview()
     {
-        ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6)];
+        ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
+            Chat(103, "Фотографии", 3), Chat(104, "Видео", 2)];
         snapshot = new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, chats, 0,
             [], [], 0, "", [], new CallPage([], true, false, false), null, 0);
     }
 
-    internal static MainWindow Open(bool check = false)
+    internal static MainWindow Open(bool check = false, bool media = false, bool video = false)
     {
         var fixture = new HistoryPreview();
         var window = new MainWindow(preview: fixture);
         window.Display(fixture.snapshot);
-        window.PreviewHistory(fixture.Select(101));
-        if (check) window.CheckHistory();
+        window.PreviewHistory(fixture.Select(video ? 104 : media ? 103 : 101));
+        if (check) window.CheckHistory(video);
         return window;
     }
 
@@ -39,6 +44,11 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
         string text = (chat, id) switch
         {
             (102, _) => $"Второй диалог · {id}",
+            (103, 1) => "Фото",
+            (103, 2) => "Подпись над изображением",
+            (103, 3) => "Подпись под изображением",
+            (104, 1) => "Видео",
+            (104, 2) => "Видеосообщение",
             (_, 77) => "Проверим, как ведёт себя длинное сообщение при изменении ширины окна. " +
                 "Время и галочки должны оставаться справа, а текст — переноситься на следующую строку.",
             (_, 78) => "Вижу две галочки.",
@@ -47,7 +57,10 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             _ => $"Строка {id} · " + (mine ? "Исходящее сообщение" : "Входящее сообщение")
         };
         return new MessageRow(id, text, new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero).AddMinutes(id),
-            mine, mine ? 1 : chat, null, false, "", 0, Edited: id % 10 == 9);
+            mine, mine ? 1 : chat, chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) : null,
+            false, "", 0, Edited: id % 10 == 9, Playback: chat != 104 ? null : id == 1
+                ? new PlaybackInfo(PlaybackKind.Video, 2, 3, 320, 180)
+                : new PlaybackInfo(PlaybackKind.Round, 3, 3, 240, 240));
     }
 
     internal ChatSnapshot Select(long id)
@@ -62,9 +75,16 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     public unsafe bool TryImage(ReadOnlySpan<byte> name, out LoomPixels pixels)
     {
         pixels = default;
-        string key = name.SequenceEqual("chatReadMarkOutBubble1"u8) ? "check1" :
+        string key = name.SequenceEqual("preview-photo"u8) ? "photo" :
+            name.SequenceEqual("chatReadMarkOutBubble1"u8) ? "check1" :
             name.SequenceEqual("chatReadMarkOutBubble2"u8) ? "check2" : null;
         if (key == null) return false;
+        if (key == "photo" && !images.ContainsKey(key))
+        {
+            using var decoded = SKBitmap.Decode(Path.Combine(AppContext.BaseDirectory, "preview-photo.png"));
+            if (decoded == null) return false;
+            images.Add(key, decoded.Copy(SKColorType.Bgra8888));
+        }
         if (!images.TryGetValue(key, out var bitmap))
         {
             string data = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, key + ".path"));
@@ -83,14 +103,101 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
         return true;
     }
 
-    public unsafe nint Make(LoomView view, LoomItem* item) => 0;
-    public unsafe bool Change(LoomView view, LoomItem* item) => false;
-    public void Drop(LoomView view, ulong item) { }
-    public void Playable(LoomView view, ulong item, bool playable) { }
+    private readonly Dictionary<ulong, Clip> clips = new();
+
+    private sealed class Clip : IDisposable
+    {
+        private readonly MediaComposition composition = new();
+        internal readonly MediaPlayer Player = new() { IsMuted = true, IsLoopingEnabled = true };
+        internal readonly MediaPlayerElement Surface = new() { AreTransportControlsEnabled = false,
+            Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill, IsHitTestVisible = false };
+        internal readonly string Name;
+        internal readonly Grid Host = new() { IsHitTestVisible = false };
+        internal bool Paused;
+        internal bool Visible;
+
+        internal Clip(string name)
+        {
+            Name = name;
+            Host.Children.Add(Surface);
+            if (name == "round")
+                Host.SizeChanged += (_, e) => Host.CornerRadius =
+                    new Microsoft.UI.Xaml.CornerRadius(Math.Min(e.NewSize.Width, e.NewSize.Height) / 2);
+            foreach (var color in new[] { Colors.CornflowerBlue, Colors.OrangeRed, Colors.SeaGreen })
+                composition.Clips.Add(MediaClip.CreateFromColor(color, TimeSpan.FromSeconds(1)));
+            Player.Source = Windows.Media.Core.MediaSource.CreateFromMediaStreamSource(
+                composition.GeneratePreviewMediaStreamSource(320, 180));
+            Surface.SetMediaPlayer(Player);
+        }
+
+        public void Dispose()
+        {
+            Surface.SetMediaPlayer(null);
+            Player.Dispose();
+        }
+    }
+
+    public unsafe nint Make(LoomView view, LoomItem* item)
+    {
+        if (item->Content == null) return 0;
+        var name = item->Content->Name.ToString();
+        if (name is not ("video" or "round")) return 0;
+        try
+        {
+            var clip = new Clip(name);
+            clips.Add(item->Id, clip);
+            return LoomView.ToNative(clip.Host);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Preview media unavailable: {ex.HResult}");
+            return 0;
+        }
+    }
+
+    public unsafe bool Change(LoomView view, LoomItem* item) => item->Content != null &&
+        clips.TryGetValue(item->Id, out var clip) && clip.Name == item->Content->Name.ToString();
+
+    public void Drop(LoomView view, ulong item)
+    {
+        if (clips.Remove(item, out var clip)) clip.Dispose();
+    }
+
+    public void Playable(LoomView view, ulong item, bool playable)
+    {
+        if (!clips.TryGetValue(item, out var clip)) return;
+        clip.Visible = playable;
+        UpdatePlayback(clip);
+    }
+
+    internal void ToggleRound()
+    {
+        foreach (var clip in clips.Values)
+        {
+            if (clip.Name != "round" || !clip.Visible) continue;
+            clip.Paused = !clip.Paused;
+            UpdatePlayback(clip);
+        }
+    }
+
+    private static void UpdatePlayback(Clip clip)
+    {
+        try
+        {
+            if (clip.Visible && !clip.Paused) clip.Player.Play();
+            else clip.Player.Pause();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Preview playback unavailable: {ex.HResult}");
+        }
+    }
     public unsafe bool Measure(LoomMeasure* what, out LoomPoint size) { size = default; return false; }
 
     public void Dispose()
     {
+        foreach (var clip in clips.Values) clip.Dispose();
+        clips.Clear();
         foreach (var image in images.Values) image.Dispose();
         images.Clear();
     }

@@ -17,6 +17,22 @@ intervals. Check that the timestamps stay to the right of wrapped text,
 the last two outgoing rows have two and one check marks respectively,
 and the short chat contains only its six rows.
 
+`--media-preview` opens the image cases: no caption, caption above and
+caption below. The fixture is the pinned Loom drawing test PNG, decoded
+with SkiaSharp. `--video-preview` opens two muted MediaComposition
+streams made of three one-second color clips. The native MediaPlayerElement
+surfaces are hosted in the original `Media` slots. A WinUI clip follows
+the circular frame because the Loom clip alone leaves native corners visible.
+`--video-check` sends two round player taps two seconds apart, switches
+to the image cases and then returns. The test does not download files or
+exercise Telegram codecs, network playback, audio or recording.
+
+The preview accepts only the plain list branches for a single image,
+video or circular message. It omits protected content, spoilers, album
+cells, the progress ring, transport overlays and non-circular mask shapes.
+The host retains decoded fixture bitmaps until the window closes and drops
+video players when the presenter releases their slots.
+
 The generator reads the [pinned macOS](UPSTREAM.md) files from
 `artifacts/mac-sources/<commit>/original/` with repository-relative paths.
 It extracts branches of the original components. The generated document

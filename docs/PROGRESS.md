@@ -1,5 +1,17 @@
 # Progress — 2026-12-24
 
+- Debug x64 and the media preview contract passed without warnings after
+  correcting the WinUI color namespace, frame extraction and bounded loops.
+  `pictures.png` shows a synthetic image with no caption and both caption
+  positions. Switched stretched caption images to aspect-fill cropping.
+  `--video-check` captured two moving MediaComposition streams. A native
+  Grid clip fixed the square corners left by Loom on the round surface.
+  Across `paused.png` and `stillpaused.png` the circular center stayed
+  orange while the video changed to green; `resumed.png` shows the round
+  center green. Both surfaces returned after switching chats. Debug working
+  set was 297 MB after that sequence. Physical taps, viewport exit, release
+  performance, real files, sound and parity with macOS remain unverified.
+
 - Synthetic ChatStore checks passed for video, round video, voice and
   audio file IDs, durations, separation from photo downloads and removal
   of playback metadata on ephemeral updates. The nine existing chats
