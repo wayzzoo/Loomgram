@@ -9,11 +9,15 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 - Split the chat header into a title and a separate group of call, search
   and menu icons. The icons are disabled until their actions are connected.
-- Use Inter Regular at 18 DIP for messages and media captions. Keep
+- Use Inter Regular at 12 DIP for messages and media captions. Keep
   Open Sans for timestamps and the chat list.
 
 ### Fixed
 
+- Remove the extra frame around photo previews and show the time and
+  read marks over photos without a caption below.
+- Keep consistent padding within message groups and move timestamps below
+  the last line when plain text leaves too little room.
 - Measure folder titles with the bundled Open Sans font to prevent
   premature ellipses beside unread counts.
 - Align the Calls title offset to whole physical pixels to avoid blurry text

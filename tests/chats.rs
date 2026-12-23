@@ -6,7 +6,7 @@ use std::sync::Arc;
 fn chat_theme() -> Theme {
     let mut theme = Theme::default();
     theme.fonts.insert("message".into(), NamedFont {
-        font: Font { family: "Inter, Open Sans, Segoe UI".into(), size: 18., weight: 400, flags: 0 },
+        font: Font { family: "Inter, Open Sans, Segoe UI".into(), size: 12., weight: 400, flags: 0 },
         line_height: 0.,
     });
     theme
@@ -311,6 +311,7 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     assert_eq!(state(&view, "selected"), &Value::Int(chat));
     assert!(has_photo(&view), "conversation header");
     assert!(!view.tap("send"));
+    check_message_stamps(&mut view, chat);
     let history = Value::list(vec![record(&[("id", Value::Int(123)), ("text", Value::string("Example")),
         ("edited", Value::Bool(true)), ("spans", Value::list(vec![
             record(&[("text", Value::string("Ex")), ("weight", Value::string("bold"))]),
@@ -430,6 +431,43 @@ fn live_folders_route_by_id_and_ignore_late_history() {
         view.items().value_of(view.document(), item, PropKey::Text).as_ref().and_then(Value::as_str)
             == Some("@fixture")
     }));
+}
+
+fn check_message_stamps(view: &mut View, chat: i64) {
+    // At 1100 DIP the original textColumn reaches its 450 DIP cap.
+    for (n, (single, last, expected)) in [(true, 120, 2.), (false, 40, 17.), (false, 116, 32.)]
+        .into_iter().enumerate()
+    {
+        let row = record(&[
+            ("id", Value::Int(900)), ("text", Value::string("Example")),
+            ("at", Value::string("11:30")), ("mine", Value::Bool(false)),
+            ("measuredAt", Value::Int(450)), ("textWidth", Value::Int(120)),
+            ("textHeight", Value::Int(if single { 15 } else { 30 })),
+            ("lastWidth", Value::Int(last)), ("singleLine", Value::Bool(single)),
+            ("stampWidth", Value::Int(32)), ("stampHeight", Value::Int(15)),
+        ]);
+        let time = 5.1 + 0.2 * n as f64;
+        assert!(view.send("historyLoaded", &[Value::Int(chat), Value::list(vec![row])]));
+        view.update(time);
+        let mut stamp = None;
+        let mut text = None;
+        let mut stack = vec![view.items().root()];
+        while let Some(idx) = stack.pop() {
+            stack.extend(view.items().children(idx));
+            let prop = |key| view.items().value_of(view.document(), idx, key);
+            if prop(PropKey::Id).as_ref().and_then(Value::as_str) == Some("stamp-900") {
+                stamp = Some(view.items().id(idx));
+            }
+            if let Some([Value::Record(span)]) = prop(PropKey::Spans).as_ref().and_then(Value::as_list) {
+                if span.get("text").and_then(Value::as_str) == Some("Example") {
+                    text = Some(view.items().id(idx));
+                }
+            }
+        }
+        let mut y = |id| view.corners(id, time).unwrap()[0].1;
+        let delta = y(stamp.expect("timestamp frame")) - y(text.expect("body"));
+        assert!((delta - expected).abs() < 1., "case {n}: {delta}");
+    }
 }
 
 #[test]

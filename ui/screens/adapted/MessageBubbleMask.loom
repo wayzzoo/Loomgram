@@ -1,9 +1,13 @@
 import "../telegram/icons.loom"
 
-func bubbleNeighbors(messages, i) {
+func grouped(a, b, window) =
+    (b.day ?? "") == "" && a.mine == b.mine && (a.mine || a.sender == b.sender) &&
+    (a.seconds == nil || b.seconds == nil || abs(b.seconds - a.seconds) <= window)
+
+func bubbleNeighbors(messages, i, window) {
     let m = messages[i]
-    let attached = i > 0 && (m.day ?? "") == "" && messages[i - 1].mine == m.mine && (m.mine || messages[i - 1].sender == m.sender)
-    let next = i + 1 < count(messages) && (messages[i + 1].day ?? "") == "" && messages[i + 1].mine == m.mine && (m.mine || messages[i + 1].sender == m.sender)
+    let attached = i > 0 && grouped(messages[i - 1], m, window)
+    let next = i + 1 < count(messages) && grouped(m, messages[i + 1], window)
     return attached ? (next ? "both" : "bottom") : (next ? "top" : "none")
 }
 
@@ -15,44 +19,68 @@ component MessageMetaText(spans) {
     Text(spans: spans)
 }
 
-component MessageStamp(m, read, checks, mutedInk) {
+component MessageStamp(m, read, checks, mutedInk, overlay = false) {
     HStack(spacing: 4, alignment: .center) {
-        let ink = m.mine ? "#448754|#a0d5ff" : mutedInk
+        let ink = overlay ? "#fff" : m.mine ? "#448754|#a0d5ff" : mutedInk
         if m.edited == true {
             MessageMetaText(spans: [["text": "изм.", "size": 11, "color": ink]]).lineLimit(1)
         }
         MessageMetaText(spans: [["text": m.at, "size": 11, "color": ink]]).lineLimit(1)
-        if m.sending == "messageSendingStateFailed" { Text("Не отправлено").font(size: 11).color(.text) }
+        if m.sending == "messageSendingStateFailed" { Text("Не отправлено").font(size: 11).color(overlay ? "#fff" : .text) }
         if m.mine && checks {
             ZStack {
-                Path(pathMessageCheckMark1()).fill("#448754|#a0d5ff").frame(width: 12, height: 9)
+                Path(pathMessageCheckMark1()).fill(ink).frame(width: 12, height: 9)
                 if read {
-                    Path(pathMessageCheckmark2()).fill("#448754|#a0d5ff").frame(width: 10, height: 9).offset(x: 4)
+                    Path(pathMessageCheckmark2()).fill(ink).frame(width: 10, height: 9).offset(x: 4)
                 }
             }.frame(width: 16, height: 12)
         }
     }
 }
 
-component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mutedInk) {
+component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mutedInk, layout = nil) {
     let radius = 16
     let small = 8
     let attached = neighbors == "both" || neighbors == "bottom"
     let show = neighbors == "none" || neighbors == "bottom"
     let top = attached ? small : radius
     let outer = show ? radius : small
+    let photo = (message.still ?? 0) > 0
+    let overlay = photo && (message.above || message.text == "")
+    let padded = !photo && layout == nil
     ZStack(alignment: incoming ? .bottomLeading : .bottomTrailing) {
-        if show {
+        if show && !overlay {
             Path("M0 0H16V5.5A11.5 10.5 0 0 0 20.75 14H20.5Q7 14 7 5.5H0Z")
                 .fill(ink).frame(width: 20.75, height: 14)
                 .scale(x: incoming ? -1 : 1, y: 1).offset(x: incoming ? -4.75 : 4.75)
         }
         ZStack(alignment: .bottomTrailing) {
-            VStack(alignment: .leading, spacing: 3) { content }
-            MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+            if layout != nil {
+                let b = layout.bubble
+                let t = layout.content
+                let s = layout.stamp
+                let tail = 6
+                ZStack(alignment: .topLeading) {
+                    MessageText(s: [["text": message.text]])
+                        .font(.message).color("#24303c|#dfe8f1")
+                        .frame(width: t.w, height: t.h)
+                        .offset(x: t.x - b.x - (incoming ? tail : 0), y: t.y - b.y)
+                    MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+                        .frame(width: s.w, height: s.h)
+                        .id("stamp-" + str(message.id))
+                        .offset(x: s.x - b.x - (incoming ? tail : 0), y: s.y - b.y)
+                }.frame(width: b.w - tail, height: b.h)
+            } else {
+                VStack(alignment: .leading, spacing: photo ? 0 : 3) { content }
+                if !overlay {
+                    MessageStamp(m: message, read: read, checks: checks, mutedInk: mutedInk)
+                        .margin(trailing: photo ? 11 : 0, bottom: photo ? 6 : 0)
+                }
+            }
         }
-            .padding(h: 11, v: 6).background(ink)
+            .padding(h: padded ? 11 : 0, v: padded ? 6 : 0)
+            .background(ink)
             .cornerRadius(topLeading: incoming ? top : radius, topTrailing: incoming ? radius : top,
-                          bottomLeading: incoming ? outer : radius, bottomTrailing: incoming ? radius : outer)
+                          bottomLeading: incoming ? outer : radius, bottomTrailing: incoming ? radius : outer).clip()
     }
 }

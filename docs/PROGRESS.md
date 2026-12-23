@@ -524,6 +524,33 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   the group when space is limited and reserves the Windows caption area.
   The reported avatar offset did not reproduce in the synthetic photo preview.
 
+- 2026-12-23: Connected the Windows presenter's existing image callback
+  in an intermediate copy of the pinned C# binding. The C++ DLL and upstream
+  checkout remain unchanged. Single still previews decode serially off the
+  UI thread with a 4 MiB input limit, 800 px output cap and 16-entry cache.
+  The presenter copies premultiplied BGRA on the UI thread. Avatar overlays
+  remain native. The isolated x64 Debug build succeeded with four PRI249
+  resource qualifier warnings (TEXT-LAYOUT, MEDIA-LAYOUT, TELEGRAM-MACOS,
+  LOOM-RS). Both layout sources were present and the built-in synthetic
+  photo preview displayed the images and captions.
+- 2026-12-23: Bound Mac textColumn, textBody and textRow to Inter 12 DIP
+  measurements cached by immutable row and last width. Grouping no longer
+  reduces top padding. The ten-minute cutoff is a local assumption. For
+  Hebrew and Arabic text the host conservatively reserves the measured
+  width instead of trusting an end caret at x=0. Mixed bidi, additional DPI
+  scales, long-history resize cost and actual account data remain untested.
+  Replies, styled text and captions retain the stack layout.
+- Isolated Windows captures at 760 and 1100 px and the Mac App Store
+  reference show similar flush photo edges and overlay time placement.
+  The fixtures differ. The Windows wallpaper, opaque surfaces and existing
+  tail still differ; the original mask requires unsupported pixelSnap,
+  blend and mask. The full-height scroll experiment put rows under the
+  header. Restored the bounded viewport and retained the 5 DIP list gap
+  after a 4 DIP gap caused a 2 DIP repeat-jump drift. All nine Rust
+  scenarios passed, including three timestamp placement checks. Synthetic
+  store tests passed (69,392 managed bytes for 20 presence updates over
+  2,080 messages; this excludes view measurement and rendering).
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,
