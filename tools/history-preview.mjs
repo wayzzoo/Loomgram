@@ -31,6 +31,8 @@ cpSync('ui/screens', dir, {recursive: true})
 // Keep the original text-only list branches. No background masks, reveal
 // effects, selection, menu actions, flights or externally hosted rows.
 const components = [
+  lines(family, 1400, 1420).replace('in a.bd', 'in slice(a.bd, 0, 4)'),
+  lines(family, 2407, 2409), lines(family, 2414, 2422), lines(family, 2424, 2428),
   lines(prelude, 2578, 2580).replace('component Avatar(', 'component HistoryAvatar('),
   lines(family, 140, 141), lines(family, 147).replace('Avatar(', 'HistoryAvatar('), lines(family, 149),
   lines(family, 260, 261), lines(family, 271, 273).replace('in c.av', 'in slice(c.av, 0, 1)'),
@@ -70,7 +72,9 @@ const components = [
   lines(family, 1538, 1539)
 ]
 writeFileSync(`${dir}/drawn.loom`, components.join('\n') + '\n')
-const adapter = `func previewChrome(source, m, layout) {
+const adapter = `state previewBars = ""
+state previewSeconds = 0
+func previewChrome(source, m, layout) {
     let metrics = historyMetrics()
     let top = messageColumn(m).top
     let name = ["x": layout.content.x, "y": top,
@@ -109,7 +113,7 @@ func previewMedia(source, m, layout, b) {
         "size": [size.width, size.height], "media": true, "invert": source.above,
         "caption": m.text == "" ? nil : [label.textWidth, label.textHeight]])
     let cell = row.media
-    let scale = max(cell.w / source.width, cell.h / source.height)
+    let scale = max(cell.w / max(1, source.width), cell.h / max(1, source.height))
     let iw = source.width * scale
     let ih = source.height * scale
     let caption = ["k": "caption", "s": b.text, "x": row.caption.x, "y": row.caption.y,
@@ -117,9 +121,18 @@ func previewMedia(source, m, layout, b) {
     let time = ["k": "time", "s": b.time, "x": b.dx, "y": b.dy]
     let state = ["n": b.state, "x": b.sx, "y": b.sy, "w": b.sw, "h": b.sh]
     let read = ["n": b.read, "x": b.rx, "y": b.ry, "w": b.rw, "h": b.rh]
+    let left = metrics.fileButton + metrics.fileButtonGap
+    let center = floor(cell.h / 2)
     return ["height": row.height,
+        "music": ["id": m.id, "cx": cell.x, "cy": cell.y, "cw": cell.w, "ch": cell.h,
+            "bs": metrics.fileButton, "ph": "chatMusicPlaceholder", "bc": "#00000080",
+            "bd": [0.45175, 0.31675, 0.25, 0.46025],
+            "nx": left, "ny": center - 17 - 2, "dx": left, "dy": center + 2,
+            "mn": [["text": source.text[0].text, "size": 13, "weight": "medium", "color": "#24303c|#dfe8f1"]],
+            "du": [["text": previewBars == "" ? "0:08" : "0:0" + str(previewSeconds) + " / 0:08",
+                "size": 13, "color": muted()]]],
         "round": ["player": "round", "id": m.id, "cw": cell.w, "ch": cell.h, "cx": cell.x, "cy": cell.y],
-        "cells": source.kind == "round" ? [] : [[...cell, "k": "fixture",
+        "cells": source.kind == "round" || source.kind == "music" ? [] : [[...cell, "k": "fixture",
             "img": source.kind == "photo" ? "preview-photo" : nil,
             "iw": iw, "ih": ih, "ix": (cell.w - iw) / 2, "iy": (cell.h - ih) / 2,
             "still": cell.w == iw && cell.h == ih && source.kind == "photo",
@@ -150,7 +163,7 @@ const history = [
   `if source {
     let data = ["id": row.k, "list": true, "mine": source.out, "reply": source.reply,
         "avatarColumn": source.author != "",
-        "text": source.kind == "video" || source.kind == "round" ? "" : source.text[0].text,
+        "text": source.kind == "text" || source.kind == "photo" ? source.text[0].text : "",
         "at": source.time[0].text, "edited": source.edit != nil, "sending": source.sending]
     let measured = measuredListMessage(data, row.k <= current.outbox)
     let layout = messageLayout(measured)
@@ -171,6 +184,8 @@ const history = [
             MediaBubble(b: media, ins: row.ins, upd: m)
             if source.kind == "round" {
                 RoundVideoPlayer(a: media.round, v: [:], ins: row.ins, m: m)
+            } else if source.kind == "music" {
+                MusicFile(a: media.music, v: ["bars": previewBars == "" ? nil : previewBars, "bs": 0])
             }
         } else {`, lines(list, 135), '        }',
   lines(list, 142, 144).replace('upd: m)', 'upd: m).onTap { openOriginal(row.k, b.reply.target) }'),
@@ -183,6 +198,11 @@ const start = shell.indexOf('            ScrollView(anchor: .bottom) {', shell.i
 const end = shell.indexOf('            if canCompose() {', start)
 assert(start > 0 && end > start)
 const page = (shell.slice(0, start) + history + '\n' + shell.slice(end))
+  .replace('func openChat(id) {', `func openChat(id) {
+    if selected != id {
+        previewBars = ""
+        previewSeconds = 0
+    }`)
   .replace('import "./adapted/MessageBubbleMask.loom"', 'import app\nimport "./drawn.loom"')
   .replace('import "./adapted/MediaBubble.loom"', '')
   .replace('func plainText(m)', lines(list, 96) + '\n' + adapter + '\nfunc plainText(m)')
@@ -195,6 +215,12 @@ on previewSwitch() { openChat(selected == 101 ? 102 : 101) }
 on previewPause() { emit("chatAudio", 2, "player") }
 on previewJump(source, target) { openOriginal(source, target) }
 on previewReplyCheck() { emit("previewReply", 79, 12) }
+on previewPlay() { emit("chatAudio", 1, "open") }
+on previewSeek() { emit("chatAudio", 1, "seek") }
+on previewPosition(bars, seconds) {
+    previewBars = bars
+    previewSeconds = seconds
+}
 on previewMediaSwitch() { openChat(selected == 104 ? 103 : 104) }
 on connected() {`)
 assert(page.includes('"labels": labels'))
@@ -206,6 +232,24 @@ for (const [index, name] of ['Icon_MessageCheckMark1', 'Icon_MessageCheckmark2']
   assert(read('ui/screens/telegram/icons.loom').includes(path))
   writeFileSync(`${out}/check${index + 1}.path`, path)
 }
+const note = read(`${upstream}/TelegramTheme/Sources/TelegramTheme/Icons/Icon_MusicPlayerSmallAlbumArtPlaceholder.svg`)
+assert(note.includes('viewBox="0 0 93 114"'))
+writeFileSync(`${out}/music.path`, note.match(/ d="([^"]+)"/)[1])
+// Eight seconds of silent 8 kHz mono PCM for the local playback clock.
+const pcm = Buffer.alloc(44 + 8000 * 8 * 2)
+pcm.write('RIFF', 0)
+pcm.writeUInt32LE(pcm.length - 8, 4)
+pcm.write('WAVEfmt ', 8)
+pcm.writeUInt32LE(16, 16)
+pcm.writeUInt16LE(1, 20)
+pcm.writeUInt16LE(1, 22)
+pcm.writeUInt32LE(8000, 24)
+pcm.writeUInt32LE(16000, 28)
+pcm.writeUInt16LE(2, 32)
+pcm.writeUInt16LE(16, 34)
+pcm.write('data', 36)
+pcm.writeUInt32LE(pcm.length - 44, 40)
+writeFileSync(`${out}/preview-audio.wav`, pcm)
 execFileSync('external/loom-rs/target/debug/loom-compile.exe', [
   ...['history', 'macMotion', 'app'].flatMap(n => ['--library', `${dir}/${n}.json`]),
   '--contract', '-o', `${out}/history-preview.loomp`, `${dir}/preview.loom`

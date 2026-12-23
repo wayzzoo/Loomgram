@@ -17,6 +17,8 @@ public partial class App : Application
 #if DEBUG
             [_, "--history-preview"] => HistoryPreview.Open(),
             [_, "--group-preview"] => HistoryPreview.Open(105),
+            [_, "--audio-preview"] => HistoryPreview.Open(106),
+            [_, "--audio-check"] => HistoryPreview.Open(106, check: true),
             [_, "--history-check"] => HistoryPreview.Open(check: true),
             [_, "--media-preview"] => HistoryPreview.Open(103),
             [_, "--video-preview"] => HistoryPreview.Open(104),

@@ -105,7 +105,7 @@ internal sealed partial class MainWindow : Window
     }
 
 #if DEBUG
-    internal void CheckHistory(bool video)
+    internal void CheckHistory(long chat)
     {
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(2);
@@ -113,7 +113,7 @@ internal sealed partial class MainWindow : Window
         timer.Tick += (_, _) =>
         {
             if (!page.IsOpen) { timer.Stop(); return; }
-            page.CheckHistory(step++, video);
+            page.CheckHistory(step++, chat);
             if (step == 4) timer.Stop();
         };
         timer.Start();
@@ -426,10 +426,12 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     }
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");
 #if DEBUG
-    internal unsafe void CheckHistory(int step, bool video)
+    internal unsafe void CheckHistory(int step, long chat)
     {
         if (Contents is not HistoryPreview) return;
-        if (video)
+        if (chat == 106)
+            Send(step == 2 ? "previewSeek"u8 : "previewPlay"u8, null, 0);
+        else if (chat == 104)
             Send(step < 2 ? "previewPause"u8 : "previewMediaSwitch"u8, null, 0);
         else if (step == 3)
             Send("previewReplyCheck"u8, null, 0);
@@ -466,6 +468,19 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     protected override unsafe void OnEvent(in LoomEvent e)
     {
 #if DEBUG
+        if (Contents is HistoryPreview music && previous?.Chat == 106 && e.Kind == LoomEventKind.Named &&
+            e.Name.Is("chatAudio"u8) && e.ArgumentCount == 2 && e.Arguments[1].ToText() is "open" or "seek")
+        {
+            music.Audio(e.Arguments[1].ToText(), (state, seconds) =>
+            {
+                if (!IsOpen || previous?.Chat != 106) return;
+                LoomValue* args = stackalloc LoomValue[2];
+                args[0] = LoomValue.From(Arena.String(state));
+                args[1] = LoomValue.From(seconds);
+                Send("previewPosition"u8, args, 2);
+            });
+            return;
+        }
         if (Contents is HistoryPreview && e.Kind == LoomEventKind.Named &&
             e.Name.Is("previewReply"u8) && e.ArgumentCount == 2)
         {

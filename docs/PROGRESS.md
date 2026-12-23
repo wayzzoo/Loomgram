@@ -1,5 +1,11 @@
 # Progress — 2026-12-24
 
+- Debug x64 and the audio preview compiled without warnings. The native
+  `audio.png` sequence shows the local `MusicFile` glyph, animated bars,
+  a pause at 0:01, a scripted seek to 0:05 and playback through 0:07.
+  Windows played silent PCM. Audible output, voice notes, actual pointer
+  input and Telegram files remain unverified.
+
 - Debug x64 and the drawn page compiled without warnings. Native
   `returned.png` shows the date change, unread boundary, and `DrawnReply`
   with row 12 quoted by row 79. `jump.png` shows row 12 centered after

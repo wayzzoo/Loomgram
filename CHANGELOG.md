@@ -13,6 +13,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
   circular media slots in the Debug history preview.
 - Show date changes, unread boundaries, quoted replies and group
   senders in the drawn history preview.
+- Preview a local audio track with playback bars, pause and a scripted
+  seek in Debug builds.
 
 - Show the Telegram macOS unread separator at the first unread incoming
   message once the history reaches the opening read boundary.

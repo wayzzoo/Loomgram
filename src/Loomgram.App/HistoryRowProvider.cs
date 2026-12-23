@@ -140,6 +140,7 @@ internal sealed class HistoryRowProvider
                 {
                     PlaybackKind.Video => "video",
                     PlaybackKind.Round => "round",
+                    PlaybackKind.Audio => "music",
                     _ => message.Media != null ? "photo" : "text"
                 }),
                 ("width", (long)(message.Playback?.Width ?? message.Media?.Width ?? 0)),

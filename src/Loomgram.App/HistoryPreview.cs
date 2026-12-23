@@ -21,7 +21,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     {
         ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
             Chat(103, "Фотографии", 3), Chat(104, "Видео", 2),
-            Chat(105, "Тестовая группа", 8) with { Group = true }];
+            Chat(105, "Тестовая группа", 8) with { Group = true }, Chat(106, "Аудио", 1)];
         snapshot = new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, chats, 0,
             [], [], 0, "", [], new CallPage([], true, false, false), null, 0);
     }
@@ -32,7 +32,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
         var window = new MainWindow(preview: fixture);
         window.Display(fixture.snapshot);
         window.PreviewHistory(fixture.Select(chat));
-        if (check) window.CheckHistory(chat == 104);
+        if (check) window.CheckHistory(chat);
         return window;
     }
 
@@ -51,6 +51,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             (103, 3) => "Подпись под изображением",
             (104, 1) => "Видео",
             (104, 2) => "Видеосообщение",
+            (106, _) => "Тестовая запись",
             (_, 77) => "Проверим, как ведёт себя длинное сообщение при изменении ширины окна. " +
                 "Время и галочки должны оставаться справа, а текст — переноситься на следующую строку.",
             (_, 78) => "Вижу две галочки.",
@@ -65,13 +66,14 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) : null,
             false, "", chat == 101 && id == 79 ? 12 : 0, Author: author, Edited: id % 10 == 9,
             UnreadStart: chat == 101 && id == 77,
-            Playback: chat != 104 ? null : id == 1
+            Playback: chat == 106 ? new PlaybackInfo(PlaybackKind.Audio, 4, 8, 0, 0) : chat != 104 ? null : id == 1
                 ? new PlaybackInfo(PlaybackKind.Video, 2, 3, 320, 180)
                 : new PlaybackInfo(PlaybackKind.Round, 3, 3, 240, 240));
     }
 
     internal ChatSnapshot Select(long id)
     {
+        StopAudio();
         var chat = Array.Find(snapshot.Chats, c => c.Id == id);
         if (chat == null) return snapshot;
         var messages = new MessageRow[checked((int)chat.Preview.Id)];
@@ -82,7 +84,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     public unsafe bool TryImage(ReadOnlySpan<byte> name, out LoomPixels pixels)
     {
         pixels = default;
-        string key = name.SequenceEqual("preview-avatar"u8) ? "avatar" :
+        string key = name.SequenceEqual("chatMusicPlaceholder"u8) ? "music" :
+            name.SequenceEqual("preview-avatar"u8) ? "avatar" :
             name.SequenceEqual("preview-photo"u8) ? "photo" :
             name.SequenceEqual("chatReadMarkOutBubble1"u8) ? "check1" :
             name.SequenceEqual("chatReadMarkOutBubble2"u8) ? "check2" : null;
@@ -112,16 +115,81 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             using var path = SKPath.ParseSvgPathData(data);
             path.FillType = SKPathFillType.EvenOdd;
             using var paint = new SKPaint { IsAntialias = true, Color = new SKColor(0x61, 0xb6, 0xf9) };
-            bitmap = new SKBitmap(36, 36, SKColorType.Bgra8888, SKAlphaType.Premul);
+            int side = key == "music" ? 120 : 36;
+            bitmap = new SKBitmap(side, side, SKColorType.Bgra8888, SKAlphaType.Premul);
             using var canvas = new SKCanvas(bitmap);
             canvas.Clear(SKColors.Transparent);
             canvas.Scale(3);
+            if (key == "music")
+            {
+                // Appearance.swift: centered 18x22 album glyph on a 40-point disk.
+                canvas.DrawCircle(20, 20, 20, paint);
+                paint.Color = SKColors.White;
+                canvas.Translate(11, 9);
+                canvas.Scale(18f / 93, 22f / 114);
+            }
             canvas.DrawPath(path, paint);
             images.Add(key, bitmap);
         }
         pixels = new LoomPixels { Pixels = (void*)bitmap.GetPixels(), Width = (uint)bitmap.Width,
             Height = (uint)bitmap.Height, Stride = (uint)bitmap.RowBytes };
         return true;
+    }
+
+    private MediaPlayer audio;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer audioTimer;
+
+    internal void Audio(string action, Action<string, long> publish)
+    {
+        try
+        {
+            if (audio == null)
+            {
+                if (action != "open") return;
+                audio = new MediaPlayer { IsMuted = true, CommandManager = { IsEnabled = false } };
+                audio.Source = Windows.Media.Core.MediaSource.CreateFromUri(
+                    new Uri(Path.Combine(AppContext.BaseDirectory, "preview-audio.wav")));
+                audioTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+                audioTimer.Interval = TimeSpan.FromMilliseconds(200);
+                audioTimer.Tick += (_, _) =>
+                {
+                    if (audio == null) return;
+                    var state = audio.PlaybackSession;
+                    bool playing = state.PlaybackState == MediaPlaybackState.Playing;
+                    long seconds = (long)state.Position.TotalSeconds;
+                    if (seconds >= 8 || state.PlaybackState == MediaPlaybackState.None)
+                    {
+                        StopAudio();
+                        publish("", 0);
+                        return;
+                    }
+                    publish(playing ? "playing" : "paused", seconds);
+                    if (state.PlaybackState == MediaPlaybackState.Paused) audioTimer?.Stop();
+                };
+                audioTimer.Start();
+                audio.Play();
+            }
+            else
+            {
+                if (action == "seek") audio.PlaybackSession.Position = TimeSpan.FromSeconds(5);
+                else if (audio.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) audio.Pause();
+                else audio.Play();
+                audioTimer.Start();
+            }
+        }
+        catch (Exception ex)
+        {
+            StopAudio();
+            System.Diagnostics.Debug.WriteLine($"Audio preview unavailable: {ex.HResult}");
+        }
+    }
+
+    private void StopAudio()
+    {
+        audioTimer?.Stop();
+        audioTimer = null;
+        audio?.Dispose();
+        audio = null;
     }
 
     private readonly Dictionary<ulong, Clip> clips = new();
@@ -217,6 +285,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
 
     public void Dispose()
     {
+        StopAudio();
         foreach (var clip in clips.Values) clip.Dispose();
         clips.Clear();
         foreach (var image in images.Values) image.Dispose();
