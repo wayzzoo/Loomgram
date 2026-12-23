@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Show the Telegram macOS unread separator at the first unread incoming
+  message once the history reaches the opening read boundary.
 - Use Ctrl+E or Ctrl+Shift+F to search chats, Ctrl+9 to open the archive
   and Ctrl+Alt+Home/End to select the first or last loaded chat.
 

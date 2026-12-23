@@ -23,6 +23,27 @@ const opaque = pill.replace(', glass)', ')').replace(/        if glass \{[\s\S]+
 assert(!opaque.includes('.glass(') && opaque.includes('date-service'))
 writeFileSync(new URL('../ui/screens/adapted/DatePill.loom', import.meta.url), opaque)
 
+const service = readFileSync(new URL('telegram/ServiceMessage.loom', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+const fill = service.match(/        if l.t == "fill" \{[\s\S]+?\n        \} else if l.t == "text"/)[0]
+    .replace(' else if l.t == "text"', '').replace(/^    /gm, '')
+const divider = readFileSync(new URL('telegram/UnreadSeparator.loom', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+const unread = source('header-texts').match(/^func unreadRow\(h, m\) \{[\s\S]+?^\}/m)[0]
+    .replace('headerSize(text.measure(h.text, m.historyHeaderFont))', 'h.size')
+assert(unread.includes('let size = h.size'))
+writeFileSync(new URL('../ui/screens/adapted/UnreadSeparator.loom', import.meta.url),
+`import "../telegram/chat.history.header.frames.loom"
+
+func unreadMetrics() = ["unreadHorizontalInset": ${metric('unreadHorizontalInset')}, "unreadVerticalInset": ${metric('unreadVerticalInset')},
+    "unreadRadius": ${metric('unreadRadius')}, "unreadRowHeight": ${metric('unreadRowHeight')}, "historyHeaderFont": ${metric('historyHeaderFont')}]
+
+${unread}
+
+component ServiceMessage(l, ins = 0) {
+${fill}
+}
+
+${divider.replace('for l in layers key', 'for l in slice(layers, 0, 2) key')}`)
+
 // The Mac host sends events to a separate planning page. Import its pure
 // functions into the list instead. Skip the unavailable localization and
 // compact-number APIs for channel comments.

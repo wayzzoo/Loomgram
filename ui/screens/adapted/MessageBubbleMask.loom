@@ -2,7 +2,7 @@ import "../telegram/icons.loom"
 import "../telegram/message-tail.loom"
 
 func grouped(a, b, window) =
-    (b.day ?? "") == "" && a.mine == b.mine && (a.mine || a.sender == b.sender) &&
+    (b.day ?? "") == "" && b.unreadLabel == nil && a.mine == b.mine && (a.mine || a.sender == b.sender) &&
     (a.seconds == nil || b.seconds == nil || abs(b.seconds - a.seconds) <= window)
 
 func bubbleNeighbors(messages, i, window) {

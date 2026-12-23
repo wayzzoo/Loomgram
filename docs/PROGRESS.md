@@ -609,6 +609,20 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   store checks including midnight and year rollover passed. Final native
   appearance is unverified.
 
+- 2026-12-23: Imported the Mac unread separator, fill layer, header frames
+  and unread row planner. WinUI measures the Russian label because Loom
+  lacks `text.measure`. Bounded the original loop to its two layers after
+  a compiler warning. The store captures the inbox marker on selection,
+  excludes newer arrivals from the opening count when the last ID is known,
+  and invalidates the snapshot when pagination ends. The separator breaks
+  bubble grouping. Automatic opening at the divider remains pending; the
+  Mac opening planner needs row heights from the unavailable list host.
+  Nine runtime scenarios passed, including a single 32 DIP separator.
+  Store tests passed across partial pages, read updates and edits. Debug
+  x64 built with five PRI249 warnings. The isolated photo fixture responded
+  but PrintWindow sampled a single color throughout the client area.
+  Visual comparison and live TDLib behavior remain unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

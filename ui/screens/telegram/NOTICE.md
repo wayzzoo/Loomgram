@@ -113,6 +113,11 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   The original `DatePill` and `chat.history.date-pill.loom` are in
   `tools/telegram`. WinUI measures the label for `dateLayout` and formats
   unscheduled Russian dates. The counter and motion are inactive.
+- `tools/history.mjs` imports desktop-base `UnreadSeparator`, the fill
+  branch of `ServiceMessage` and `unreadRow` from `chat.history.header-texts`.
+  WinUI supplies the localized label and its size. The layer loop is bounded
+  to the two entries returned by `unreadRow`. `chat.history.header.frames.loom`
+  is unchanged. Original components are preserved in `tools/telegram`.
 - `../adapted/MessageBubbleMask.loom` (2026-12-23) uses the static
   `Text(spans:)` branches of desktop-base `MessageText` and `MessageMetaText`
   for the body, captions, time and edit label from `chat.history.drawn.bubble`.

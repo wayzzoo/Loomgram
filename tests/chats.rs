@@ -327,9 +327,23 @@ fn live_folders_route_by_id_and_ignore_late_history() {
             record(&[("text", Value::string("ample")), ("italic", Value::Bool(true))]),
         ])),
         ("day", Value::string("Сегодня")), ("dayWidth", Value::Int(60)),
+        ("unreadLabel", record(&[("text", Value::string("Unread")), ("w", Value::Int(42)), ("h", Value::Int(18))])),
         ("mine", Value::Bool(false)), ("at", Value::string("11:30"))])]);
     assert!(view.send("historyLoaded", &[Value::Int(chat), history.clone()]));
     view.update(6.);
+    let items = view.items();
+    let mut stack = vec![items.root()];
+    let mut separators = Vec::new();
+    while let Some(idx) = stack.pop() {
+        stack.extend(items.children(idx));
+        if items.value_of(view.document(), idx, PropKey::Id).as_ref().and_then(Value::as_str)
+            == Some("history-unread") {
+            separators.push(items.id(idx));
+        }
+    }
+    assert_eq!(separators.len(), 1);
+    let corners = view.corners(separators[0], 6.).unwrap();
+    assert!((corners[2].1 - corners[0].1 - 32.).abs() < 1.);
     assert!(view.layout().unwrap().framed().iter().any(|&item| {
         view.items().value_of(view.document(), item, PropKey::Spans)
             .as_ref().and_then(Value::as_list).is_some_and(|runs| runs.len() == 2)

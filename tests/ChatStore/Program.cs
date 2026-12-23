@@ -12,7 +12,7 @@ var clock = new TestClock();
 var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
-     "permissions":{"can_send_basic_messages":true},"title":"Fixture","unread_count":1,
+     "permissions":{"can_send_basic_messages":true},"title":"Fixture","unread_count":60,"last_read_inbox_message_id":40,
      "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}}
     """).AsObject());
 store.Start();
@@ -22,7 +22,9 @@ Take("openChat");
 store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = Message(100) });
 Page(0, 100, 100);
 Page(100, 51, 100);
+Check(!store.Snapshot().History.Any(m => m.UnreadStart));
 Page(51, 1, 51);
+Check(store.Snapshot().History.Single(m => m.UnreadStart).Id == 41);
 store.SelectChat(100);
 Check(requests.Count == 0);
 store.Older(100, 1);
@@ -40,6 +42,9 @@ store.Viewed(100, 50);
 store.Viewed(100, 100);
 store.Viewed(100, 100);
 Check((long)Take("viewMessages")["message_ids"][0] == 100);
+Apply("""{"@type":"updateChatReadInbox","chat_id":100,"unread_count":0,"last_read_inbox_message_id":100}""");
+Check(store.Snapshot().History.Single(m => m.UnreadStart).Id == 41);
+Check(store.Snapshot().Chats.First().Inbox == 100);
 var styled = MessageText.Read(JsonNode.Parse("""
     {"text":"A😀bc","entities":[
       {"offset":1,"length":3,"type":{"@type":"textEntityTypeBold"}},
@@ -65,6 +70,7 @@ Apply("""
         {"offset":2,"length":3,"type":{"@type":"textEntityTypeUnderline"}}]}}}
     """);
 var masked = store.Snapshot();
+Check(masked.History.Single(m => m.UnreadStart).Id == 41);
 Check(masked.History.Last() is { Edited: true, Text: "a•••b", Media.Caption: "a•••b" });
 Check(masked.Chats.First().Preview.Text == "a•••b");
 Check(string.Concat(masked.History.Last().Runs.Select(run => run.Body)) == "a•••b");

@@ -26,7 +26,7 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
     bool SupportsText, bool Allowed, long Outbox,
     long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false,
     bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "",
-    int DraftDate = 0, bool PlainDraft = false, bool AllowsStills = false)
+    int DraftDate = 0, bool PlainDraft = false, bool AllowsStills = false, long Inbox = 0)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
@@ -34,7 +34,7 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
     Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
-    TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false)
+    TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -89,6 +89,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private DateTimeOffset? retryAt;
     private bool exhausted;
     private long viewed;
+    private long openingInbox;
+    private long openingLast;
+    private int openingUnread;
     private readonly Dictionary<long, (long Chat, Action<bool> Done)> sends = new();
     private readonly Dictionary<(long Chat, long Message), Action<bool>> pending = new();
     private bool ready;
@@ -264,6 +267,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         retryAt = null;
         exhausted = false;
         viewed = 0;
+        openingUnread = 0;
+        openingInbox = 0;
+        openingLast = 0;
         history.Clear();
         historySnapshot = null;
     }
@@ -276,6 +282,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (chat == id) return;
         ClearHistory();
         chat = id;
+        openingInbox = chats[id].Inbox;
+        openingLast = chats[id].Preview?.Id ?? 0;
+        openingUnread = chats[id].Unread;
         Dirty = true;
         OpenChat(chat);
         RequestHistory(0);
@@ -601,7 +610,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     if (next == 0 || key < next) next = key;
                 }
                 // A live update can arrive before the first history page.
-                if (next == historyCursor) exhausted = true;
+                if (next == historyCursor)
+                {
+                    exhausted = true;
+                    if (openingUnread > 0) historySnapshot = null;
+                }
                 else if (history.Count < historyTarget)
                     RequestHistory(next);
             }
@@ -717,7 +730,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         : 0, Group: type == "chatTypeBasicGroup" ||
                             (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false),
                     Marked: (bool?)c["is_marked_as_unread"] == true,
-                    AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup");
+                    AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup",
+                    Inbox: (long?)c["last_read_inbox_message_id"] ?? 0);
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
@@ -752,7 +766,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 if (historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 break;
             case "updateChatReadInbox" when current != null:
-                chats[id] = current with { Unread = (int)update["unread_count"] };
+                chats[id] = current with { Unread = (int)update["unread_count"],
+                    Inbox = (long?)update["last_read_inbox_message_id"] ?? current.Inbox };
                 break;
             case "updateChatPermissions" when current != null:
                 chats[id] = current with { Allowed = (bool)update["permissions"]["can_send_basic_messages"] };
@@ -930,8 +945,21 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             .Select(user => new ContactRow(user.Id, user.Name, user.Photo, GetUserStatus(user.Id)))
             .OrderBy(user => user.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(user => user.Id).ToArray() : [];
-        historySnapshot ??= chat != 0 && chats[chat].Group
-            ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
+        if (historySnapshot == null)
+        {
+            historySnapshot = chat != 0 && chats[chat].Group
+                ? history.Values.Select(WithAuthor).ToArray() : history.Values.ToArray();
+            // A partial page may contain only the end of the unread range.
+            if (openingUnread > 0 && historySnapshot.Length > 0 &&
+                (historySnapshot[0].Id <= openingInbox || exhausted ||
+                 (openingLast > openingInbox && historySnapshot.Count(m =>
+                     !m.Mine && m.Id > openingInbox && m.Id <= openingLast) == openingUnread)))
+            {
+                int first = Array.FindIndex(historySnapshot, m => !m.Mine && m.Id > openingInbox &&
+                    (openingLast == 0 || m.Id <= openingLast));
+                if (first >= 0) historySnapshot[first] = historySnapshot[first] with { UnreadStart = true };
+            }
+        }
         return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, historySnapshot, contacts,
             resolvedContact, searchRequest == 0 ? query : "", results, calls.Snapshot(chats), users.GetValueOrDefault(self),
             resolvedTicket);

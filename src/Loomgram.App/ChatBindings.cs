@@ -263,7 +263,21 @@ internal static class ChatBindings
         ("italic", run.Style.HasFlag(TextStyle.Italic)), ("mono", run.Style.HasFlag(TextStyle.Mono)),
         ("underline", run.Style.HasFlag(TextStyle.Underline)), ("strike", run.Style.HasFlag(TextStyle.Strike)));
 
+    private static LoomArgument UnreadLabel()
+    {
+        const string title = "Непрочитанные сообщения";
+        var label = new TextBlock
+        {
+            FontFamily = new FontFamily("ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
+            FontSize = 13,
+            IsTextScaleFactorEnabled = false
+        };
+        var size = MeasureMessage(label, title, double.PositiveInfinity);
+        return LoomArgument.Record(("text", title), ("w", size.Width), ("h", size.Height));
+    }
+
     private static LoomArgument Message(MessageRow message, string day, long width, long height) => LoomArgument.Record(
+        ("unreadLabel", message.UnreadStart ? UnreadLabel() : default),
         ("seconds", message.Time.ToUnixTimeSeconds()),
         ("edited", message.Edited),
         ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
