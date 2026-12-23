@@ -7,13 +7,98 @@ fn state<'a>(view: &'a View, name: &str) -> &'a Value {
     &view.slots()[view.slot(name).unwrap()]
 }
 
+fn record(pairs: &[(&str, Value)]) -> Value {
+    Value::Record(loom_page::Record::from_pairs(
+        pairs.iter().map(|(key, value)| ((*key).into(), value.clone())),
+    ))
+}
+
+#[test]
+fn cloud_draft_seeds_only_an_untouched_composer_on_open() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(Theme::default());
+    view.resize(1100., 750., 1.);
+    view.update(0.);
+    assert!(view.send("connected", &[]));
+    for key in ["hasTextFields", "messaging"] {
+        view.set(view.slot(key).unwrap(), Value::Bool(true));
+    }
+    let directory = |v: &mut View, date: i64, body: &str| {
+        let tabs = Value::list(vec![record(&[("listId", Value::Int(0))])]);
+        let rows = Value::list([11, 22].map(|id| record(&[
+            ("id", Value::Int(id)), ("name", Value::string("Chat")),
+            ("unread", Value::Int(0)), ("writable", Value::Bool(true)),
+            ("draftDate", Value::Int(date)), ("composerDraft", Value::string(if id == 11 { body } else { "" })),
+            ("messages", Value::list(vec![record(&[("text", Value::string("Preview"))])])),
+        ])).to_vec());
+        assert!(v.send("directory", &[tabs, Value::Int(0), rows, Value::Int(0)]));
+    };
+    directory(&mut view, 1, "cloud");
+    view.update(1.);
+    assert!(view.tap("chat-11"));
+    view.update(2.);
+    assert_eq!(state(&view, "draft"), &Value::string("cloud"));
+    directory(&mut view, 2, "fresh");
+    view.update(3.);
+    assert_eq!(state(&view, "draft"), &Value::string("cloud"));
+    let round_trip = |v: &mut View, time: f64| {
+        assert!(v.tap("chat-22"));
+        v.update(time);
+        assert_eq!(state(v, "draft"), &Value::string(""));
+        assert!(v.tap("chat-11"));
+        v.update(time + 0.1);
+    };
+    round_trip(&mut view, 4.);
+    assert_eq!(state(&view, "draft"), &Value::string("fresh"));
+    view.set(view.slot("draft").unwrap(), Value::string("local"));
+    directory(&mut view, 3, "newer");
+    view.update(5.);
+    round_trip(&mut view, 6.);
+    assert_eq!(state(&view, "draft"), &Value::string("local"));
+    view.set(view.slot("draft").unwrap(), Value::string(""));
+    view.update(7.);
+    round_trip(&mut view, 8.);
+    assert_eq!(state(&view, "draft"), &Value::string(""));
+    directory(&mut view, 4, "next");
+    view.update(9.);
+    round_trip(&mut view, 10.);
+    assert_eq!(state(&view, "draft"), &Value::string("next"));
+    assert!(!std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
+        loom_page::view::Event::Named { name, .. } if &*name == "sendText")));
+    assert!(view.send("historyLoaded", &[Value::Int(11), Value::list(vec![])]));
+    view.update(11.);
+    assert!(view.tap("send"));
+    view.update(12.);
+    assert!(view.tap("chat-22"));
+    view.update(13.);
+    assert!(view.send("sent", &[Value::Int(11), Value::Int(1), Value::Bool(true)]));
+    view.update(14.);
+    assert!(view.tap("chat-11"));
+    view.update(15.);
+    assert_eq!(state(&view, "draft"), &Value::string(""));
+    assert_eq!(state(&view, "pendingTicket"), &Value::Int(0));
+    directory(&mut view, 5, "before send");
+    view.update(16.);
+    round_trip(&mut view, 17.);
+    assert!(view.send("historyLoaded", &[Value::Int(11), Value::list(vec![])]));
+    view.update(18.);
+    assert!(view.tap("send"));
+    view.update(19.);
+    directory(&mut view, 6, "during send");
+    view.update(20.);
+    round_trip(&mut view, 21.);
+    assert_eq!(state(&view, "draft"), &Value::string("before send"));
+    assert!(view.send("sent", &[Value::Int(11), Value::Int(1), Value::Bool(true)]));
+    assert_eq!(state(&view, "pendingTicket"), &Value::Int(2));
+    assert!(view.send("sent", &[Value::Int(11), Value::Int(2), Value::Bool(true)]));
+    view.update(22.);
+    round_trip(&mut view, 23.);
+    assert_eq!(state(&view, "draft"), &Value::string("during send"));
+}
+
 #[test]
 fn live_folders_route_by_id_and_ignore_late_history() {
-    fn record(pairs: &[(&str, Value)]) -> Value {
-        Value::Record(loom_page::Record::from_pairs(
-            pairs.iter().map(|(key, value)| ((*key).into(), value.clone())),
-        ))
-    }
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
     view.set_theme(Theme::default());

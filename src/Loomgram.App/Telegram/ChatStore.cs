@@ -25,8 +25,10 @@ internal sealed record UserRow(
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
     long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false,
-    bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "")
+    bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "",
+    int DraftDate = 0, bool PlainDraft = false)
 {
+    public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
@@ -358,9 +360,37 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         return true;
     }
 
-    private static string DraftText(JsonNode draft) =>
-        (string)draft?["content"]?["@type"] == "draftMessageContentText"
-            ? (string)draft["content"]["text"]?["text"] ?? "" : "";
+    private static ChatRow WithDraft(ChatRow row, JsonNode draft)
+    {
+        // A deletion has no date. Keep the last known timestamp as a lower
+        // bound so a delayed copy cannot resurrect the cleared draft.
+        if (draft == null) return row with { Draft = "", PlainDraft = false };
+        int date = (int?)draft["date"] ?? 0;
+        if (date < row.DraftDate) return row;
+
+        var content = draft["content"];
+        var formatted = (string)content?["@type"] == "draftMessageContentText" ? content["text"] : null;
+        string text = (string)formatted?["text"] ?? "";
+        var preview = content?["link_preview_options"];
+        var entities = formatted?["entities"] as JsonArray;
+        if (entities?.Any(e => (string)e?["type"]?["@type"] == "textEntityTypeSpoiler") == true)
+            text = "";
+        bool plain = date > 0 && !string.IsNullOrWhiteSpace(text) && !text.Contains('\n') && !text.Contains('\r') &&
+            entities is { Count: 0 } &&
+            draft["reply_to"] == null && draft["suggested_post_info"] == null &&
+            draft["effect_id"]?.ToString() is null or "0" &&
+            (preview == null || ((bool?)preview["is_disabled"] != true &&
+                (string)preview["url"] is null or "" && (bool?)preview["force_small_media"] != true &&
+                (bool?)preview["force_large_media"] != true && (bool?)preview["show_above_text"] != true));
+        // A timestamp has only second precision. On conflicting copies,
+        // avoid importing an ambiguous draft into the plain text field.
+        if (date > 0 && date == row.DraftDate && (!row.PlainDraft || row.Draft != text))
+        {
+            if (row.Draft == "") return row;
+            plain = false;
+        }
+        return row with { Draft = text, DraftDate = date, PlainDraft = plain };
+    }
 
     private static string Text(JsonNode content)
     {
@@ -631,14 +661,15 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 bool supports = type is "chatTypePrivate" or "chatTypeBasicGroup" ||
                     (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false &&
                      (bool?)c["view_as_topics"] != true);
-                chats[id] = new ChatRow(id, (string)c["title"] ?? "", (int)c["unread_count"],
+                var created = new ChatRow(id, (string)c["title"] ?? "", (int)c["unread_count"],
                     ReadMessage(c["last_message"]), SmallPhoto(c["photo"]), supports,
                     (bool?)c["permissions"]?["can_send_basic_messages"] == true, (long?)c["last_read_outbox_message_id"] ?? 0,
                     type == "chatTypePrivate"
                         ? (long?)c["type"]["user_id"] ?? 0
                         : 0, Group: type == "chatTypeBasicGroup" ||
                             (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false),
-                    Marked: (bool?)c["is_marked_as_unread"] == true, Draft: DraftText(c["draft_message"]));
+                    Marked: (bool?)c["is_marked_as_unread"] == true);
+                chats[id] = WithDraft(created, c["draft_message"]);
                 ReplacePositions(id, c["positions"]);
                 break;
             case "updateChatPhoto" when current != null:
@@ -660,9 +691,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             case "updateChatIsMarkedAsUnread" when current != null:
                 chats[id] = current with { Marked = (bool)update["is_marked_as_unread"] };
                 break;
-            case "updateChatDraftMessage":
-                if (current != null) chats[id] = current with { Draft = DraftText(update["draft_message"]) };
-                ReplacePositions(id, update["positions"]);
+            case "updateChatDraftMessage" when current != null:
+                var changed = WithDraft(current, update["draft_message"]);
+                if (ReferenceEquals(current, changed)) return;
+                chats[id] = changed;
+                if (update["positions"] is JsonArray positionsForDraft) ReplacePositions(id, positionsForDraft);
                 break;
             case "updateChatTitle" when current != null:
                 chats[id] = current with { Title = (string)update["title"] };

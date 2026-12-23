@@ -5,6 +5,12 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ## [Unreleased]
 
+### Added
+
+- Restore plain, single-line Telegram drafts when opening writable chats.
+  Local edits and clears take priority during the session. Cloud drafts
+  remain read-only, including after sending a message.
+
 ## [0.0.5-alpha] - 2026-12-23
 
 ### Added

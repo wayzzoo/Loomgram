@@ -404,6 +404,19 @@ Phase 2 host implementation started. Phase 1 manual input and DPI checks remain 
   passed. The packaged page matched the standalone compilation. Native
   measurements, midnight rollover and comparison with macOS remain pending.
 
+- 2026-12-23: Restore eligible cloud text only when opening a writable
+  conversation. Keep local edits, replies, failed sends and pending tickets
+  across navigation. A local clear suppresses the same draft for the session.
+  A newer draft arriving during a send remains available on reopen. Reject
+  older dated events and avoid restoring conflicting same-second versions.
+  Undated deletions rely on TDLib receive order. Exclude multiline, formatted,
+  reply, media, effect, suggested post and custom preview drafts from the
+  field. Hide spoilers in draft previews. The pinned `setChatDraftMessage`
+  has no conditional update, so writes and automatic cloud clearing remain
+  disabled. The original cloud copy can reappear after restarting.
+  Synthetic store checks, six Loom tests and incremental x64 Debug build
+  passed. Native text input and cross-device behavior remain unverified.
+
 Next: resolve the remaining original
 AuthUI dependencies. Verify window resizing
 and file selection. Check theme switching,

@@ -37,6 +37,7 @@ Check((long)Take("viewMessages")["message_ids"][0] == 100);
 bool? result = null;
 store.SendText(100, "Hello", 99, ok => result = ok);
 var request = Take("sendMessage");
+Check((bool)request["input_message_content"]["clear_draft"] == false);
 Check((long)request["reply_to"]["message_id"] == 99);
 Check((string)request["input_message_content"]["text"]["text"] == "Hello");
 var temporary = Message(101);
@@ -146,7 +147,42 @@ store.ShowCalls(false);
 callPage["@extra"] = more["@extra"].DeepClone();
 store.Apply(callPage);
 Check(store.Snapshot().Calls.Rows.Length == 0);
-Console.WriteLine("History, sending, activity, contacts, search, chat markers and recent calls passed.");
+Apply("""{"@type":"updateChatPermissions","chat_id":100,"permissions":{"can_send_basic_messages":true}}""");
+ChatRow Draft(int date, string value, Action<JsonObject> change = null)
+{
+    var update = JsonNode.Parse("""
+        {"@type":"updateChatDraftMessage","chat_id":100,
+         "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}],
+         "draft_message":{"@type":"draftMessage","effect_id":"0","content":{"@type":"draftMessageContentText",
+         "text":{"@type":"formattedText","entities":[]}}}}
+        """).AsObject();
+    var draft = update["draft_message"].AsObject();
+    draft["date"] = date;
+    draft["content"]["text"]["text"] = value;
+    change?.Invoke(draft);
+    if (value == null) update["draft_message"] = null;
+    store.Apply(update);
+    return store.Snapshot().Chats.First(c => c.Id == 100);
+}
+Check(Draft(10, "  plain  ").ComposerDraft == "  plain  ");
+Check(Draft(9, "old").ComposerDraft == "  plain  ");
+Check(Draft(10, "ambiguous").ComposerDraft == "");
+Check(Draft(11, "bold", d => d["content"]["text"]["entities"] =
+    JsonNode.Parse("""[{"type":{"@type":"textEntityTypeBold"}}]""")) is { ComposerDraft: "", Draft: "bold" });
+Check(Draft(12, "hidden", d => d["content"]["text"]["entities"] =
+    JsonNode.Parse("""[{"type":{"@type":"textEntityTypeSpoiler"}}]""")) is { ComposerDraft: "", Draft: "" });
+Check(Draft(13, "reply", d => d["reply_to"] = new JsonObject()).ComposerDraft == "");
+Check(Draft(14, "effect", d => d["effect_id"] = "42").ComposerDraft == "");
+Check(Draft(15, "custom", d => d["content"]["link_preview_options"] =
+    new JsonObject { ["is_disabled"] = true }).ComposerDraft == "");
+Check(Draft(16, "voice", d => d["content"]["@type"] = "draftMessageContentVoiceNote").ComposerDraft == "");
+Check(Draft(17, "two\nlines").ComposerDraft == "");
+Check(Draft(18, "new").ComposerDraft == "new");
+Check(Draft(0, null).ComposerDraft == "");
+Check(Draft(18, "new").ComposerDraft == "");
+Check(Draft(19, "latest").ComposerDraft == "latest");
+Check(requests.Count == 0);
+Console.WriteLine("History, sending, activity, contacts, search, markers, calls and draft safety passed.");
 
 JsonObject Take(string type)
 {

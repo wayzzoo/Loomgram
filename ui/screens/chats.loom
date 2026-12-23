@@ -47,6 +47,9 @@ state restoreDistance = -1
 state restoreHeight = 0
 state viewedLast = 0
 state localDrafts = []
+state initialDraft = ""
+state initialDraftDate = 0
+state localOverride = false
 state replying = 0
 state replyText = ""
 state ticket = 0
@@ -118,16 +121,22 @@ func replyAuthor(m) = m?.mine ? "Вы" : (m?.author ?? "") != "" ? m.author : m?
 func remember() {
     if selected != 0 {
         localDrafts = filter(localDrafts, d => d.chat != selected)
-        if draft != "" || replying != 0 || pendingTicket != 0 {
+        if localOverride || draft != initialDraft || replying != 0 || pendingTicket != 0 || failedSend {
             localDrafts.append(["chat": selected, "body": draft, "reply": replying, "excerpt": replyText,
-                "pending": pendingTicket, "failed": failedSend])
+                "pending": pendingTicket, "failed": failedSend, "base": initialDraft, "date": initialDraftDate])
         }
     }
 }
 
 func restoreDraft(id) {
     let saved = first(localDrafts, d => d.chat == id)
-    draft = saved?.body ?? ""
+    let remote = first(chats, c => c.id == id)
+    let sending = (saved?.pending ?? 0) != 0
+    initialDraft = sending ? saved.base : remote?.composerDraft ?? ""
+    initialDraftDate = sending ? saved.date : remote?.draftDate ?? 0
+    localOverride = saved != nil && (saved.body != "" || saved.reply != 0 || saved.pending != 0 || saved.failed ||
+        (saved.base == initialDraft && saved.date == initialDraftDate))
+    draft = localOverride ? saved.body : initialDraft
     replying = saved?.reply ?? 0
     replyText = saved?.excerpt ?? ""
     pendingTicket = saved?.pending ?? 0
@@ -345,6 +354,7 @@ on sent(chat, number, success) {
         pendingTicket = 0
         failedSend = !success
         if success {
+            localOverride = initialDraft != ""
             draft = ""
             cancelReply()
             scroll.to("history", "bottom")
@@ -354,9 +364,10 @@ on sent(chat, number, success) {
         let saved = first(localDrafts, d => d.chat == chat && d.pending == number)
         if saved != nil {
             localDrafts = filter(localDrafts, d => d.chat != chat)
-            if !success {
-                localDrafts.append(["chat": chat, "body": saved.body, "reply": saved.reply,
-                    "excerpt": saved.excerpt, "pending": 0, "failed": true])
+            if !success || saved.base != "" {
+                localDrafts.append(["chat": chat, "body": success ? "" : saved.body, "reply": success ? 0 : saved.reply,
+                    "excerpt": success ? "" : saved.excerpt, "pending": 0, "failed": !success,
+                    "base": saved.base, "date": saved.date])
             }
         }
     }

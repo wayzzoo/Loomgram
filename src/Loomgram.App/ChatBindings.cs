@@ -75,6 +75,7 @@ internal static class ChatBindings
             ("outside", row.Outside), ("userId", row.UserId),
             ("pinned", row.Pinned), ("muted", row.Muted), ("marked", row.Marked),
             ("cloudDraft", row.Activity == "" ? row.Draft : ""),
+            ("composerDraft", row.ComposerDraft), ("draftDate", (long)row.DraftDate),
             ("tint", Colors[Math.Abs(row.Id % Colors.Length)]), ("status", row.Status),
             ("activeNow", row.Activity != "" || row.Status == "в сети"),
             ("online", row.Status == "в сети"),
