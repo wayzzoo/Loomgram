@@ -11,6 +11,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
   and delivery checks in a separate Debug window.
 - Test image captions and muted video playback in rectangular and
   circular media slots in the Debug history preview.
+- Show date changes, unread boundaries, quoted replies and group
+  senders in the drawn history preview.
 
 - Show the Telegram macOS unread separator at the first unread incoming
   message once the history reaches the opening read boundary.

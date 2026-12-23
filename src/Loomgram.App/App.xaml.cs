@@ -16,10 +16,11 @@ public partial class App : Application
         {
 #if DEBUG
             [_, "--history-preview"] => HistoryPreview.Open(),
+            [_, "--group-preview"] => HistoryPreview.Open(105),
             [_, "--history-check"] => HistoryPreview.Open(check: true),
-            [_, "--media-preview"] => HistoryPreview.Open(media: true),
-            [_, "--video-preview"] => HistoryPreview.Open(video: true),
-            [_, "--video-check"] => HistoryPreview.Open(check: true, video: true),
+            [_, "--media-preview"] => HistoryPreview.Open(103),
+            [_, "--video-preview"] => HistoryPreview.Open(104),
+            [_, "--video-check"] => HistoryPreview.Open(104, check: true),
             [_, "--photo-preview"] => PhotoPreview.Open(),
             [_, "--auth-preview"] => new LoginWindow(null),
 #endif

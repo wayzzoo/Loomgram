@@ -261,7 +261,11 @@ internal static class ChatBindings
         }
     }
 
-    internal static LoomArgument History(MessageRow[] messages, DateTime today)
+    internal static LoomArgument History(MessageRow[] messages, DateTime today) =>
+        History(messages, today, Message);
+
+    internal static LoomArgument History(MessageRow[] messages, DateTime today,
+        Func<MessageRow, string, long, long, LoomArgument> bind)
     {
         var result = new LoomArgument[messages.Length];
         TextBlock label = null;
@@ -289,7 +293,7 @@ internal static class ChatBindings
             }
             var message = messages[i];
 
-            result[i] = Message(message, day, width, height);
+            result[i] = bind(message, day, width, height);
         }
         return LoomArgument.List(result);
     }
@@ -299,7 +303,7 @@ internal static class ChatBindings
         ("italic", run.Style.HasFlag(TextStyle.Italic)), ("mono", run.Style.HasFlag(TextStyle.Mono)),
         ("underline", run.Style.HasFlag(TextStyle.Underline)), ("strike", run.Style.HasFlag(TextStyle.Strike)));
 
-    private static LoomArgument UnreadLabel()
+    internal static LoomArgument UnreadLabel()
     {
         const string title = "Непрочитанные сообщения";
         var label = new TextBlock

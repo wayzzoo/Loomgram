@@ -1,5 +1,12 @@
 # Progress — 2026-12-24
 
+- Debug x64 and the drawn page compiled without warnings. Native
+  `returned.png` shows the date change, unread boundary, and `DrawnReply`
+  with row 12 quoted by row 79. `jump.png` shows row 12 centered after
+  the scripted reply event. `group.png` shows eight rows with synthetic
+  authors and circular test images after correcting the initial rectangular
+  bitmap. Physical input, grouped runs, real avatars and Mac parity are open.
+
 - Debug x64 and the media preview contract passed without warnings after
   correcting the WinUI color namespace, frame extraction and bounded loops.
   `pictures.png` shows a synthetic image with no caption and both caption

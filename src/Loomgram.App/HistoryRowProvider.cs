@@ -19,14 +19,14 @@ internal sealed class HistoryRowProvider
     {
         Clear();
         revision = checked(revision + 1);
-        var descriptors = new LoomArgument[messages.Length];
-        for (int i = 0; i < messages.Length; i++)
+        return ChatBindings.History(messages, DateTime.Today, (message, day, width, height) =>
         {
-            long key = messages[i].Id;
-            pending.Add(key, messages[i]);
-            descriptors[i] = LoomArgument.Record(("k", key), ("r", revision), ("id", key));
-        }
-        return LoomArgument.List(descriptors);
+            long key = message.Id;
+            pending.Add(key, message);
+            return LoomArgument.Record(("k", key), ("r", revision), ("id", key),
+                ("day", day), ("dayWidth", width), ("dayHeight", height),
+                ("unreadLabel", message.UnreadStart ? ChatBindings.UnreadLabel() : LoomArgument.None));
+        });
     }
 #endif
 
@@ -134,7 +134,8 @@ internal sealed class HistoryRowProvider
         if (revision == this.revision && pending.Remove(key, out var message))
         {
             value = LoomArgument.Record(
-                ("list", true), ("out", message.Mine),
+                ("list", true), ("out", message.Mine), ("reply", message.Reply),
+                ("author", message.Author), ("sender", message.Sender),
                 ("kind", message.Playback?.Kind switch
                 {
                     PlaybackKind.Video => "video",

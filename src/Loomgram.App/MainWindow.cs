@@ -114,7 +114,7 @@ internal sealed partial class MainWindow : Window
         {
             if (!page.IsOpen) { timer.Stop(); return; }
             page.CheckHistory(step++, video);
-            if (step == (video ? 4 : 3)) timer.Stop();
+            if (step == 4) timer.Stop();
         };
         timer.Start();
     }
@@ -431,6 +431,8 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         if (Contents is not HistoryPreview) return;
         if (video)
             Send(step < 2 ? "previewPause"u8 : "previewMediaSwitch"u8, null, 0);
+        else if (step == 3)
+            Send("previewReplyCheck"u8, null, 0);
         else
             Send(step == 0 ? "previewScroll"u8 : "previewSwitch"u8, null, 0);
     }
@@ -464,6 +466,21 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     protected override unsafe void OnEvent(in LoomEvent e)
     {
 #if DEBUG
+        if (Contents is HistoryPreview && e.Kind == LoomEventKind.Named &&
+            e.Name.Is("previewReply"u8) && e.ArgumentCount == 2)
+        {
+            long source = e.Arguments[0].ToInt64(), target = e.Arguments[1].ToInt64();
+            var chat = previous?.Chat;
+            Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
+            {
+                if (!IsOpen || previous?.Chat != chat) return;
+                LoomValue* args = stackalloc LoomValue[2];
+                args[0] = LoomValue.From(source);
+                args[1] = LoomValue.From(target);
+                Send("previewJump"u8, args, 2);
+            });
+            return;
+        }
         if (Contents is HistoryPreview media && e.Kind == LoomEventKind.Named &&
             e.Name.Is("chatAudio"u8) && e.ArgumentCount == 2 && e.Arguments[1].ToText() == "player")
         {

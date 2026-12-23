@@ -31,6 +31,18 @@ cpSync('ui/screens', dir, {recursive: true})
 // Keep the original text-only list branches. No background masks, reveal
 // effects, selection, menu actions, flights or externally hosted rows.
 const components = [
+  lines(prelude, 2578, 2580).replace('component Avatar(', 'component HistoryAvatar('),
+  lines(family, 140, 141), lines(family, 147).replace('Avatar(', 'HistoryAvatar('), lines(family, 149),
+  lines(family, 260, 261), lines(family, 271, 273).replace('in c.av', 'in slice(c.av, 0, 1)'),
+  lines(family, 277, 283).replace('in c.parts', 'in slice(c.parts, 0, 1)'), lines(family, 328, 329),
+  lines(drawn('drawn.chrome'), 7, 9),
+  // The composer imports the Windows ReplyHeader as well. Namespace the Mac copy.
+  lines(family, 24, 40).replace('component ReplyHeader', 'component MacReplyHeader'),
+  '        if bar {', lines(family, 44, 46),
+  lines(family, 102, 106).replace('in reply.text', 'in slice(reply.text, 0, 2)'),
+  lines(family, 112, 116).replace('emit("drawnRow", key, "reply", 0)', 'emit("previewReply", key, reply.target)'),
+  drawn('drawn.reply').replace('ReplyHeader(', 'MacReplyHeader(')
+    .replace('reply.summarize ? l10n("VoiceOver.Common.Info") : nil', 'nil'),
   lines(prelude, 2315), lines(prelude, 2348, 2350),
   lines(family, 964),
   // Swift supplies a pre-wrapped host text layout. Give Windows the same column constraint.
@@ -38,7 +50,7 @@ const components = [
   lines(family, 995),
   drawn('drawn.hosttext'), lines(family, 4392, 4394),
   lines(bubble, 12, 15), lines(bubble, 34, 35), '        }',
-  lines(bubble, 56, 73), lines(bubble, 82, 83),
+  lines(bubble, 56, 73), lines(bubble, 78, 80), lines(bubble, 82, 83),
   lines(family, 4340, 4344), lines(family, 4346),
   lines(interaction, 130, 132).replace('focusKeyframeDefaults', 'nil'),
   lines(interaction, 141), lines(interaction, 164),
@@ -58,7 +70,34 @@ const components = [
   lines(family, 1538, 1539)
 ]
 writeFileSync(`${dir}/drawn.loom`, components.join('\n') + '\n')
-const adapter = `func previewMedia(source, m, layout, b) {
+const adapter = `func previewChrome(source, m, layout) {
+    let metrics = historyMetrics()
+    let top = messageColumn(m).top
+    let name = ["x": layout.content.x, "y": top,
+        "s": [["text": source.author, "size": 13, "weight": "medium", "color": "#087bc1|#61b6f9"]]]
+    let avatar = ["p": source.sender, "n": "preview-avatar", "bw": 0, "bc": "clear",
+        "x": metrics.avatarLeft, "y": top - metrics.avatarLift,
+        "w": metrics.avatarSize, "h": metrics.avatarSize]
+    return ["sx": 0, "parts": [name], "av": [avatar]]
+}
+func previewReply(source, m, layout, target) {
+    let metrics = historyMetrics()
+    let width = messageColumn(m).block
+    let inset = metrics.replyLeadingInset
+    let available = max(1, width - inset - metrics.replyTrailingInset)
+    let author = target.out ? "Вы" : currentChat().name
+    let excerpt = target.text[0].text
+    let accent = "#087bc1|#61b6f9"
+    return ["target": source.reply, "x": layout.content.x, "y": messageColumn(m).top,
+        "w": width, "h": metrics.replyMinimumHeight, "top": 0, "li": inset, "mi": 0,
+        "metrics": ["vertical": metrics.replyVerticalInset], "main": accent, "plate": "clear",
+        "bar": ["k": false], "th": (metrics.replyMinimumHeight - metrics.replyVerticalInset * 2) / 2,
+        "text": [["id": "title", "lines": 1, "s": author, "fallbackWidth": available,
+            "spans": [["text": author, "size": 13, "weight": "medium", "color": accent]]],
+            ["id": "excerpt", "lines": 1, "s": excerpt, "fallbackWidth": available,
+            "spans": [["text": excerpt, "size": 13, "color": "#24303c|#dfe8f1"]]]]]
+}
+func previewMedia(source, m, layout, b) {
     let metrics = historyMetrics()
     let size = mediaDimensions(["m": metrics, "width": messageColumn(m).block,
         "size": [source.width, source.height], "kind": source.kind, "video": source.kind == "video",
@@ -92,7 +131,8 @@ func previewRecord(source, m, layout) {
     let stamp = layout.stamp
     let f = m.frames.normal
     let labels = m.labels
-    return [...source,
+    return [...source, "reply": source.target ? previewReply(source, m, layout, source.target) : nil,
+        "chrome": m.avatarColumn ? previewChrome(source, m, layout) : nil,
         "text": map(source.text, s => [...s, "size": 12, "color": "#24303c|#dfe8f1"]),
         "tx": layout.content.x, "ty": layout.content.y, "tf": ["width": max(1, floor(messageColumn(m).block))],
         "time": map(source.time, s => [...s, "size": 11, "color": muted()]),
@@ -108,12 +148,14 @@ const history = [
   'let rows = items', lines(list, 98, 101),
   lines(list, 103).replace('let b =', 'let source ='),
   `if source {
-    let data = ["id": row.k, "list": true, "mine": source.out,
+    let data = ["id": row.k, "list": true, "mine": source.out, "reply": source.reply,
+        "avatarColumn": source.author != "",
         "text": source.kind == "video" || source.kind == "round" ? "" : source.text[0].text,
         "at": source.time[0].text, "edited": source.edit != nil, "sending": source.sending]
     let measured = measuredListMessage(data, row.k <= current.outbox)
     let layout = messageLayout(measured)
-    let b = previewRecord(source, measured, layout)
+    let target = source.reply > 0 ? app.rowData(source.reply, row.r) : nil
+    let b = previewRecord([...source, "target": target], measured, layout)
     let media = source.kind == "text" ? nil : previewMedia(source, measured, layout, b)
     let height = media ? media.height : layout.height
     let ticks = [:]
@@ -121,13 +163,18 @@ const history = [
     let fk = nil
     let chromeHover = -1`,
   lines(list, 111),
+  '    VStack(spacing: 0) {',
+  lines(shell, 826, 845).replaceAll('m.day', 'row.day').replaceAll('m.unreadLabel', 'row.unreadLabel')
+    .replace('live ? (row.day ?? "") != "" : i == 0', 'row.day != ""'),
   '    InteractiveRow(x: x, k: row.k, h: height) {',
   `        if media {
             MediaBubble(b: media, ins: row.ins, upd: m)
             if source.kind == "round" {
                 RoundVideoPlayer(a: media.round, v: [:], ins: row.ins, m: m)
             }
-        } else {`, lines(list, 135), '        }', '    }', '}', '        }',
+        } else {`, lines(list, 135), '        }',
+  lines(list, 142, 144).replace('upd: m)', 'upd: m).onTap { openOriginal(row.k, b.reply.target) }'),
+  '    }', '    }', '}', '        }',
   '    }.id("historyList")',
   lines(list, 166) + '.clip().id("history").geometry($historyGeometry)',
   lines(list, 168)
@@ -140,9 +187,14 @@ const page = (shell.slice(0, start) + history + '\n' + shell.slice(end))
   .replace('import "./adapted/MediaBubble.loom"', '')
   .replace('func plainText(m)', lines(list, 96) + '\n' + adapter + '\nfunc plainText(m)')
   .replace('...mergeRecord(data, measured),', '...mergeRecord(data, measured), "labels": labels,')
+  .replace('], column, body, nil, 0)', '], column, body, nil, m.reply > 0 ? historyMetrics().replyMinimumHeight + historyMetrics().bubbleGap : 0)')
+  .replace('"header": 0,\n        "tight"',
+    '"header": m.avatarColumn ? m.stampHeight + 2 : 0,\n        "tight"')
   .replace('on connected() {', `on previewScroll() { scroll.toOffset("history", 0, false) }
 on previewSwitch() { openChat(selected == 101 ? 102 : 101) }
 on previewPause() { emit("chatAudio", 2, "player") }
+on previewJump(source, target) { openOriginal(source, target) }
+on previewReplyCheck() { emit("previewReply", 79, 12) }
 on previewMediaSwitch() { openChat(selected == 104 ? 103 : 104) }
 on connected() {`)
 assert(page.includes('"labels": labels'))

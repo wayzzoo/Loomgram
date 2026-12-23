@@ -20,18 +20,19 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     private HistoryPreview()
     {
         ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
-            Chat(103, "Фотографии", 3), Chat(104, "Видео", 2)];
+            Chat(103, "Фотографии", 3), Chat(104, "Видео", 2),
+            Chat(105, "Тестовая группа", 8) with { Group = true }];
         snapshot = new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, chats, 0,
             [], [], 0, "", [], new CallPage([], true, false, false), null, 0);
     }
 
-    internal static MainWindow Open(bool check = false, bool media = false, bool video = false)
+    internal static MainWindow Open(long chat = 101, bool check = false)
     {
         var fixture = new HistoryPreview();
         var window = new MainWindow(preview: fixture);
         window.Display(fixture.snapshot);
-        window.PreviewHistory(fixture.Select(video ? 104 : media ? 103 : 101));
-        if (check) window.CheckHistory(video);
+        window.PreviewHistory(fixture.Select(chat));
+        if (check) window.CheckHistory(chat == 104);
         return window;
     }
 
@@ -41,6 +42,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     private static MessageRow Message(long chat, int id)
     {
         bool mine = id % 2 == 0;
+        string author = chat != 105 ? "" : mine ? "Вы" : id % 4 == 1 ? "Анна" : "Максим";
         string text = (chat, id) switch
         {
             (102, _) => $"Второй диалог · {id}",
@@ -56,9 +58,14 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             (_, 80) => "Всё на месте.",
             _ => $"Строка {id} · " + (mine ? "Исходящее сообщение" : "Входящее сообщение")
         };
-        return new MessageRow(id, text, new DateTimeOffset(2026, 12, 24, 10, 0, 0, TimeSpan.Zero).AddMinutes(id),
-            mine, mine ? 1 : chat, chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) : null,
-            false, "", 0, Edited: id % 10 == 9, Playback: chat != 104 ? null : id == 1
+        var start = chat == 101 ? new DateTimeOffset(DateTime.Today).AddMinutes(-72) :
+            new DateTimeOffset(DateTime.Today).AddHours(10);
+        return new MessageRow(id, text, start.AddMinutes(id),
+            mine, mine ? 1 : chat == 105 ? 10 + id % 4 : chat,
+            chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) : null,
+            false, "", chat == 101 && id == 79 ? 12 : 0, Author: author, Edited: id % 10 == 9,
+            UnreadStart: chat == 101 && id == 77,
+            Playback: chat != 104 ? null : id == 1
                 ? new PlaybackInfo(PlaybackKind.Video, 2, 3, 320, 180)
                 : new PlaybackInfo(PlaybackKind.Round, 3, 3, 240, 240));
     }
@@ -75,15 +82,29 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     public unsafe bool TryImage(ReadOnlySpan<byte> name, out LoomPixels pixels)
     {
         pixels = default;
-        string key = name.SequenceEqual("preview-photo"u8) ? "photo" :
+        string key = name.SequenceEqual("preview-avatar"u8) ? "avatar" :
+            name.SequenceEqual("preview-photo"u8) ? "photo" :
             name.SequenceEqual("chatReadMarkOutBubble1"u8) ? "check1" :
             name.SequenceEqual("chatReadMarkOutBubble2"u8) ? "check2" : null;
         if (key == null) return false;
-        if (key == "photo" && !images.ContainsKey(key))
+        if (key is "photo" or "avatar" && !images.ContainsKey(key))
         {
             using var decoded = SKBitmap.Decode(Path.Combine(AppContext.BaseDirectory, "preview-photo.png"));
             if (decoded == null) return false;
-            images.Add(key, decoded.Copy(SKColorType.Bgra8888));
+            if (key == "photo") images.Add(key, decoded.Copy(SKColorType.Bgra8888));
+            else
+            {
+                var avatar = new SKBitmap(72, 72, SKColorType.Bgra8888, SKAlphaType.Premul);
+                using var canvas = new SKCanvas(avatar);
+                canvas.Clear(SKColors.Transparent);
+                using var circle = new SKPath();
+                circle.AddCircle(36, 36, 36);
+                canvas.ClipPath(circle, SKClipOperation.Intersect, true);
+                float side = Math.Min(decoded.Width, decoded.Height);
+                canvas.DrawBitmap(decoded, SKRect.Create((decoded.Width - side) / 2,
+                    (decoded.Height - side) / 2, side, side), SKRect.Create(72, 72));
+                images.Add(key, avatar);
+            }
         }
         if (!images.TryGetValue(key, out var bitmap))
         {

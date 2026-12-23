@@ -13,9 +13,15 @@ node tools/history-preview.mjs artifacts/dev-history
 
 Use `--history-check` to scroll to the oldest row, switch to a short chat
 with overlapping message IDs and return to the long chat at two-second
-intervals. Check that the timestamps stay to the right of wrapped text,
+intervals. The fourth step follows the reply in row 79 to row 12.
+Check that the timestamps stay to the right of wrapped text,
 the last two outgoing rows have two and one check marks respectively,
 and the short chat contains only its six rows.
+
+The long history crosses midnight and has an unread boundary at row 77.
+`--group-preview` exercises the author column and the original avatar
+and text branches of `BubbleChrome`. All senders use the same test PNG.
+The host crops it to a circle before supplying it to the image slot.
 
 `--media-preview` opens the image cases: no caption, caption above and
 caption below. The fixture is the pinned Loom drawing test PNG, decoded
