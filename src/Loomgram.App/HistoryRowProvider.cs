@@ -15,7 +15,7 @@ internal sealed class HistoryRowProvider
     private readonly Dictionary<long, MessageRow> pending = new();
 
     // The preview measures visible rows in Loom, so no estimated height is published.
-    internal LoomArgument PublishPreview(MessageRow[] messages)
+    internal LoomArgument PublishPreview(long chat, MessageRow[] messages)
     {
         Clear();
         revision = checked(revision + 1);
@@ -24,6 +24,7 @@ internal sealed class HistoryRowProvider
             long key = message.Id;
             pending.Add(key, message);
             return LoomArgument.Record(("k", key), ("r", revision), ("id", key),
+                ("document", chat == 108), ("album", chat == 107),
                 ("day", day), ("dayWidth", width), ("dayHeight", height),
                 ("unreadLabel", message.UnreadStart ? ChatBindings.UnreadLabel() : LoomArgument.None));
         });

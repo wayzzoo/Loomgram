@@ -18,6 +18,7 @@ const shell = read('ui/screens/chats.loom')
 const bubble = drawn('drawn.bubble')
 const interaction = drawn('drawn.interaction')
 const list = drawn('list.drawn')
+const audio = drawn('drawn.audio')
 const frame = read(`${upstream}/../skins/desktop-base/components/VideoMessageFrame.loom`)
 const lines = (s, a, b = a) => s.split('\n').slice(a - 1, b).join('\n')
 assert.match(lines(frame, 14), /content/)
@@ -32,6 +33,18 @@ cpSync('ui/screens', dir, {recursive: true})
 // Keep the original text-only list branches. No background masks, reveal
 // effects, selection, menu actions, flights or externally hosted rows.
 const components = [
+  // Locally available media: no transfers, transcript, shimmer or flight.
+  lines(family, 4354, 4357), lines(family, 4389), lines(family, 4391),
+  lines(family, 2429, 2430), lines(family, 2434, 2435)
+    .replace('.cornerRadius(8).frame(width: 70, height: 70)', '.frame(width: 70, height: 70).cornerRadius(8).clip()'),
+  lines(family, 2446),
+  '        if v.a == "text" {', lines(family, 2452, 2455),
+  lines(audio, 97), '    let v = live', lines(audio, 99, 100),
+  lines(audio, 102), '    let v = live', lines(audio, 104, 105),
+  lines(audio, 107), '    let v = live', '    let frame = nil', lines(audio, 110, 111),
+  lines(audio, 139, 141), lines(audio, 147, 152).replace('} else if', 'if'), lines(audio, 157),
+  '        for p in slice(b.texts, 0, 2) key p.k {', lines(audio, 177, 182),
+  lines(audio, 184, 186).replace('in b.marks', 'in slice(b.marks, 0, 2)'), lines(audio, 194, 195),
   lines(family, 1400, 1420).replace('in a.bd', 'in slice(a.bd, 0, 4)'),
   lines(family, 2407, 2409), lines(family, 2414, 2422), lines(family, 2424, 2428),
   lines(prelude, 2578, 2580).replace('component Avatar(', 'component HistoryAvatar('),
@@ -116,10 +129,10 @@ func previewReply(source, m, layout, target) {
 }
 func previewMedia(source, m, layout, b) {
     let metrics = historyMetrics()
-    let album = selected == 107 ? previewAlbums[m.id - 1] : nil
+    let album = source.album ? previewAlbums[m.id - 1] : nil
     let factor = album ? min(1, max(1, messageColumn(m).block) / album.width) : 1
     let size = album ? ["width": album.width * factor, "height": album.height * factor] :
-        mediaDimensions(["m": metrics, "width": messageColumn(m).block,
+        mediaDimensions(["m": metrics, "width": messageColumn(m).block, "preview": source.kind == "file",
         "size": [source.width, source.height], "kind": source.kind, "video": source.kind == "video",
         "bubble": false, "caption": m.text != "", "captionWidth": m.textWidth])
     let label = history.measure(m.text, max(1, floor(size.width)), m.at, false, "")
@@ -139,7 +152,12 @@ func previewMedia(source, m, layout, b) {
     let read = ["n": b.read, "x": b.rx, "y": b.ry, "w": b.rw, "h": b.rh]
     let left = metrics.fileButton + metrics.fileButtonGap
     let center = floor(cell.h / 2)
+    let fileName = ["k": "fn", "x": cell.x + 80, "y": cell.y + center - 17 - 2,
+        "s": [["text": source.text[0].text, "size": 13, "weight": "medium", "color": "#24303c|#dfe8f1"]]]
     return ["height": row.height,
+        "file": ["id": m.id, "cx": cell.x, "cy": cell.y, "cw": cell.w, "ch": cell.h,
+            "thumb": true, "ts": "preview-photo", "top": 0, "ax": 80, "ay": center + 2, "gc": muted()],
+        "texts": source.kind == "file" ? [time, fileName] : [time],
         "music": ["id": m.id, "cx": cell.x, "cy": cell.y, "cw": cell.w, "ch": cell.h,
             "bs": metrics.fileButton, "ph": "chatMusicPlaceholder", "bc": "#00000080",
             "bd": [0.45175, 0.31675, 0.25, 0.46025],
@@ -178,8 +196,9 @@ func previewRecord(source, m, layout) {
 }`
 const history = [
   'let rows = items', lines(list, 98, 101),
-  lines(list, 103).replace('let b =', 'let source ='),
-  `if source {
+  lines(list, 103).replace('let b =', 'let record ='),
+  `if record {
+    let source = [...record, "album": row.album, "kind": row.document ? "file" : record.kind]
     let data = ["id": row.k, "list": true, "mine": source.out, "reply": source.reply,
         "avatarColumn": source.author != "",
         "text": source.kind == "text" || source.kind == "photo" ? source.text[0].text : "",
@@ -199,13 +218,14 @@ const history = [
   lines(shell, 826, 845).replaceAll('m.day', 'row.day').replaceAll('m.unreadLabel', 'row.unreadLabel')
     .replace('live ? (row.day ?? "") != "" : i == 0', 'row.day != ""'),
   '    InteractiveRow(x: x, k: row.k, h: height) {',
-  `        if media {
+  `        if source.kind == "round" || source.kind == "music" || source.kind == "file" {
+            let track = [...media[source.kind], "kind": source.kind]
+            let playback = source.kind == "file" ? ["a": "text", "at": "${readFileSync('external/loom-rs/tests/drawing/images/photo.png').length} Б"] :
+                ["bars": previewBars == "" ? nil : previewBars, "bs": 0]
+            AudioRow(b: [...media, "audio": track], s: playback, ins: row.ins, upd: m)
+                .frame(height: height).fillWidth()
+        } else if media {
             MediaBubble(b: media, ins: row.ins, upd: m)
-            if source.kind == "round" {
-                RoundVideoPlayer(a: media.round, v: [:], ins: row.ins, m: m)
-            } else if source.kind == "music" {
-                MusicFile(a: media.music, v: ["bars": previewBars == "" ? nil : previewBars, "bs": 0])
-            }
         } else {`, lines(list, 135), '        }',
   lines(list, 142, 144).replace('upd: m)', 'upd: m).onTap { openOriginal(row.k, b.reply.target) }'),
   '    }', '    }', '}', '        }',

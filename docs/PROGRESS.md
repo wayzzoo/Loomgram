@@ -1,5 +1,17 @@
 # Progress — 2026-12-24
 
+- The local `AudioRow` paths for music, round playback and a document
+  compiled in Debug x64 without warnings. `document.png` shows a 70 DIP
+  thumbnail with the original 8 DIP radius after moving the clip after
+  sizing, plus the filename and 471-byte size. No open or download action.
+  The updated audio path reached 0:06 after the seek. The circular video
+  stayed orange while the rectangular one changed to green, then resumed.
+  The album descriptor change preserved both grids. Main page SHA-256
+  remains `384D2BA837E2FF597B4F9811273DD94AD4A9A3BE94A92A30E276B4B71DB5C997`.
+  The full service backdrop needs a contour mask. Reaction and sticker
+  media are absent from this offline fixture. Gifts, forwarding and
+  context actions remain pending.
+
 - `node tests/album-grid.mjs` matched all 13 upstream grid cases including
   per-cell corner flags and pixel rounding. Debug x64 and the preview
   contract passed without warnings. `albums.png` shows two and four

@@ -22,7 +22,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
         ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
             Chat(103, "Фотографии", 3), Chat(104, "Видео", 2),
             Chat(105, "Тестовая группа", 8) with { Group = true }, Chat(106, "Аудио", 1),
-            Chat(107, "Альбомы", 2)];
+            Chat(107, "Альбомы", 2), Chat(108, "Документы", 1)];
         snapshot = new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, chats, 0,
             [], [], 0, "", [], new CallPage([], true, false, false), null, 0);
     }
@@ -55,6 +55,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             (106, _) => "Тестовая запись",
             (107, 1) => "Две фотографии",
             (107, 2) => "Четыре фотографии",
+            (108, _) => "preview-photo.png",
             (_, 77) => "Проверим, как ведёт себя длинное сообщение при изменении ширины окна. " +
                 "Время и галочки должны оставаться справа, а текст — переноситься на следующую строку.",
             (_, 78) => "Вижу две галочки.",

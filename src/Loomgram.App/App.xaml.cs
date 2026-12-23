@@ -20,6 +20,7 @@ public partial class App : Application
             [_, "--audio-preview"] => HistoryPreview.Open(106),
             [_, "--audio-check"] => HistoryPreview.Open(106, check: true),
             [_, "--album-preview"] => HistoryPreview.Open(107),
+            [_, "--document-preview"] => HistoryPreview.Open(108),
             [_, "--history-check"] => HistoryPreview.Open(check: true),
             [_, "--media-preview"] => HistoryPreview.Open(103),
             [_, "--video-preview"] => HistoryPreview.Open(104),

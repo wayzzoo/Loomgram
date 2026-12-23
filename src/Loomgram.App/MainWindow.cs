@@ -418,7 +418,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         args[0] = LoomValue.From(snapshot.Chat);
 #if DEBUG
         if (Contents is HistoryPreview)
-            args[1] = historyRows.PublishPreview(snapshot.History).Write(Arena);
+            args[1] = historyRows.PublishPreview(snapshot.Chat, snapshot.History).Write(Arena);
         else
 #endif
             args[1] = ChatBindings.History(snapshot.History, today).Write(Arena);
