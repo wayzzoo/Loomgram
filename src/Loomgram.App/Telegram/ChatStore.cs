@@ -33,7 +33,13 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
 internal enum PlaybackKind { Video, Round, Voice, Audio }
-internal sealed record PlaybackInfo(PlaybackKind Kind, int File, int Duration, int Width, int Height)
+internal sealed record PlaybackInfo(
+    PlaybackKind Kind,
+    int File,
+    int Duration,
+    int Width,
+    int Height,
+    int Thumbnail = 0)
 {
     public override string ToString() => nameof(PlaybackInfo);
 }
@@ -461,7 +467,31 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         int width = kind == PlaybackKind.Video ? (int?)item["width"] ?? 0 : side;
         int height = kind == PlaybackKind.Video ? (int?)item["height"] ?? 0 : side;
         if (file <= 0 || duration < 0 || width < 0 || height < 0) return null;
-        return new PlaybackInfo(kind, file, duration, width, height);
+        int thumbnail = 0;
+
+        if (kind == PlaybackKind.Round)
+        {
+            var thumb = item["thumbnail"];
+            var thumbFile = thumb?["file"];
+            var thumbId = (int?)thumbFile?["id"] ?? 0;
+            var thumbWidth = (int?)thumb?["width"] ?? 0;
+            var thumbHeight = (int?)thumb?["height"] ?? 0;
+
+            if ((string)thumb?["format"]?["@type"] is
+                "thumbnailFormatJpeg" or "thumbnailFormatPng" &&
+                thumbId > 0 &&
+                thumbId != file &&
+                thumbWidth is > 0 and <= 4096 &&
+                thumbHeight is > 0 and <= 4096 &&
+                FitsPreview(thumbFile))
+            {
+                thumbnail = thumbId;
+            }
+        }
+
+        return new PlaybackInfo(
+            kind, file, duration, width, height, thumbnail
+        );
     }
 
     private static string Description(JsonNode content)
@@ -556,8 +586,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         return message.Playback;
     }
     private bool CanLoadPhoto(int file) => ready && file > 0 &&
-        (history.Values.Any(m => m.Media?.File == file) || chats.Values.Any(c => c.Photo == file) ||
-         users.Values.Any(u => (u.Contact || u.Id == self) && u.Photo == file));
+        (history.Values.Any(m =>
+            m.Media?.File == file ||
+            m.Playback?.Thumbnail == file) ||
+        chats.Values.Any(c => c.Photo == file) ||
+        users.Values.Any(u =>
+            (u.Contact || u.Id == self) && u.Photo == file));
 
     public void DownloadPhoto(int file, Action<string> done)
     {

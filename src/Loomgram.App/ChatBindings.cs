@@ -369,6 +369,7 @@ internal static class ChatBindings
         ("width", (long)(message.Playback?.Width ?? message.Media?.Width ?? 0)),
         ("height", (long)(message.Playback?.Height ?? message.Media?.Height ?? 0)),
         ("duration", (long)(message.Playback?.Duration ?? 0)),
+        ("thumbnail", (long)(message.Playback?.Thumbnail ?? 0)),
         ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
         ("day", day), ("dayWidth", width), ("dayHeight", height),
         ("id", message.Id), ("text", message.Media?.Caption ?? message.Text), ("at", message.Time.ToString("HH:mm", CultureInfo.InvariantCulture)),
