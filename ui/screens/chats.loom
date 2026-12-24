@@ -894,8 +894,14 @@ HStack(spacing: 0) {
                                     let pill = ["x": photo.stamp.x - photo.media.x, "y": photo.stamp.y - photo.media.y,
                                         "w": photo.stamp.w, "h": photo.stamp.h, "r": photo.stamp.h / 2]
                                     let image = (contains(readyStills, m.still) ? "ready:" : "still:") + str(m.still)
-                                    MediaBubble(b: ["w": w, "h": h, "cells": [["img": image, "still": true,
-                                        "x": 0, "y": 0, "w": w, "h": h]], "pill": overlay ? pill : nil]) {
+                                    MediaBubble (b: [
+                                        "w": w,
+                                        "h": h,
+                                        "duration": m.kind == "video" ? m.durationLabel : nil,
+                                        "cells": [["img": image, "still": true,
+                                        "x": 0, "y": 0, "w": w, "h": h]],
+                                        "pill": overlay ? pill : nil
+                                    ]) {
                                         MessageStamp(m: m, read: read, checks: checks, mutedInk: muted(), overlay: true)
                                             .frame(width: pill.w, height: pill.h).offset(x: pill.x, y: pill.y)
                                     }

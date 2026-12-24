@@ -1,5 +1,18 @@
 # Progress — 2026-12-24
 
+- Video covers now use `mediaVideo` with the original dimensions or the
+  cover size as a fallback. Removed the synthetic video label from plain
+  and formatted captions. Both Loom contracts, ChatStore and nine chat
+  runtime tests passed. Debug x64 built in `artifacts/dev-round-check`
+  without warnings. The local `Loomgram.lnk` now targets that build.
+  The owner's Windows capture confirms a 180 × 320 portrait preview
+  with the timestamp at bottom right and no synthetic caption.
+  A separate Debug capture (`artifacts/history-preview/duration.png`)
+  used the main page with a synthetic cover and the host duration label.
+  It shows `00:03` at top left and `10:01` at bottom right. Both page
+  contracts and nine chat runtime tests passed after the overlay change.
+  Duration in live chats and live playback remain unverified.
+
 - Live history uses the circular `VideoMessageFrame` branch for video
   notes with a thumbnail ID. Both Loom contracts, nine chat runtime tests
   and ChatStore passed. Debug x64 built with five PRI249 warnings. Only

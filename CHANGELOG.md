@@ -8,6 +8,7 @@ Dates mark development milestones. Tags do not imply a public binary release.
 ### Added
 
 - Show circular previews for video notes with supported TDLib thumbnails.
+- Show video duration in the upper-left corner of video covers.
 - Preview the macOS drawn text list with synthetic chats, edit labels
   and delivery checks in a separate Debug window.
 - Test image captions and muted video playback in rectangular and
@@ -41,6 +42,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Size video previews using the original video dimensions when available
+  and show only the sender's caption below or above the preview.
 - Restore the six-point tail inset and use the Telegram macOS curve at
   the end of each message group.
 - Position timestamps, edit labels and delivery marks with Telegram

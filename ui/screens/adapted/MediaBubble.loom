@@ -1,5 +1,13 @@
 import "../telegram/BubbleFill.loom"
 
+component MediaAccessory(a) {
+    ZStack(alignment: .topLeading) {
+        BubbleFill(c: a.c, w: a.w, h: a.h)
+            .cornerRadius(a.r)
+    }.frame(width: a.w, height: a.h)
+        .offset(x: a.x, y: a.y)
+}
+
 component MediaVisualPill(p) {
     BubbleFill(c: "#00000080", w: p.w, h: p.h).cornerRadius(p.r).offset(x: p.x, y: p.y)
 }
@@ -10,6 +18,25 @@ component MediaBubble(b) {
             if c.still {
                 Image(c.img).contentMode("fill").frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
             }
+        }
+        if b.duration != nil {
+            let label = b.duration
+            let width = min(label.w + 12, b.w)
+            let height = label.h + 6
+
+            MediaAccessory(a: [
+                "x": 8,
+                "y": 8,
+                "w": width,
+                "h": height,
+                "r": height / 2,
+                "c": "#00000080"
+            ])
+
+            Text(label.text)
+                .font(size: 10, weight: "regular")
+                .color("#ffffff")
+                .offset(x: 14, y: 12)
         }
         if b.pill != nil {
             MediaVisualPill(p: b.pill)
