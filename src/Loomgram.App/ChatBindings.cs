@@ -181,11 +181,73 @@ internal static class ChatBindings
 
         private TextBlock transcript;
 
+        private TextBlock headerText;
+
         internal void Clear()
         {
             rows.Clear();
             order.Clear();
             if (text != null) text.Text = "";
+        }
+
+        internal LoomArgument MeasureHeaderText(LoomArguments args)
+        {
+            if (args.Count != 5)
+                return default;
+
+            string value = args[0].ToText() ?? "";
+            double size = args[1].ToDouble();
+            string weight = args[2].ToText() ?? "regular";
+            double width = args[3].ToDouble();
+            long lines = args[4].ToInt64();
+
+            if (!double.IsFinite(size) || size <= 0 ||
+                !double.IsFinite(width) || width < 0 ||
+                lines < 0 || lines > int.MaxValue)
+                return default;
+
+            try
+            {
+                headerText ??= new TextBlock
+                {
+                    FontFamily = new FontFamily(
+                        "ms-appx:///Fonts/OpenSans.ttc#Open Sans"
+                    ),
+                    IsTextScaleFactorEnabled = false,
+                    UseLayoutRounding = false
+                };
+
+                headerText.Text = value;
+                headerText.FontSize = size;
+
+                headerText.FontWeight = weight switch
+                {
+                    "medium" => Microsoft.UI.Text.FontWeights.Medium,
+                    "semibold" => Microsoft.UI.Text.FontWeights.SemiBold,
+                    "bold" => Microsoft.UI.Text.FontWeights.Bold,
+                    _ => Microsoft.UI.Text.FontWeights.Normal
+                };
+
+                headerText.MaxLines = (int)lines;
+
+                headerText.TextWrapping = width > 0 && lines != 1
+                    ? Microsoft.UI.Xaml.TextWrapping.Wrap
+                    : Microsoft.UI.Xaml.TextWrapping.NoWrap;
+
+                headerText.Measure(new Size(
+                    width > 0 ? width : double.PositiveInfinity,
+                    double.PositiveInfinity
+                ));
+
+                return LoomArgument.List(
+                    headerText.DesiredSize.Width,
+                    headerText.DesiredSize.Height
+                );
+            }
+            catch (Exception)
+            {
+                return default;
+            }
         }
 
         internal LoomArgument MeasureTranscript(LoomArguments args)

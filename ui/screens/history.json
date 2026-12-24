@@ -2,6 +2,7 @@
   "name": "history",
   "functions": [
     { "name": "measure", "parameters": ["text", "width", "time", "edited", "sending"] },
-    { "name": "measureTranscript", "parameters": ["title"]}
+    { "name": "measureTranscript", "parameters": ["title"]},
+    { "name": "measureHeaderText", "parameters": ["text", "size", "weight", "width", "lines"]}
   ]
 }
