@@ -5,6 +5,8 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
 - 2026-12-24: `../adapted/VideoMessageFrame.loom` uses the circular
   desktop-base frame and the `AudioDurationPill` from `families/chat.loom`.
+  The timestamp uses the non-blurred `RoundStampPill` and `QuoteBox`
+  branches with the original `audioRow` geometry.
   The static preview uses the existing service tint without blur or unread state.
 - 2026-12-24: `../adapted/MediaBubble.loom` uses the non-blurred
   `MediaAccessory` background from desktop-base and the static label

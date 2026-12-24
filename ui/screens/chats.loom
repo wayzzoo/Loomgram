@@ -863,6 +863,21 @@ HStack(spacing: 0) {
                                 let image = (contains(readyStills, m.thumbnail)
                                     ? "ready:" : "still:") + str(m.thumbnail)
 
+                                let roundLayout = audioRow([
+                                    "m": metrics,
+                                    "width": historyWidth(),
+                                    "incoming": !m.mine,
+                                    "roundVideo": true,
+                                    "size": [side, side],
+                                    "height": (m.stampHeight ?? 0) + 4,
+                                    "header": 0,
+                                    "avatar": 0,
+                                    "wideAvatar": 0,
+                                    "name": 0,
+                                    "centered": false,
+                                    "transcribe": false,
+                                ], m.frames)
+
                                 ZStack(alignment: .topLeading) {
                                     VideoMessageFrame(shape: 0, side: side) {
                                         Image(image)
@@ -882,6 +897,29 @@ HStack(spacing: 0) {
                                         .background("#30545885")
                                         .cornerRadius(pillHeight / 2)
                                         .offset(x: 0, y: side - pillHeight)
+                                    }
+
+                                        if m.frames != nil && (m.stampWidth ?? 0) > 0 {
+                                            let stamp = roundLayout.stamp
+
+                                            let pill = [
+                                                "x": stamp.x - roundLayout.media.x,
+                                                "y": stamp.y - roundLayout.media.y,
+                                                "w": stamp.w,
+                                                "h": stamp.h
+                                            ]
+
+                                            RoundStampPill(p: pill)
+
+                                            MessageStamp(
+                                                m: m,
+                                                read: read,
+                                                checks: checks,
+                                                mutedInk: muted(),
+                                                overlay: true
+                                            )
+                                            .frame(width: pill.w, height: pill.h)
+                                            .offset(x: pill.x, y: pill.y)
                                     }
                                 }
                                 .frame(width: side, height: side)

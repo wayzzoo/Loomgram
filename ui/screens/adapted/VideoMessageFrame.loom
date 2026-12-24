@@ -22,3 +22,11 @@ component AudioDurationPill(a, v) {
           }
      }.padding(h: 6, v: 3)
 }
+
+component RoundStampPill(p) {
+     Rect()
+          .background("#30545885")
+          .frame(width: p.w, height: p.h)
+          .cornerRadius(p.h / 2, curve: "continuous")
+          .offset(x: p.x, y: p.y)
+}

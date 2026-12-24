@@ -9,6 +9,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 - Show circular previews for video notes with supported TDLib thumbnails.
 - Show duration at the lower left of video note previews.
+- Show timestamps and outgoing delivery checks on video notes even when
+  their duration is unknown.
 - Show video duration in the upper-left corner of video covers.
 - Preview the macOS drawn text list with synthetic chats, edit labels
   and delivery checks in a separate Debug window.
