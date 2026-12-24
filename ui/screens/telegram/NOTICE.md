@@ -3,6 +3,13 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-24: `../adapted/VideoMessageFrame.loom` uses the circular
+  desktop-base frame and the `AudioDurationPill` from `families/chat.loom`.
+  The static preview uses the existing service tint without blur or unread state.
+- 2026-12-24: `../adapted/MediaBubble.loom` uses the non-blurred
+  `MediaAccessory` background from desktop-base and the static label
+  geometry from ChatUI `chat.history.video-accessory.loom`. WinUI measures
+  the text. Transfer controls and animated counters are omitted.
 - 2026-12-24: `tools/album-grid.mjs` ports the geometry and corner flags
   from `packages/ChatCore/Sources/ChatCore/ChatAlbumGrid.swift`.
   `tests/album-grid.mjs` adapts `ChatCoreTests/ChatAlbumGridTests.swift`.

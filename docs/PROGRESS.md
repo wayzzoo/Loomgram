@@ -1,5 +1,11 @@
 # Progress — 2026-12-24
 
+- Both page contracts and nine chat runtime tests passed for video note
+  duration. `artifacts/history-preview/round-duration.png` shows `00:03`
+  at the lower left of a synthetic outgoing video note in the main layout.
+  Incoming placement, live thumbnails and unread indicators were not
+  checked in this run. Video note timestamps and delivery marks remain pending.
+
 - Video covers now use `mediaVideo` with the original dimensions or the
   cover size as a fallback. Removed the synthetic video label from plain
   and formatted captions. Both Loom contracts, ChatStore and nine chat

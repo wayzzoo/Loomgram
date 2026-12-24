@@ -863,11 +863,28 @@ HStack(spacing: 0) {
                                 let image = (contains(readyStills, m.thumbnail)
                                     ? "ready:" : "still:") + str(m.thumbnail)
 
-                                VideoMessageFrame(shape: 0, side: side) {
-                                    Image(image)
-                                        .contentMode("fill")
-                                        .frame(width: side, height: side)
+                                ZStack(alignment: .topLeading) {
+                                    VideoMessageFrame(shape: 0, side: side) {
+                                        Image(image)
+                                            .contentMode("fill")
+                                            .frame(width: side, height: side)
+                                    }
+
+                                    if m.durationLabel != nil {
+                                        let duration = m.durationLabel
+                                        let pillHeight = duration.h + 6
+
+                                        AudioDurationPill(
+                                            a: ["pty": 1],
+                                            v: ["d": duration.text, "unread": false]
+                                        )
+                                        .frame(height: pillHeight)
+                                        .background("#30545885")
+                                        .cornerRadius(pillHeight / 2)
+                                        .offset(x: 0, y: side - pillHeight)
+                                    }
                                 }
+                                .frame(width: side, height: side)
                                 .onDoubleTap { replyTo(m) }
                             } else {
                             MessageBubbleMask(incoming: !m.mine, neighbors: neighbors, layout: layout,
