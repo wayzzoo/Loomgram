@@ -1,5 +1,11 @@
 # Progress — 2026-12-24
 
+- ChatPhotos now tracks playback requests. A temporary harness using the
+  extracted methods and a simulated UI queue verified rejection of inactive
+  chats and late results after a newer request, a chat switch and return,
+  or a stop. ChatStore passed. Debug x64 built with five PRI249 warnings.
+  The live page does not request playback or attach a player yet.
+
 - ChatPhotos receives the playback download callback. Temporary tests of
   the extracted IsPlaybackFile method accepted video and video note files
   in their respective folders and rejected swapped folders, unrelated

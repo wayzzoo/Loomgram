@@ -41,11 +41,21 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     private long revision;
     private SKBitmap wallpaper;
 
+    private long playbackRevision;
+    private long playbackChat;
+    private long playbackMessage;
+    private string playbackPath;
+    private bool playbackRound;
+
+    internal Action<LoomArgument> PlaybackChanged;
+
     internal void SelectWallpaper(ChatRow row)
     {
         if (closed || downloadWallpaper == null) return;
         var next = (row?.Id ?? 0, row?.Wallpaper);
         if (selected == next) return;
+        if (selected.Chat != next.Item1)
+            StopPlayback();
         selected = next;
         long ticket = ++revision;
         wallpaper?.Dispose();
@@ -175,6 +185,64 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         return raw.Resize(info, new SKSamplingOptions(SKFilterMode.Linear));
     }
 
+    internal void RequestPlayback(
+        long chatId,
+        long messageId,
+        bool round)
+    {
+        if (closed || downloadPlayback == null ||
+            chatId == 0 || messageId == 0 ||
+            chatId != selected.Chat)
+            return;
+
+        StopPlayback();
+
+        long ticket = ++playbackRevision;
+
+        playbackChat = chatId;
+        playbackMessage = messageId;
+        playbackRound = round;
+
+        downloadPlayback(chatId, messageId, path =>
+        {
+            bool valid = IsPlaybackFile(path, round);
+
+            queue.TryEnqueue(() =>
+            {
+                if (closed || ticket != playbackRevision ||
+                    selected.Chat != chatId)
+                    return;
+
+                if (!valid)
+                {
+                    StopPlayback();
+                    return;
+                }
+
+                playbackPath = path;
+
+                PlaybackChanged?.Invoke(LoomArgument.Record(
+                    ("chat", chatId),
+                    ("message", messageId),
+                    ("round", round),
+                    ("revision", ticket)
+                ));
+            });
+        });
+    }
+
+    internal void StopPlayback()
+    {
+        ++playbackRevision;
+
+        playbackChat = 0;
+        playbackMessage = 0;
+        playbackPath = null;
+        playbackRound = false;
+
+        PlaybackChanged?.Invoke(LoomArgument.None);
+    }
+
     private bool IsPlaybackFile(string path, bool round)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -214,6 +282,8 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     public void Dispose()
     {
         closed = true;
+        PlaybackChanged = null;
+        StopPlayback();
         ImagesChanged = null;
         WallpaperChanged = null;
         wallpaper?.Dispose();
