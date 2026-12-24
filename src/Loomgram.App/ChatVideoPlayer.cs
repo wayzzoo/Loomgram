@@ -40,8 +40,13 @@ internal sealed class ChatVideoPlayer : IDisposable
         Host.Children.Add(Surface);
 
         if (round)
+        {
             Host.SizeChanged += OnSizeChanged;
-
+        }
+        else
+        {
+            Host.CornerRadius = new CornerRadius(16);
+        }
         Surface.SetMediaPlayer(Player);
     }
 

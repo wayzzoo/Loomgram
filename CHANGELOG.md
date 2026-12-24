@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Click a video or video note preview to download the full file and play
+  it in the conversation. Click again to pause or resume.
 - Display individual chat photo wallpapers with dark theme dimming for
   supported JPEG and PNG files up to 4 MiB without blur.
 - Show circular previews for video notes with supported TDLib thumbnails.

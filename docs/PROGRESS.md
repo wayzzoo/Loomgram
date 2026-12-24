@@ -1,5 +1,17 @@
 # Progress — 2026-12-24
 
+- Live history now routes `playVideo` to ChatPhotos. Both Loom contracts,
+  ChatStore and nine chat tests passed. Two temporary Loom runtime tests
+  clicked the video and round preview before and after injecting active
+  playback. Each click emitted one event with the expected chat and message
+  IDs. Debug x64 built with five PRI249 warnings. The owner confirmed live
+  playback of both formats and reported square corners on ordinary videos.
+  The shared player now applies a 16 DIP radius to ordinary videos.
+  `artifacts/history-preview/corners-2.png` confirms rounded video corners
+  and circular video notes in the synthetic Windows preview. Live corner
+  alignment, sound, overlay stacking, double-click replies and viewport
+  changes still need verification. Grouped bubbles can use 8 DIP corners.
+
 - Native player lifecycle hooks built with five PRI249 warnings. ChatStore
   passed. A temporary simulated player and dispatcher reproduced a stale
   end or failure event stopping a replacement player for the same request.

@@ -315,6 +315,11 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         {
             media.ImagesChanged = ids => { if (IsOpen) Set("readyStills"u8, ids.Write(Arena)); };
             media.WallpaperChanged = value => { if (IsOpen) Set("chatWallpaper"u8, value.Write(Arena)); };
+            media.PlaybackChanged = value =>
+            {
+                if (IsOpen)
+                    Set("activePlayback"u8, value.Write(Arena));
+            };
         }
         if (Contents != null) Send("connected"u8, null, 0);
         Set("messaging"u8, worker != null);
@@ -501,6 +506,35 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             return;
         }
 #endif
+        if (Contents is ChatPhotos playback && e.Kind == LoomEventKind.Named && e.Name.Is("playVideo"u8) && e.ArgumentCount == 2)
+        {
+            long chatId = e.Arguments[0].ToInt64();
+            long messageId = e.Arguments[1].ToInt64();
+
+            if (previous == null || previous.Chat != chatId)
+                return;
+
+            var message = Array.Find(
+                previous.History,
+                row => row.Id == messageId
+            );
+
+            if (message?.Playback?.Kind is not
+                (PlaybackKind.Video or PlaybackKind.Round))
+                return;
+
+            bool round = message.Playback.Kind == PlaybackKind.Round;
+
+            Microsoft.UI.Dispatching.DispatcherQueue
+                .GetForCurrentThread()
+                .TryEnqueue(() =>
+                {
+                    if (IsOpen && previous?.Chat == chatId)
+                        playback.TogglePlayback(chatId, messageId, round);
+                });
+
+            return;
+        }
         if (e.Kind == LoomEventKind.Named && e.Name.ToString() == "toggleTheme")
             toggleTheme();
         else if (e.Kind == LoomEventKind.Named && e.Name.Is("sidebarTab"u8) && e.ArgumentCount == 1)

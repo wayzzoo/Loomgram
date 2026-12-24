@@ -191,6 +191,27 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         return raw.Resize(info, new SKSamplingOptions(SKFilterMode.Linear));
     }
 
+    internal void TogglePlayback(
+        long chatId,
+        long messageId,
+        bool round)
+    {
+        if (closed || selected.Chat != chatId)
+            return;
+
+        if (playbackChat == chatId &&
+            playbackMessage == messageId &&
+            playbackRound == round)
+        {
+            if (player != null)
+                player.Toggle();
+
+            return;
+        }
+
+        RequestPlayback(chatId, messageId, round);
+    }
+
     internal void RequestPlayback(
         long chatId,
         long messageId,

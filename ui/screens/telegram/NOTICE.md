@@ -3,6 +3,9 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-24: `../adapted/MediaBubble.loom` uses the `MediaVisualCell`
+  player branch from `families/chat.loom`. `../chats.loom` connects the
+  round video frame and tap action to the Windows playback host.
 - 2026-12-24: `../adapted/ChatWallpaper.loom` specializes desktop-base
   `ChatWallpaper` for photos. Windows uses a clipped fill image for the
   wallpaper gradient's image input. `chats.loom` adapts ChatUI's

@@ -52,6 +52,7 @@ state headerMetrics = ["id": 0, "titleW": 0, "statusW": 0]
 state historyRows = []
 state readyStills = []
 state chatWallpaper = nil
+state activePlayback = nil
 state messaging = false
 state windowActive = false
 state historyGeometry = [:]
@@ -353,6 +354,13 @@ func restoreDraft(id) {
 func cancelReply() {
     if pendingTicket == 0 { replying = 0 }
 }
+
+func playbackSource(m) =
+    activePlayback != nil &&
+    activePlayback.chat == selected &&
+    activePlayback.message == m.id
+        ? "playback:" + str(activePlayback.revision)
+        : nil
 
 func replyTo(m) {
     if live && writable() && pendingTicket == 0 && m.sending == "" {
@@ -896,6 +904,11 @@ HStack(spacing: 0) {
                                         Image(image)
                                             .contentMode("fill")
                                             .frame(width: side, height: side)
+
+                                        if playbackSource(m) != nil {
+                                            Media(playbackSource(m))
+                                                .frame(width: side, height: side)
+                                        }
                                     }
 
                                     if m.durationLabel != nil {
@@ -936,6 +949,9 @@ HStack(spacing: 0) {
                                     }
                                 }
                                 .frame(width: side, height: side)
+                                .onTap {
+                                    emit("playVideo", selected, m.id)
+                                }
                                 .onDoubleTap { replyTo(m) }
                             } else {
                             MessageBubbleMask(incoming: !m.mine, neighbors: neighbors, layout: layout,
@@ -966,12 +982,32 @@ HStack(spacing: 0) {
                                         "w": w,
                                         "h": h,
                                         "duration": m.kind == "video" ? m.durationLabel : nil,
-                                        "cells": [["img": image, "still": true,
-                                        "x": 0, "y": 0, "w": w, "h": h]],
+                                        "cells": [[
+                                            "img": image,
+                                            "still": true,
+                                            "x": 0,
+                                            "y": 0,
+                                            "w": w,
+                                            "h": h,
+                                            "player": m.kind == "video" && playbackSource(m) != nil
+                                                ? [
+                                                    "s": playbackSource(m),
+                                                    "x": 0,
+                                                    "y": 0,
+                                                    "w": w,
+                                                    "h": h
+                                                ]
+                                                :nil
+                                        ]],
                                         "pill": overlay ? pill : nil
                                     ]) {
                                         MessageStamp(m: m, read: read, checks: checks, mutedInk: muted(), overlay: true)
                                             .frame(width: pill.w, height: pill.h).offset(x: pill.x, y: pill.y)
+                                    }
+                                    .onTap {
+                                        if live && m.kind == "video" {
+                                            emit("playVideo", selected, m.id)
+                                        }
                                     }
                                 }
                                 if !m.above && m.text != "" {

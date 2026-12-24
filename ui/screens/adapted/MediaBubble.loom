@@ -18,6 +18,11 @@ component MediaBubble(b) {
             if c.still {
                 Image(c.img).contentMode("fill").frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
             }
+            if c.player != nil {
+                Media(c.player.s)
+                    .frame(width: c.player.w, height: c.player.h)
+                    .offset(x: c.player.x, y: c.player.y)
+            }
         }
         if b.duration != nil {
             let label = b.duration
