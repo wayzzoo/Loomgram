@@ -14,7 +14,10 @@ using SkiaSharp;
 
 namespace Loomgram;
 
-internal sealed class ChatPhotos(Action<int, Action<string>> download, TelegramProfile profile) : ILoomContents, ILoomImages, IDisposable
+internal sealed class ChatPhotos(Action<int, Action<string>> download,
+    TelegramProfile profile,
+    Action<long, int, Action<string>> downloadWallpaper = null,
+    Action<long, long, Action<string>> downloadPlayback = null) : ILoomContents, ILoomImages, IDisposable
 {
     private readonly DispatcherQueue queue = DispatcherQueue.GetForCurrentThread();
     private readonly HashSet<string> directories = new(StringComparer.OrdinalIgnoreCase)
@@ -33,10 +36,64 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download, TelegramP
     private readonly SemaphoreSlim decoder = new(1);
     private volatile bool closed;
     internal Action<LoomArgument> ImagesChanged;
+    internal Action<LoomArgument> WallpaperChanged;
+    private (long Chat, ChatWallpaper Photo) selected;
+    private long revision;
+    private SKBitmap wallpaper;
+
+    internal void SelectWallpaper(ChatRow row)
+    {
+        if (closed || downloadWallpaper == null) return;
+        var next = (row?.Id ?? 0, row?.Wallpaper);
+        if (selected == next) return;
+        selected = next;
+        long ticket = ++revision;
+        wallpaper?.Dispose();
+        wallpaper = null;
+        WallpaperChanged?.Invoke(LoomArgument.None);
+        if (selected.Photo is { Blurred: false } photo)
+            downloadWallpaper(selected.Chat, photo.File, path => _ = LoadWallpaper(ticket, path));
+    }
+
+    private async Task LoadWallpaper(long ticket, string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        SKBitmap bitmap;
+        await decoder.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (closed || ticket != Interlocked.Read(ref revision)) return;
+            bitmap = await Task.Run(() => Decode(path, true)).ConfigureAwait(false);
+        }
+        catch (Exception) { return; }
+        finally { decoder.Release(); }
+        if (bitmap == null) return;
+        if (!queue.TryEnqueue(() =>
+        {
+            if (closed || ticket != revision) { bitmap.Dispose(); return; }
+            wallpaper = bitmap;
+            WallpaperChanged?.Invoke(LoomArgument.Record(("chat", selected.Chat),
+                ("pattern", $"wallpaper:{ticket}"), ("dim", (long)selected.Photo.DarkDimming),
+                ("patternSize", LoomArgument.List([(long)bitmap.Width, (long)bitmap.Height]))));
+        })) bitmap.Dispose();
+    }
 
     public unsafe bool TryImage(ReadOnlySpan<byte> name, out LoomPixels pixels)
     {
         pixels = default;
+        if (!closed && queue.HasThreadAccess && name.StartsWith("wallpaper:"u8) &&
+            Utf8Parser.TryParse(name[10..], out long ticket, out int length) && length == name.Length - 10 &&
+            ticket == revision && wallpaper != null)
+        {
+            pixels = new LoomPixels
+            {
+                Pixels = (void*)wallpaper.GetPixels(),
+                Width = (uint)wallpaper.Width,
+                Height = (uint)wallpaper.Height,
+                Stride = (uint)wallpaper.RowBytes
+            };
+            return true;
+        }
         if (closed || !queue.HasThreadAccess || !(name.StartsWith("still:"u8) || name.StartsWith("ready:"u8)) ||
             !Utf8Parser.TryParse(name[6..], out int file, out int used) || used != name.Length - 6 || file <= 0)
             return false;
@@ -86,30 +143,81 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download, TelegramP
         })) bitmap?.Dispose();
     }
 
-    private SKBitmap Decode(string path)
+    private SKBitmap Decode(string path, bool background = false)
     {
         if (string.IsNullOrEmpty(path)) return null;
         string full = Path.GetFullPath(path);
-        if (!directories.Contains(Path.GetDirectoryName(full))) return null;
+        string directory = Path.GetDirectoryName(full);
+        if (background)
+        {
+            if (!string.Equals(directory, Path.Combine(profile.Files, "wallpapers"), StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(directory, Path.Combine(profile.Database, "wallpapers"), StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (((File.GetAttributes(full) | File.GetAttributes(directory)) & FileAttributes.ReparsePoint) != 0)
+                return null;
+        }
+        else if (!directories.Contains(directory)) return null;
         using var input = File.OpenRead(full);
         if (input.Length is <= 0 or > 4 * 1024 * 1024) return null;
         using var codec = SKCodec.Create(input);
         if (codec == null || codec.Info.Width is <= 0 or > 4096 || codec.Info.Height is <= 0 or > 4096)
             return null;
         var source = codec.Info;
+        if (background && codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png))
+            return null;
+        float limit = background ? 1920f : 800f;
         int side = Math.Max(source.Width, source.Height);
-        var size = codec.GetScaledDimensions(Math.Min(1f, 800f / side));
+        var size = codec.GetScaledDimensions(Math.Min(1f, limit / side));
         using var raw = SKBitmap.Decode(codec, new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         if (raw == null) return null;
-        float scale = Math.Min(1f, 800f / Math.Max(raw.Width, raw.Height));
+        float scale = Math.Min(1f, limit / Math.Max(raw.Width, raw.Height));
         var info = raw.Info.WithSize(Math.Max(1, (int)Math.Round(raw.Width * scale)), Math.Max(1, (int)Math.Round(raw.Height * scale)));
         return raw.Resize(info, new SKSamplingOptions(SKFilterMode.Linear));
     }
 
+    private bool IsPlaybackFile(string path, bool round)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        try
+        {
+            string full = Path.GetFullPath(path);
+            string directory = Path.GetDirectoryName(full);
+
+            string expected = Path.Combine(
+                profile.Files,
+                round ? "video_notes" : "videos"
+            );
+
+            if (!string.Equals(
+                directory,
+                expected,
+                StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (!File.Exists(full))
+                return false;
+
+            if (((File.GetAttributes(full) |
+                  File.GetAttributes(directory)) &
+                  FileAttributes.ReparsePoint) != 0)
+                return false;
+
+            return new FileInfo(full).Length > 0;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
     public void Dispose()
     {
         closed = true;
         ImagesChanged = null;
+        WallpaperChanged = null;
+        wallpaper?.Dispose();
+        wallpaper = null;
         foreach (var bitmap in previews.Values) bitmap.Dispose();
         previews.Clear();
         recent.Clear();

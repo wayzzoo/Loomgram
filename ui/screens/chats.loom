@@ -19,6 +19,7 @@ import "./adapted/chat.history.status.loom"
 import "./adapted/MessageBubbleMask.loom"
 import "./adapted/MediaBubble.loom"
 import "./adapted/VideoMessageFrame.loom"
+import "./adapted/ChatWallpaper.loom"
 import "./adapted/ReplyHeader.loom"
 import "./adapted/ComposerButtonGlyph.loom"
 import "./telegram/ChatInputStagedTile.loom"
@@ -50,6 +51,7 @@ state historyChat = 0
 state headerMetrics = ["id": 0, "titleW": 0, "statusW": 0]
 state historyRows = []
 state readyStills = []
+state chatWallpaper = nil
 state messaging = false
 state windowActive = false
 state historyGeometry = [:]
@@ -813,7 +815,18 @@ HStack(spacing: 0) {
     }
     if wide() || showChat() {
         ZStack(alignment: .top) {
-            Rect().gradient(colors: ["#b2d8ca|#182f49", "#e7e5be|#253c45", "#a9d2dc|#14253c"], angle: 125).fillWidth().fillHeight()
+            if showChat() && chatWallpaper != nil && selected == chatWallpaper.chat {
+                ZStack(alignment: .topLeading) {
+                    ChatWallpaper(bg: [...chatWallpaper, "w": historyWidth(), "h": viewport.height, "x": 0, "y": 0])
+                        .id("screen.wallpaper")
+                    if themeAction == "Light" && chatWallpaper.dim > 0 {
+                        Rect().background("#000000").opacity(chatWallpaper.dim / 100.0).fillWidth().fillHeight()
+                    }
+                }.frame(width: max(0, historyWidth()), height: max(0, viewport.height))
+                    .accessibility(role: "none")
+            } else {
+                Rect().gradient(colors: ["#b2d8ca|#182f49", "#e7e5be|#253c45", "#a9d2dc|#14253c"], angle: 125).fillWidth().fillHeight()
+            }
             if showChat() {
             let current = currentChat()
             let items = messages()

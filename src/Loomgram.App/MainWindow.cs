@@ -35,7 +35,7 @@ internal sealed partial class MainWindow : Window
         SetInitialBounds();
         Content = root;
         page = new ChatsView(ToggleTheme, PickFile, worker, worker == null ? preview :
-            new ChatPhotos(worker.DownloadPhoto, new TelegramProfile()));
+            new ChatPhotos(worker.DownloadPhoto, new TelegramProfile(), worker.DownloadWallpaper, worker.DownloadPlayback));
         root.Children.Add(presenter.Element);
         if (AppWindowTitleBar.IsCustomizationSupported())
         {
@@ -312,7 +312,10 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
     protected override unsafe void OnOpened()
     {
         if (Contents is ChatPhotos media)
+        {
             media.ImagesChanged = ids => { if (IsOpen) Set("readyStills"u8, ids.Write(Arena)); };
+            media.WallpaperChanged = value => { if (IsOpen) Set("chatWallpaper"u8, value.Write(Arena)); };
+        }
         if (Contents != null) Send("connected"u8, null, 0);
         Set("messaging"u8, worker != null);
         Set("hasTextFields"u8, true);
@@ -395,10 +398,10 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             args[1] = LoomArgument.List(Array.ConvertAll(snapshot.Matches, id => (LoomArgument)id)).Write(Arena);
             Send("searchResults"u8, args, 2);
         }
+        var current = snapshot.Chat == 0 ? null : Array.Find(snapshot.Chats, c => c.Id == snapshot.Chat);
+        if (Contents is ChatPhotos media) media.SelectWallpaper(current);
         if (snapshot.Chat != 0)
         {
-            var current = Array.Find(snapshot.Chats, c => c.Id == snapshot.Chat);
-
             if (current != null)
             {
                 var widths = ChatBindings.MeasureHeader(current);

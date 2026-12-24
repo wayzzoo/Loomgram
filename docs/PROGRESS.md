@@ -1,5 +1,12 @@
 # Progress — 2026-12-24
 
+- ChatPhotos receives the playback download callback. Temporary tests of
+  the extracted IsPlaybackFile method accepted video and video note files
+  in their respective folders and rejected swapped folders, unrelated
+  paths, empty files, missing files and null. ChatStore, both Loom contracts
+  and nine chat tests passed. Debug x64 reported CS9113 twice because live
+  playback does not use the callback yet.
+
 - ChatStore reads per-chat photo wallpaper metadata on `updateNewChat`
   and `updateChatBackground`. The existing suite and a temporary synthetic
   test passed for initial metadata, replacement, dimming limits, removal
@@ -8,8 +15,16 @@
   the active chat. Temporary synthetic tests covered success, a mismatched
   file ID, the 4 MiB limit and stale replies after wallpaper or chat changes.
   The checked-in test suite passed and Debug x64 built with five PRI249
-  warnings. The UI does not request or render wallpapers yet. Live TDLib
-  downloads remain unverified.
+  warnings. The UI requests the selected photo and keeps one decoded
+  bitmap. The original wallpaper gradient compiled but showed a solid
+  background on cold start (`artifacts/history-preview/wallpaper-final.png`).
+  The photo-only Image binding shows the synthetic PNG with 45% dimming
+  (`wallpaper-photo.png`, `--photo-preview` with a fixture at
+  `fixtures/Loomgram/development/files/wallpapers/fixture.png` under the build).
+  Both Loom contracts, nine chat tests and ChatStore passed. The owner's
+  Windows capture confirms a per-chat photo in a live conversation.
+  Light theme and macOS comparison remain unverified. Blur, motion, patterns
+  and default backgrounds are pending.
 
 - Both page contracts and nine chat runtime tests passed for video note
   duration. `artifacts/history-preview/round-duration.png` shows `00:03`

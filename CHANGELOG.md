@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Display individual chat photo wallpapers with dark theme dimming for
+  supported JPEG and PNG files up to 4 MiB without blur.
 - Show circular previews for video notes with supported TDLib thumbnails.
 - Show duration at the lower left of video note previews.
 - Show timestamps and outgoing delivery checks on video notes even when

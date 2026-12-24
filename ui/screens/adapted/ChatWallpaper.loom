@@ -1,0 +1,7 @@
+component ChatWallpaper(bg) {
+    let fill = bg.w == nil && bg.colors != nil
+    Image(bg.pattern).contentMode("fill")
+        .frame(width: fill ? nil : max(0, bg.w), height: fill ? nil : max(0, bg.h), maxWidth: fill ? "infinity" : nil, maxHeight: fill ? "infinity" : nil)
+        .clip()
+        .offset(x: fill ? 0 : bg.x, y: fill ? 0 : bg.y)
+}

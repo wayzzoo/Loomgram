@@ -3,6 +3,10 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-24: `../adapted/ChatWallpaper.loom` specializes desktop-base
+  `ChatWallpaper` for photos. Windows uses a clipped fill image for the
+  wallpaper gradient's image input. `chats.loom` adapts ChatUI's
+  `chat.screen.loom` wallpaper layer without slide motion or `hitThrough`.
 - 2026-12-24: `../adapted/VideoMessageFrame.loom` uses the circular
   desktop-base frame and the `AudioDurationPill` from `families/chat.loom`.
   The timestamp uses the non-blurred `RoundStampPill` and `QuoteBox`
