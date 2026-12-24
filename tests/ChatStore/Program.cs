@@ -420,6 +420,42 @@ static void CheckMedia()
         {"@type":"updateMessageEphemeralContent","chat_id":100,"message_id":10,"ephemeral_content":{}}
         """).AsObject())) == null);
     Check(media.Snapshot().History.Single().Media == null && Playback() == null);
+    Check(Preview()?.File == 2);
+
+    string CompletePlayback(bool error = false, Action beforeCompletion = null)
+    {
+        string result = "pending";
+
+        media.DownloadPlayback(100, 10, path => result = path);
+
+        var request = queue.Dequeue();
+
+        Check((string)request["@type"] == "downloadFile");
+        Check((int)request["file_id"] == 4);
+        Check((int)request["limit"] == 0);
+        Check((int)request["priority"] == 16);
+
+        beforeCompletion?.Invoke();
+
+        media.Apply(new JsonObject
+        {
+            ["@type"] = error ? "error" : "file",
+            ["@extra"] = request["@extra"].DeepClone(),
+            ["id"] = 4,
+            ["local"] = new JsonObject
+            {
+                ["is_downloading_completed"] = true,
+                ["path"] = "fixture.mp4"
+            }
+        });
+
+        return result;
+    }
+
+    Check(CompletePlayback() == "fixture.mp4");
+    Check(CompletePlayback(error: true) == null);
+    Check(CompletePlayback(beforeCompletion: () =>
+        Open("chatTypePrivate", 200)) == null);
     Open("chatTypeSecret", 300);
     Check(Preview() == null && Playback() == null && queue.Count == 0);
 }

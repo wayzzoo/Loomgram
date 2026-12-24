@@ -75,6 +75,16 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private string query = "";
     private long[] matches = [];
     private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
+
+    private readonly Dictionary<long, PlaybackRequest> playbackDownloads = new();
+
+    private sealed record PlaybackRequest(
+        long ChatId,
+        long MessageId,
+        int File,
+        Action<string> Done
+    );
+
     private readonly Dictionary<int, Dictionary<long, long>> positions = new();
     private readonly HashSet<(int Folder, long Chat)> pins = new();
     private readonly Dictionary<long, long> muteUntil = new();
@@ -533,6 +543,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     private static int SmallPhoto(JsonNode photo) => (int?)photo?["small"]?["id"] ?? 0;
 
+
+
+    private PlaybackInfo ResolvePlayback(long chatId, long messageId)
+    {
+        if (!ready || chatId == 0 || chatId != chat)
+            return null;
+
+        if (!history.TryGetValue(messageId, out var message))
+            return null;
+
+        return message.Playback;
+    }
     private bool CanLoadPhoto(int file) => ready && file > 0 &&
         (history.Values.Any(m => m.Media?.File == file) || chats.Values.Any(c => c.Photo == file) ||
          users.Values.Any(u => (u.Contact || u.Id == self) && u.Photo == file));
@@ -553,11 +575,55 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         });
     }
 
+    public void DownloadPlayback(long chatId, long messageId, Action<string> done)
+    {
+        var playback = ResolvePlayback(chatId, messageId);
+
+        if (playback == null)
+        {
+            done(null);
+            return;
+        }
+
+        long request = --serial;
+
+        playbackDownloads.Add(request, new PlaybackRequest(
+            chatId,
+            messageId,
+            playback.File,
+            done
+        ));
+
+        send(new JsonObject
+        {
+            ["@type"] = "downloadFile",
+            ["@extra"] = request,
+            ["file_id"] = playback.File,
+            ["priority"] = 16,
+            ["offset"] = 0,
+            ["limit"] = 0,
+            ["synchronous"] = true
+        });
+    }
+
     public void Apply(JsonObject update)
     {
         string kind = (string)update["@type"];
         long request = (long?)update["@extra"] ?? 0;
         if (calls.Apply(request, update)) Dirty = true;
+        if (request < 0 && playbackDownloads.Remove(request, out var playback))
+        {
+            var local = update["local"];
+            var currentPlayback = ResolvePlayback(playback.ChatId, playback.MessageId);
+
+            bool valid = kind == "file" &&
+                (int?)update["id"] == playback.File &&
+                currentPlayback?.File == playback.File &&
+                (bool?)local?["is_downloading_completed"] == true;
+
+            playback.Done(valid ? (string)local["path"] : null);
+            return;
+        }
         if (request < 0 && sends.Remove(request, out var outgoing))
         {
             if (kind != "message" || (long?)update["chat_id"] != outgoing.Chat)

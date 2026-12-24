@@ -1,5 +1,10 @@
 # Progress — 2026-12-24
 
+- `LoginWorker` queues full media downloads through `ChatStore`. Synthetic
+  tests passed for success, a TDLib error and a chat switch before completion.
+  The shared `ChatVideoPlayer` compiled in isolated Debug x64 with no warnings.
+  Neither history page uses it yet. Live downloads and playback remain untested.
+
 - Both history pages now use `HistoryRowProvider.Publish` and resolve
   message bodies through `app.rowData` with a snapshot revision. The
   isolated Debug x64 build and both page contracts passed, along with

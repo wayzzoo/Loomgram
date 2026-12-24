@@ -29,6 +29,9 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
         commands.Enqueue(store => store.SendText(id, body, reply, done));
     public void DownloadPhoto(int file, Action<string> done) =>
         commands.Enqueue(store => store.DownloadPhoto(file, done));
+
+    public void DownloadPlayback(long chatId, long messageId, Action<string> done) =>
+        commands.Enqueue(store => store.DownloadPlayback(chatId, messageId, done));
     private volatile bool stopping;
     private string password;
 
