@@ -53,6 +53,37 @@ $flat = ($page -replace 'import "[^"]+"','').Replace('state viewport', (($module
 Check text, buttons, Escape, scrolling, animation and resize interactively.
 Capture results separately from compiler tests.
 
+## Renderer development
+
+Keep `external/loom-rs` clean at the revision in `docs/UPSTREAM.md`.
+From the Loomgram root, run `node tools/renderer.mjs prepare` once.
+It clones the local pin into `artifacts/loom-renderer` without a remote
+and applies `renderer/loom.patch` if present. An existing directory is
+never overwritten. Keep this working copy until all edits are exported.
+
+Edit engine sources in `artifacts/loom-renderer`. For each intended new
+file, use `git -C artifacts/loom-renderer add -N -- <relative-path>`.
+Do not commit inside that copy. Run `node tools/renderer.mjs export` to
+replace the cumulative patch, then `node tools/renderer.mjs check` to
+compare it with the working copy. Review the patch in Loomgram before
+committing it. To change branches with different patches, preserve the
+old working directory under another name and prepare a fresh one.
+
+`Build Loomgram Renderer` runs on renderer-related pushes to
+`feat/loomgram-renderer` and `main`, or by manual dispatch. The first
+run without a patch builds the baseline. Each run builds the compiler
+and WinUI presenter from the same sources without reusing binary caches.
+It restores SDK metadata, compiles both pages and runs the chat tests.
+The `Loomgram-renderer-windows-x64-debug` artifact expires after seven days.
+
+Check the archive against the Actions artifact digest, then verify
+`SHA256SUMS`, the Loomgram commit, upstream commit, patched tree and
+optional patch hash in `revision.txt`. For a local Debug build, use
+`-p:Engine=<absolute path to artifacts/loom-renderer>` with the verified
+compiler in that copy's `target/debug` and `-p:PresenterDll=<absolute
+path to the verified DLL>`. Keep the baseline binaries separate.
+The renderer workflow does not update the application release workflow.
+
 ## Loomgram host
 
 ### Local edit loop

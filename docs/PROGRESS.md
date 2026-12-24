@@ -1,5 +1,13 @@
 # Progress — 2026-12-24
 
+- Added an isolated renderer workspace and a Windows x64 MSVC workflow
+  for the pinned compiler and WinUI presenter. Verified the clean baseline,
+  patch export and reapplication with a changed file and a new file, and
+  refusal to overwrite a working copy or skip untracked files. Both page
+  contracts and nine chat tests passed locally on GNU. The workflow shell
+  blocks passed Bash syntax checks. The hosted MSVC build, artifact and
+  native rendering remain unverified. No engine behavior changed.
+
 - Live history now routes `playVideo` to ChatPhotos. Both Loom contracts,
   ChatStore and nine chat tests passed. Two temporary Loom runtime tests
   clicked the video and round preview before and after injecting active
