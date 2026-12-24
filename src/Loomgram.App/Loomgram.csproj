@@ -42,6 +42,11 @@
     <Content Include="Fonts/Inter.ttf;Fonts/Inter-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="LICENSE.QRCoder.txt;LICENSE.SkiaSharp.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PresenterDll)" Link="loom_presenter.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(Engine)\target\debug\loom-compile.exe"
+             Condition="'$(LocalReload)' == 'true' and '$(Configuration)' == 'Debug'"
+             Link="loom-compile.exe"
+             CopyToOutputDirectory="Always"
+             CopyToPublishDirectory="Never" />
     <Content Include="$(Engine)\LICENSE" Link="LICENSE.loom-rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../ui/screens/telegram/LICENSE" Link="LICENSE.telegram-macos.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../ui/screens/**/*.loom;../../ui/screens/**/*.svg;../../ui/screens/**/NOTICE.md" Link="ui/screens/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

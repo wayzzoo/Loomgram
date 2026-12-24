@@ -1,5 +1,13 @@
 # Progress — 2026-12-24
 
+- Debug hot reload now runs the compiler copied from the selected engine.
+  MSBuild evaluation included it only for Debug with LocalReload enabled,
+  with publishing disabled. Debug x64 built in 29.62s with five PRI249
+  warnings. Compiler and presenter hashes matched the local renderer.
+  The shortcut launched `artifacts/dev-layout`. Touching the header source
+  regenerated the running client's chat document without a restart.
+  Nine chat tests passed. No visible UI change was tested during reload.
+
 - Built the patched WinUI presenter locally using the GNU Rust 1.100.1
   host, the x86_64-pc-windows-msvc target, MSVC 14.44.35207 and Windows
   SDK 10.0.26100.0. The bundled GNU dlltool failed to create the import
