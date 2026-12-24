@@ -4,7 +4,12 @@
   and `updateChatBackground`. The existing suite and a temporary synthetic
   test passed for initial metadata, replacement, dimming limits, removal
   and an invalid file ID. Debug x64 built with five PRI249 warnings.
-  Wallpaper file downloads and rendering are not connected yet.
+  LoginWorker and ChatStore now accept wallpaper download requests for
+  the active chat. Temporary synthetic tests covered success, a mismatched
+  file ID, the 4 MiB limit and stale replies after wallpaper or chat changes.
+  The checked-in test suite passed and Debug x64 built with five PRI249
+  warnings. The UI does not request or render wallpapers yet. Live TDLib
+  downloads remain unverified.
 
 - Both page contracts and nine chat runtime tests passed for video note
   duration. `artifacts/history-preview/round-duration.png` shows `00:03`

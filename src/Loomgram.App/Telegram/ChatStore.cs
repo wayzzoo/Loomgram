@@ -91,7 +91,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private bool contactsVisible;
     private string query = "";
     private long[] matches = [];
-    private readonly Dictionary<long, (int File, Action<string> Done)> downloads = new();
+
+    private readonly Dictionary<long, (int File, long? WallpaperChat, Action<string> Done)> downloads = new();
 
     private readonly Dictionary<long, PlaybackRequest> playbackDownloads = new();
 
@@ -626,21 +627,50 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         users.Values.Any(u =>
             (u.Contact || u.Id == self) && u.Photo == file));
 
-    public void DownloadPhoto(int file, Action<string> done)
+
+    private bool CanLoadWallpaper(long chatId, int file)
     {
-        if (!CanLoadPhoto(file))
+        return ready &&
+            chatId != 0 &&
+            chatId == chat &&
+            file > 0 &&
+            chats.TryGetValue(chatId, out var current) &&
+            current.Wallpaper?.File == file;
+    }
+
+    public void DownloadPhoto(int file, Action<string> done) =>
+        DownloadImage(file, null, done);
+
+    public void DownloadWallpaper(long chatId, int file, Action<string> done) =>
+        DownloadImage(file, chatId, done);
+
+    private void DownloadImage(int file, long? wallpaperChat, Action<string> done)
+    {
+        bool allowed = wallpaperChat is long chatId
+            ? CanLoadWallpaper(chatId, file)
+            : CanLoadPhoto(file);
+
+        if (!allowed)
         {
             done(null);
             return;
         }
+
         long request = --serial;
-        downloads.Add(request, (file, done));
+        downloads.Add(request, (file, wallpaperChat, done));
+
         send(new JsonObject
         {
-            ["@type"] = "downloadFile", ["@extra"] = request, ["file_id"] = file,
-            ["priority"] = 4, ["offset"] = 0, ["limit"] = PreviewLimit, ["synchronous"] = true
+            ["@type"] = "downloadFile",
+            ["@extra"] = request,
+            ["file_id"] = file,
+            ["priority"] = 4,
+            ["offset"] = 0,
+            ["limit"] = PreviewLimit,
+            ["synchronous"] = true
         });
     }
+
 
     public void DownloadPlayback(long chatId, long messageId, Action<string> done)
     {
@@ -713,9 +743,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (request < 0 && downloads.Remove(request, out var download))
         {
             var local = update["local"];
-            download.Done(kind == "file" && (int?)update["id"] == download.File && FitsPreview(update) &&
-                CanLoadPhoto(download.File) &&
-                (bool?)local?["is_downloading_completed"] == true ? (string)local["path"] : null);
+
+            bool allowed = download.WallpaperChat is long wallpaperChatId
+                ? CanLoadWallpaper(wallpaperChatId, download.File)
+                : CanLoadPhoto(download.File);
+
+            bool valid = kind == "file" &&
+                (int?)update["id"] == download.File &&
+                FitsPreview(update) &&
+                allowed &&
+                (bool?)local?["is_downloading_completed"] == true;
+
+            download.Done(valid ? (string)local["path"] : null);
             return;
         }
         if (request < 0 && request == contactsRequest)
