@@ -1,0 +1,8 @@
+component VideoMessageFrame(shape, side, progress = nil, tint = nil, outside = false, blend = nil) {
+   let d = side
+   ZStack {
+        content
+   }.frame(width: d, height: d)
+        .cornerRadius(blend == nil && shape == 0 ? d / 2 : 0, curve: "continuous")
+        .clip(!outside) 
+}

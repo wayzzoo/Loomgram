@@ -33,6 +33,7 @@ cpSync('ui/screens', dir, {recursive: true})
 // Keep the original text-only list branches. No background masks, reveal
 // effects, selection, menu actions, flights or externally hosted rows.
 const components = [
+  'import ./apapted/VideoMessageFrame.loom'
   // Locally available media: no transfers, transcript, shimmer or flight.
   lines(family, 4354, 4357), lines(family, 4389), lines(family, 4391),
   lines(family, 2429, 2430), lines(family, 2434, 2435)
@@ -79,9 +80,6 @@ const components = [
   lines(family, 1105, 1114).replaceAll('.aboveNatives(b.widget != null)', '')
     .replace('in b.parts', 'in slice(b.parts, 0, 2)').replace('in b.marks', 'in slice(b.marks, 0, 2)'),
   lines(family, 1119, 1120),
-  // Only the circular frame (shape 0, no blend or progress) uses a nil mask.
-  lines(frame, 1, 2), lines(frame, 13, 14),
-  frame.trimEnd().split('\n').slice(-2).join('\n').replace('.mask(path: outside ? nil : path)', ''),
   lines(family, 1476, 1483), lines(family, 1493, 1499),
   lines(family, 1538, 1539)
 ]
