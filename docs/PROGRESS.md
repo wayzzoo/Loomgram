@@ -1,5 +1,13 @@
 # Progress — 2026-12-24
 
+- Native player lifecycle hooks built with five PRI249 warnings. ChatStore
+  passed. A temporary simulated player and dispatcher reproduced a stale
+  end or failure event stopping a replacement player for the same request.
+  The saved handlers now check the sender. Both stale events were ignored
+  in the simulation, and current events still stopped playback. All nine
+  chat tests passed. Native playback in live chats still needs Loom wiring
+  and verification.
+
 - ChatPhotos now tracks playback requests. A temporary harness using the
   extracted methods and a simulated UI queue verified rejection of inactive
   chats and late results after a newer request, a chat switch and return,

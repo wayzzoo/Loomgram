@@ -47,6 +47,12 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     private string playbackPath;
     private bool playbackRound;
 
+    private ChatVideoPlayer player;
+    private ulong playerItem;
+
+    private long playerRevision;
+
+
     internal Action<LoomArgument> PlaybackChanged;
 
     internal void SelectWallpaper(ChatRow row)
@@ -234,6 +240,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     internal void StopPlayback()
     {
         ++playbackRevision;
+        ReleasePlayer();
 
         playbackChat = 0;
         playbackMessage = 0;
@@ -300,8 +307,79 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
             int.TryParse(key.AsSpan(6), out int file) && file > 0 ? file : 0;
     }
 
+    private nint MakePlayer(ulong item)
+    {
+        if (closed || player != null ||
+            string.IsNullOrEmpty(playbackPath))
+            return 0;
+
+        long ticket = playbackRevision;
+
+        try
+        {
+            player = new ChatVideoPlayer(playbackRound);
+            playerItem = item;
+            playerRevision = ticket;
+
+            player.Player.MediaFailed += (sender, _) =>
+                queue.TryEnqueue(() =>
+                {
+                    if (!closed && ticket == playbackRevision &&
+                        ReferenceEquals(sender, player?.Player))
+                        StopPlayback();
+                });
+
+            player.Player.MediaEnded += (sender, _) =>
+                queue.TryEnqueue(() =>
+                {
+                    if (!closed && ticket == playbackRevision &&
+                        ReferenceEquals(sender, player?.Player))
+                        StopPlayback();
+                });
+
+
+            var source = Windows.Media.Core.MediaSource
+                .CreateFromUri(new Uri(playbackPath));
+
+            player.SetSource(source);
+            player.Play();
+
+            return LoomView.ToNative(player.Host);
+        }
+        catch (Exception)
+        {
+            ReleasePlayer();
+
+            queue.TryEnqueue(() =>
+            {
+                if (!closed && player == null && ticket == playbackRevision)
+                    StopPlayback();
+            });
+            return 0;
+        }
+    }
+
+    private void ReleasePlayer()
+    {
+        var previous = player;
+
+        player = null;
+        playerItem = 0;
+        playerRevision = 0;
+
+        previous?.Dispose();
+    }
+
     public unsafe nint Make(LoomView view, LoomItem* item)
     {
+        if (item->Content == null || closed)
+            return 0;
+
+        string name = item->Content->Name.ToString();
+
+        if (name == $"playback:{playbackRevision}")
+            return MakePlayer(item->Id);
+
         int file = FileId(item);
         if (file == 0) return 0;
         var brush = new ImageBrush { Stretch = Stretch.UniformToFill };
@@ -328,9 +406,50 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         catch (Exception) { /* Keep initials when a cached file becomes unavailable. */ }
     }
 
-    public unsafe bool Change(LoomView view, LoomItem* item) =>
-        visible.TryGetValue(item->Id, out var row) && row.File == FileId(item);
-    public void Drop(LoomView view, ulong item) => visible.Remove(item);
-    public void Playable(LoomView view, ulong item, bool playable) { }
+    public unsafe bool Change(LoomView view, LoomItem* item)
+    {
+        if (player != null && item->Id == playerItem)
+        {
+            return item->Content != null &&
+                playerRevision == playbackRevision &&
+                item->Content->Name.ToString() ==
+                    $"playback:{playerRevision}";
+        }
+
+        return visible.TryGetValue(item->Id, out var row) &&
+            row.File == FileId(item);
+    }
+
+    public void Drop(LoomView view, ulong item)
+    {
+        if (player != null && item == playerItem)
+        {
+            long ticket = playerRevision;
+
+            ReleasePlayer();
+
+            queue.TryEnqueue(() =>
+            {
+                if (!closed && player == null &&
+                    ticket == playbackRevision)
+                    StopPlayback();
+            });
+
+            return;
+        }
+
+        visible.Remove(item);
+    }
+
+    public void Playable(
+        LoomView view,
+        ulong item,
+        bool playable)
+    {
+        if (player == null || item != playerItem)
+            return;
+
+        player.SetVisible(playable);
+    }
     public unsafe bool Measure(LoomMeasure* what, out LoomPoint size) { size = default; return false; }
 }
