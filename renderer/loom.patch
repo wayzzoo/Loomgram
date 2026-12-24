@@ -1,8 +1,8 @@
 diff --git a/compiler/src/codegen/modifiers.rs b/compiler/src/codegen/modifiers.rs
-index 93b4bd539e36dadc3e58540e0b05e41eb12eb127..4437d0a1c3d95bec746c7dfbd041cc5da28b2c58 100644
+index 93b4bd539e36dadc3e58540e0b05e41eb12eb127..cc5e4bd1dace776c717593f0e61e0b8ce71e1fdb 100644
 --- a/compiler/src/codegen/modifiers.rs
 +++ b/compiler/src/codegen/modifiers.rs
-@@ -320,6 +320,11 @@ impl Codegen<'_> {
+@@ -320,6 +320,29 @@ impl Codegen<'_> {
          }
          refuse(Kind::Modifier, &m.name, Some(m.loc))?;
          match m.name.as_str() {
@@ -11,43 +11,324 @@ index 93b4bd539e36dadc3e58540e0b05e41eb12eb127..4437d0a1c3d95bec746c7dfbd041cc5d
 +                    return Err(error(".blur takes one radius: .blur(12)", Some(m.loc)));
 +                }
 +            }
++            "mask" => {
++                let mut path = false;
++                let mut fill_rule = false;
++
++                for arg in &m.args {
++                    match arg.label.as_deref() {
++                        Some("path") if !path => path = true,
++                        Some("fillRule") if !fill_rule => fill_rule = true,
++                        _ => {
++                            return Err(error(".mask takes path: and an optional fillRule:", Some(m.loc)));
++                        }
++                    }
++                }
++
++                if !path {
++                    return Err(error(".mask requires path:", Some(m.loc)));
++                }
++            }
              "onMove" => return Err(error(".onMove applies to a for loop", Some(m.loc))),
              "geometry" => {
                  let usage = ".geometry takes one state binding: .geometry($size)";
+diff --git a/compiler/src/codegen/views.rs b/compiler/src/codegen/views.rs
+index 9667922b85accaffa11a9e92fe36163ef054e8f1..d11a18948cd183a74280700a999b5923c9226593 100644
+--- a/compiler/src/codegen/views.rs
++++ b/compiler/src/codegen/views.rs
+@@ -908,6 +908,9 @@ impl Codegen<'_> {
+ 
+     fn masked(&mut self, index: i32, modifiers: &[Modifier], scope: &Scope) -> Result<i32> {
+         let Some(first) = modifiers.first() else { return Ok(index) };
++        if first.name == "mask" {
++            return Err(error("content masks aren't supported yet; use .mask(path:)", Some(first.loc)));
++        }
+         let Some(views) = &first.views else { return Ok(index) };
+         let content = self.views(views, scope)?;
+         let mask = self.add(Node::new(
 diff --git a/docs/FEATURES.md b/docs/FEATURES.md
-index 7d546f34c4de97ea265de5274edb203e16dfb2ed..9433a4fabda82133eb3ead927a17a11e5910010c 100644
+index 7d546f34c4de97ea265de5274edb203e16dfb2ed..afe2465e4d8f9e86f217aeacdab50a19ea1ff183 100644
 --- a/docs/FEATURES.md
 +++ b/docs/FEATURES.md
-@@ -111,7 +111,8 @@ Grouped as in Loom's documentation. Some names are properties that the compiler
+@@ -111,7 +111,9 @@ Grouped as in Loom's documentation. Some names are properties that the compiler
  | `image` | Supported | Made from `Image(…)`. |
  | `contentMode` | Partly | It is `fit`, `fill`, `stretch` or `center`; the slices, nine-grids and viewports Swift also takes are stretched. |
  | `holdsFirst`, `grayscale`, `renderingMode`, `symbol` | Not yet | Images: keeping the first picture, drawing in grey or in the image's own colours, and the size of a symbol. |
 -| `blur`, `backdrop`, `mask`, `blend`, `rotation3D`, `backface`, `cube`, `particles`, `replicate`, `hardEdges` | Not yet | |
 +| `blur` | Partly | Accepts a single blur radius. Windows compositor rendering is under verification. |
-+| `backdrop`, `mask`, `blend`, `rotation3D`, `backface`, `cube`, `particles`, `replicate`, `hardEdges` | Not yet | |
++| `mask` | Partly | Compiler support for path masks. Rendering is under development. |
++| `backdrop`, `blend`, `rotation3D`, `backface`, `cube`, `particles`, `replicate`, `hardEdges` | Not yet | |
  | `crossfade` | Not yet | |
  | `svg`, `rasterize` | Not yet | `svg` is made from `Svg(…)`. |
  | `glass`, `glassGroup` | Not yet | Liquid Glass. |
+diff --git a/docs/INTERFACE.md b/docs/INTERFACE.md
+index 25821ab0aacb555dfa29cf185b27471e9e14bb91..5e8e7e087a0ebcc8021c5deef78b42b34682fb63 100644
+--- a/docs/INTERFACE.md
++++ b/docs/INTERFACE.md
+@@ -56,6 +56,12 @@ A page is a flat list of items. An item comes before the items inside it, and is
+ 
+ The engine has already decided everything that depends on the page: which color a hovered button has, which rows exist, what is on top. The app only draws.
+ 
++### Path masks
++
++`LoomStyle.mask` points to a `LoomPathMask`. Its steps use the same commands as `LoomPath`. Points are local to the item. Use even-odd filling when `even_odd` is true and nonzero winding otherwise.
++
++`path: nil` clears the mask (a null pointer). An invalid path string gives an empty mask (zero steps and points), which hides the item and its children. Read the arrays before the next update. A change to the path or fill rule can set `LOOM_CHANGE_STYLE`.
++
+ ### Modifiers of the app's own
+ 
+ An app's library can declare modifiers next to its functions: `"modifiers": [{"name": "sheen", "parameters": ["color"], "optional": 1}]`. A page that imports the library uses them like any other, `.sheen()` or `.sheen(.windowBgOver)`, and the compiler checks the name, the count and the labels of the arguments. A library can't take a modifier the language has. The engine does nothing with them: each item gives the app the ones the page put on it, in the page's order, as a list of `[name, arguments...]`, and their values follow the state like any other. What a sheen is, how it starts from the press and what it looks like is the app's.
+diff --git a/engine/src/drawn.rs b/engine/src/drawn.rs
+index 27ae2f3acfaa3b12d612693987725733cee2a42c..4f5faed0342dc325e8892c20781019150c8ee736 100644
+--- a/engine/src/drawn.rs
++++ b/engine/src/drawn.rs
+@@ -62,6 +62,7 @@ struct Rare {
+     edge_stops: Vec<LoomStop>,
+     shadow: LoomShadow,
+     matrix: [f64; 16],
++    mask: Option<Box<(LoomPathMask, Vec<LoomPoint>)>>,
+ }
+ 
+ fn animate(stored: &mut Stored, runs: &[Running], tracks: &[Track]) {
+@@ -364,7 +365,12 @@ fn store(id: u64, look: &Rc<Look>, width: f64, height: f64) -> Box<Stored> {
+         _ => {}
+     }
+     if let Some(style) = &s.look.style {
+-        if style.gradient.is_some() || style.border.is_some() || style.shadow.is_some() || style.matrix.is_some() {
++        if style.gradient.is_some()
++            || style.border.is_some()
++            || style.shadow.is_some()
++            || style.matrix.is_some()
++            || style.mask.is_some()
++        {
+             s.rare = Some(Box::new(Rare {
+                 gradient: LoomGradient {
+                     kind: LOOM_GRADIENT_LINEAR,
+@@ -395,6 +401,7 @@ fn store(id: u64, look: &Rc<Look>, width: f64, height: f64) -> Box<Stored> {
+                 edge_stops: Vec::new(),
+                 shadow: LoomShadow { color: 0, opacity: 0.0, radius: 0.0, x: 0.0, y: 0.0 },
+                 matrix: [0.0; 16],
++                mask: None,
+             }));
+         }
+         let rare = s.rare.as_deref_mut();
+@@ -448,6 +455,19 @@ fn store(id: u64, look: &Rc<Look>, width: f64, height: f64) -> Box<Stored> {
+             if let Some(m) = &style.matrix {
+                 r.matrix = **m;
+             }
++            if let Some(m) = &style.mask {
++                let points: Vec<LoomPoint> = m.shape.points.iter().copied().map(point).collect();
++
++                let mask = LoomPathMask {
++                    steps: m.shape.steps.as_ptr(),
++                    step_count: m.shape.steps.len(),
++                    points: points.as_ptr(),
++                    point_count: points.len(),
++                    even_odd: m.even_odd,
++                };
++                r.mask = Some(Box::new((mask, points)));
++            }
++
+             &*r
+         });
+         s.style = Some(Box::new(LoomStyle {
+@@ -472,6 +492,7 @@ fn store(id: u64, look: &Rc<Look>, width: f64, height: f64) -> Box<Stored> {
+             clips: style.clips,
+             hides_back: style.hides_back,
+             blur: style.blur,
++            mask: rare.and_then(|r| r.mask.as_deref()).map_or(ptr::null(), |m| &m.0),
+         }));
+     }
+     stored
+diff --git a/engine/src/ffi.rs b/engine/src/ffi.rs
+index 0e797f2a961d33130a7fdeb70863ff407a6244c1..12154a9cc74b954a2140154562824facd8b0843d 100644
+--- a/engine/src/ffi.rs
++++ b/engine/src/ffi.rs
+@@ -4,7 +4,7 @@ use core::ffi::{c_char, c_void};
+ 
+ use loom_page::curve::Shape;
+ 
+-pub const LOOM_INTERFACE: u32 = 24;
++pub const LOOM_INTERFACE: u32 = 25;
+ 
+ pub type LoomId = u64;
+ 
+@@ -237,6 +237,16 @@ pub struct LoomBorder {
+     pub gradient: *const LoomEdgeGradient,
+ }
+ 
++#[repr(C)]
++#[derive(Clone, Copy)]
++pub struct LoomPathMask {
++    pub steps: *const LoomPathStep,
++    pub step_count: usize,
++    pub points: *const LoomPoint,
++    pub point_count: usize,
++    pub even_odd: bool,
++}
++
+ #[repr(C)]
+ #[derive(Clone, Copy)]
+ pub struct LoomStyle {
+@@ -261,6 +271,7 @@ pub struct LoomStyle {
+     pub clips: bool,
+     pub hides_back: bool,
+     pub blur: f64,
++    pub mask: *const LoomPathMask,
+ }
+ 
+ pub type LoomItemKind = u32;
+diff --git a/include/loom.h b/include/loom.h
+index 22744d2fd71a2b792f4f2b8184f514e5a9c9ea60..a43e65b692c766f390885af227d142d5374df6b7 100644
+--- a/include/loom.h
++++ b/include/loom.h
+@@ -13,7 +13,7 @@ extern "C" {
+ #endif
+ 
+ // Grows with every change to this file. loom_view_create fails when the app and the engine disagree.
+-#define LOOM_INTERFACE 24
++#define LOOM_INTERFACE 25
+ 
+ // Never reused while its view lives. 0 is none. Models in a 3D scene share them with items.
+ typedef uint64_t LoomId;
+@@ -192,6 +192,13 @@ typedef struct LoomBorder {
+     const LoomEdgeGradient* gradient; // drawn in place of the color; null for none
+ } LoomBorder;
+ 
++typedef struct LoomPathMask {
++    const uint8_t* steps;
++    size_t step_count;
++    const LoomPoint* points;
++    size_t point_count;
++    bool even_odd;
++} LoomPathMask;
+ // A point of the item, measured from its anchor, goes through these in order: `matrix`, `tilt`, `perspective`,
+ // `rotation`, `scale` times `grow`, then `offset` plus `shift`. `fade`, `grow` and `shift` are the engine's, for items
+ // that appear, leave or are pressed, so that they never meet the page's own.
+@@ -216,6 +223,7 @@ typedef struct LoomStyle {
+     bool clips; // what is inside, to the frame and its corners
+     bool hides_back; // when turned away
+     double blur; // of the item itself
++    const LoomPathMask* mask; // null for no mask
+ } LoomStyle;
+ 
+ // -------------------------------------------------------------------------------------------------------------------
 diff --git a/page/src/drawing.rs b/page/src/drawing.rs
-index a078aa83fb1b8109a5f8bf5eb7b31dd04c7cdffb..b971c91f660ef21447c423fcd626c183a1e3a9dd 100644
+index a078aa83fb1b8109a5f8bf5eb7b31dd04c7cdffb..01763e85baa3c93623122008eedd551547152fe1 100644
 --- a/page/src/drawing.rs
 +++ b/page/src/drawing.rs
-@@ -825,6 +825,7 @@ impl Describer<'_> {
+@@ -138,6 +138,11 @@ pub struct Shadow {
+     pub x: f64,
+     pub y: f64,
+ }
++#[derive(Clone, Debug, PartialEq)]
++pub struct PathMask {
++    pub shape: Shape,
++    pub even_odd: bool,
++}
+ 
+ #[derive(Clone, Debug, PartialEq)]
+ pub struct Style {
+@@ -163,6 +168,7 @@ pub struct Style {
+     pub clips: bool,
+     pub hides_back: bool,
+     pub blur: f64,
++    pub mask: Option<Rc<PathMask>>,
+ }
+ 
+ impl Default for Style {
+@@ -190,6 +196,7 @@ impl Default for Style {
+             clips: false,
+             hides_back: false,
+             blur: 0.0,
++            mask: None,
+         }
+     }
+ }
+@@ -783,6 +790,19 @@ impl Describer<'_> {
+         (radius > 0.0).then_some(Shadow { color: 0xff00_0000, opacity: 0.18, radius, x: 0.0, y: radius / 3.0 })
+     }
+ 
++    fn mask(&self) -> Option<PathMask> {
++        let Some(Value::Record(r)) = self.props.get(PropKey::Mask) else {
++            return None;
++        };
++
++        let data = field(r, &["path"])?.as_str()?;
++        let shape = path::parse(data).unwrap_or_default();
++
++        let even_odd = field(r, &["fillRule"]).and_then(Value::as_str) == Some("evenOdd");
++
++        Some(PathMask { shape, even_odd })
++    }
++
+     fn gradient(&self) -> Option<Gradient> {
+         let Some(Value::Record(r)) = self.props.get(PropKey::Gradient) else { return None };
+         let colors: Vec<u32> =
+@@ -825,6 +845,8 @@ impl Describer<'_> {
          let scale = p.number(PropKey::Scale).unwrap_or(1.0);
          s.scale = (scale * p.number(PropKey::ScaleX).unwrap_or(1.0), scale * p.number(PropKey::ScaleY).unwrap_or(1.0));
          s.rotation = p.number(PropKey::Rotation).unwrap_or(0.0);
 +        s.blur = p.number(PropKey::Blur).unwrap_or(0.0).max(0.0);
++        s.mask = self.mask().map(Rc::new);
          s.matrix = p.get(PropKey::Transform).and_then(matrix_of).map(Box::new);
          s.background = match (kind, look) {
              (_, Kind::Path) => 0,
-@@ -1262,6 +1263,7 @@ fn styling(key: PropKey, path: bool) -> u8 {
+@@ -1262,6 +1284,8 @@ fn styling(key: PropKey, path: bool) -> u8 {
          | PropKey::ScaleX
          | PropKey::ScaleY => 2,
          PropKey::Anchor
 +        | PropKey::Blur
++        | PropKey::Mask
          | PropKey::BorderBackground
          | PropKey::BorderSides
          | PropKey::Clip
+diff --git a/tests/abi/c/drawing.c b/tests/abi/c/drawing.c
+index c0f5f24f20484f94d622c00456299638936821b8..7faa30134d7ad008658530725c68d72a025e5db4 100644
+--- a/tests/abi/c/drawing.c
++++ b/tests/abi/c/drawing.c
+@@ -15,7 +15,8 @@ static const char* const PAGE =
+     "state dark = false\n"
+     "VStack {\n"
+     "    Text(\"hi\").foreground(dark ? .accent : .text).font(.headline)\n"
+-    "    Circle().frame(width: 20, height: 20).fill(\"#ff0000\")\n"
++    "    Circle().frame(width: 20, height: 20).fill(\"#ff0000\")"
++        ".mask(path: \"M0 0 L20 0 L20 20 Z\", fillRule: \"evenOdd\")\n"
+     "    if dark { Text(\"more\") }\n"
+     "}\n";
+ 
+@@ -121,6 +122,17 @@ int loom_abi_drawing(void) {
+     CHECK(hi->run_count == 1 && same(hi->runs[0].text, "hi") && hi->runs[0].color == 0xff111111u);
+     CHECK(hi->runs[0].font.size == 17 && hi->runs[0].font.weight == 600);
+     CHECK(items[2].kind == LOOM_ITEM_GROUP && items[2].style != NULL && items[2].style->background == 0xffff0000u);
++    const LoomPathMask* mask = items[2].style->mask;
++    CHECK(mask != NULL);
++    CHECK(mask->even_odd);
++    CHECK(mask->step_count == 4);
++    CHECK(mask->point_count == 3);
++    CHECK(mask->steps != NULL && mask->points != NULL);
++    CHECK(mask->steps[0] == LOOM_PATH_MOVE);
++    CHECK(mask->steps[1] == LOOM_PATH_LINE);
++    CHECK(mask->steps[2] == LOOM_PATH_LINE);
++    CHECK(mask->steps[3] == LOOM_PATH_CLOSE);
++    CHECK(mask->points[1].x == 20 && mask->points[1].y == 0);
+     CHECK(at(&items[0], 0, 0, 200, 400) && at(&items[1], 91, 176, 18, 20) && at(&items[2], 90, 204, 20, 20));
+     CHECK(hi->max_width == 18);
+     uint64_t layout = hi->layout;
+diff --git a/tests/abi/src/lib.rs b/tests/abi/src/lib.rs
+index 549353baf1d8bcfd74dd86dc9b33e1f9981d7adf..670a507a4197a9f22b03084acb40f5becb80b2fd 100644
+--- a/tests/abi/src/lib.rs
++++ b/tests/abi/src/lib.rs
+@@ -102,7 +102,7 @@ mod tests {
+ 
+     #[test]
+     fn the_header_compiles_as_c_and_cpp() {
+-        assert_eq!(unsafe { loom_header_c() }, 24);
+-        assert_eq!(unsafe { loom_header_cpp() }, 24);
++        assert_eq!(unsafe { loom_header_c() }, 25);
++        assert_eq!(unsafe { loom_header_cpp() }, 25);
+     }
+ }
 diff --git a/windows/renderer/Renderer.cpp b/windows/renderer/Renderer.cpp
 index 0dedf7270c86f908020222371e212901f6e51b06..6bd09ab782e391a1907d24ca6ef5f8c64db7569c 100644
 --- a/windows/renderer/Renderer.cpp

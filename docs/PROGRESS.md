@@ -1,4 +1,15 @@
-# Progress — 2026-12-24
+# Progress — 2026-12-25
+
+- The isolated renderer compiles `.mask(path:fillRule:)` and passes path
+  data through local ABI 25. All 60 Rust library tests passed. A temporary
+  MSVC x64 C probe passed seven updates at 125% scale, including `nil`,
+  malformed input and recovery. After correcting a misplaced parenthesis
+  in the drawing fixture, all 10 MSVC x64 ABI tests passed, including
+  the new path mask assertions. Formatting and patch verification passed
+  (18,718 bytes against 7422edd8). Windows clipping, the presenter rebuild
+  and visual verification remain pending.
+
+## 2026-12-24
 
 - Debug hot reload now runs the compiler copied from the selected engine.
   MSBuild evaluation included it only for Debug with LocalReload enabled,
