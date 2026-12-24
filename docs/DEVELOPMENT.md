@@ -78,7 +78,8 @@ The development app watches `ui/screens/**/*.loom` and compiles the active
 document after edits. It uses `loom_view_reload` for compatible state changes.
 Compiler errors leave the last working page open. Restart after changing
 state types or host contracts. Reload is disabled during real authentication.
-Only the owner should launch `artifacts/Loomgram-Dev.lnk` for live chats.
+Only the owner should launch `artifacts/Loomgram.lnk` for live chats.
+This shortcut runs the Debug build with the development profile.
 Close the other development client first: both use the same TDLib profile.
 
 ### Full build

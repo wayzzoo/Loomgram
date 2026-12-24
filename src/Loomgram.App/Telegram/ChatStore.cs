@@ -440,8 +440,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var body = MessageText.Read(content?["text"] as JsonObject ?? content?["caption"] as JsonObject);
         var media = row.AllowsStill ? ReadStill(content, body.Body) : null;
         var runs = body.Runs;
-        if (runs != null && media != null && (string)content["@type"] == "messageVideo")
-            runs = [new TextRun("Видео\n", 0), .. runs];
         return row with { Text = body.Body.Length > 0 ? body.Body : Description(content), Media = media,
             Runs = runs, Playback = row.AllowsStill ? ReadPlayback(content) : null };
     }
@@ -529,7 +527,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         bool video = (string)content?["@type"] == "messageVideo";
         if (!video && (string)content?["@type"] != "messagePhoto") return null;
         int originalVideo = (int?)content["video"]?["video"]?["id"] ?? 0;
-        if (video) caption = caption.Length == 0 ? "Видео" : "Видео\n" + caption;
         bool above = (bool?)content["show_caption_above_media"] == true;
         Still Candidate(JsonNode size, string key)
         {

@@ -425,7 +425,7 @@ static void CheckMedia()
         media.DownloadPhoto(17, path => Check(path == null));
         Check(queue.Count == 0);
     }
-    Check(Preview() is { File: 2, Width: 640, Height: 360, Above: true, Caption: "Видео\nCaption" });
+    Check(Preview() is { File: 2, Width: 640, Height: 360, Above: true, Caption: "Caption" });
     Check(Playback() is { Kind: PlaybackKind.Video, File: 4 });
     Check(Preview(m => m["content"]["cover"]["sizes"][1]["photo"]["expected_size"] = 5000000L) is { File: 3 });
     Check(Preview(m =>
