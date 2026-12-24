@@ -1,5 +1,13 @@
 # Progress — 2026-12-24
 
+- Both history pages now use `HistoryRowProvider.Publish` and resolve
+  message bodies through `app.rowData` with a snapshot revision. The
+  isolated Debug x64 build and both page contracts passed, along with
+  nine chat runtime tests, the synthetic ChatStore suite and 13 album
+  cases. The main page rendered synthetic messages, a reply and the unread
+  separator in `artifacts/history-preview/main-hrp-second.png`. The main
+  page lacks the preview switch events, so the capture does not verify
+  chat switching. Live TDLib history still needs owner verification.
 - The local `AudioRow` paths for music, round playback and a document
   compiled in Debug x64 without warnings. `document.png` shows a 70 DIP
   thumbnail with the original 8 DIP radius after moving the clip after

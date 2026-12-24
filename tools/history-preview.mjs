@@ -115,8 +115,8 @@ func previewReply(source, m, layout, target) {
     let width = messageColumn(m).block
     let inset = metrics.replyLeadingInset
     let available = max(1, width - inset - metrics.replyTrailingInset)
-    let author = target.out ? "Вы" : currentChat().name
-    let excerpt = target.text[0].text
+    let author = replyAuthor(target)
+    let excerpt = target.preview ?? target.text ?? ""
     let accent = "#087bc1|#61b6f9"
     return ["target": source.reply, "x": layout.content.x, "y": messageColumn(m).top,
         "w": width, "h": metrics.replyMinimumHeight, "top": 0, "li": inset, "mi": 0,
@@ -153,7 +153,7 @@ func previewMedia(source, m, layout, b) {
     let left = metrics.fileButton + metrics.fileButtonGap
     let center = floor(cell.h / 2)
     let fileName = ["k": "fn", "x": cell.x + 80, "y": cell.y + center - 17 - 2,
-        "s": [["text": source.text[0].text, "size": 13, "weight": "medium", "color": "#24303c|#dfe8f1"]]]
+        "s": [["text": source.text, "size": 13, "weight": "medium", "color": "#24303c|#dfe8f1"]]]
     return ["height": row.height,
         "file": ["id": m.id, "cx": cell.x, "cy": cell.y, "cw": cell.w, "ch": cell.h,
             "thumb": true, "ts": "preview-photo", "top": 0, "ax": 80, "ay": center + 2, "gc": muted()],
@@ -162,7 +162,7 @@ func previewMedia(source, m, layout, b) {
             "bs": metrics.fileButton, "ph": "chatMusicPlaceholder", "bc": "#00000080",
             "bd": [0.45175, 0.31675, 0.25, 0.46025],
             "nx": left, "ny": center - 17 - 2, "dx": left, "dy": center + 2,
-            "mn": [["text": source.text[0].text, "size": 13, "weight": "medium", "color": "#24303c|#dfe8f1"]],
+            "mn": [["text": source.text, "size": 13, "weight": "medium", "color": "#24303c|#dfe8f1"]],
             "du": [["text": previewBars == "" ? "0:08" : "0:0" + str(previewSeconds) + " / 0:08",
                 "size": 13, "color": muted()]]],
         "round": ["player": "round", "id": m.id, "cw": cell.w, "ch": cell.h, "cx": cell.x, "cy": cell.y],
@@ -183,26 +183,32 @@ func previewRecord(source, m, layout) {
     let labels = m.labels
     return [...source, "reply": source.target ? previewReply(source, m, layout, source.target) : nil,
         "chrome": m.avatarColumn ? previewChrome(source, m, layout) : nil,
-        "text": map(source.text, s => [...s, "size": 12, "color": "#24303c|#dfe8f1"]),
+        "text": map(source.spans ?? [["text": source.text]], s => [...s, "size": 12, "color": "#24303c|#dfe8f1"]),
         "tx": layout.content.x, "ty": layout.content.y, "tf": ["width": max(1, floor(messageColumn(m).block))],
-        "time": map(source.time, s => [...s, "size": 11, "color": muted()]),
+        "time": [["text": source.at, "size": 11, "color": muted()]],
         "dx": stamp.x + f.date.x, "dy": stamp.y + f.date.y,
-        "edit": source.edit ? map(source.edit, s => [...s, "color": muted()]) : nil,
+        "edit": source.edited ? [["text": "изм.", "size": 11, "color": muted()]] : nil,
         "ex": stamp.x + (m.editFrame.x ?? 0), "ey": stamp.y + (m.editFrame.y ?? 0),
         "state": f.state ? labels.stateIcon : nil, "sw": f.state.w, "sh": f.state.h,
         "sx": stamp.x + (f.state.x ?? 0), "sy": stamp.y + (f.state.y ?? 0),
         "read": f.read ? labels.readIcon : nil, "rw": f.read.w, "rh": f.read.h,
         "rx": stamp.x + (f.read.x ?? 0), "ry": stamp.y + (f.read.y ?? 0)]
 }`
+const dayStart = shell.indexOf('if live ? (m.day ?? "") != "" : i == 0 {')
+const dayEnd = shell.indexOf('HStack(alignment: .bottom, spacing: 0) {', dayStart)
+assert.ok(dayStart >= 0 && dayEnd > dayStart, 'History separators missing')
+const separators = shell.slice(dayStart, dayEnd).trimEnd()
 const history = [
   'let rows = items', lines(list, 98, 101),
   lines(list, 103).replace('let b =', 'let record ='),
   `if record {
-    let source = [...record, "album": row.album, "kind": row.document ? "file" : record.kind]
-    let data = ["id": row.k, "list": true, "mine": source.out, "reply": source.reply,
+      let source = [...record,
+        "album": selected == 107,
+        "kind": selected == 108 ? "file" : record.kind]
+    let data = [...source,
+        "list": true,
         "avatarColumn": source.author != "",
-        "text": source.kind == "text" || source.kind == "photo" ? source.text[0].text : "",
-        "at": source.time[0].text, "edited": source.edit != nil, "sending": source.sending]
+        "text": source.kind == "text" || source.kind == "photo" ? source.text : ""]
     let measured = measuredListMessage(data, row.k <= current.outbox)
     let layout = messageLayout(measured)
     let target = source.reply > 0 ? app.rowData(source.reply, row.r) : nil
@@ -215,7 +221,7 @@ const history = [
     let chromeHover = -1`,
   lines(list, 111),
   '    VStack(spacing: 0) {',
-  lines(shell, 826, 845).replaceAll('m.day', 'row.day').replaceAll('m.unreadLabel', 'row.unreadLabel')
+  separators.replaceAll('m.day', 'row.day').replaceAll('m.unreadLabel', 'row.unreadLabel')
     .replace('live ? (row.day ?? "") != "" : i == 0', 'row.day != ""'),
   '    InteractiveRow(x: x, k: row.k, h: height) {',
   `        if source.kind == "round" || source.kind == "music" || source.kind == "file" {
@@ -242,7 +248,7 @@ const page = (shell.slice(0, start) + history + '\n' + shell.slice(end))
         previewBars = ""
         previewSeconds = 0
     }`)
-  .replace('import "./adapted/MessageBubbleMask.loom"', 'import app\nimport "./drawn.loom"')
+  .replace('import "./adapted/MessageBubbleMask.loom"', 'import "./drawn.loom"')
   .replace('import "./adapted/MediaBubble.loom"', '')
   .replace('func plainText(m)', lines(list, 96) + '\n' + adapter + '\nfunc plainText(m)')
   .replace('...mergeRecord(data, measured),', '...mergeRecord(data, measured), "labels": labels,')

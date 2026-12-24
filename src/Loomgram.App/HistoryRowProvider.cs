@@ -10,26 +10,49 @@ internal sealed class HistoryRowProvider
 {
     private readonly Dictionary<(long Key, long Revision), LoomArgument> rows = new();
 
-#if DEBUG
-    private long revision;
-    private readonly Dictionary<long, MessageRow> pending = new();
 
-    // The preview measures visible rows in Loom, so no estimated height is published.
-    internal LoomArgument PublishPreview(long chat, MessageRow[] messages)
+    private long revision;
+
+
+
+    private readonly Dictionary<long, PendingRow> pending = new();
+
+    private readonly record struct PendingRow(
+        MessageRow Message,
+        string Day,
+        long DayWidth,
+        long DayHeight
+    );
+
+    internal LoomArgument Publish(MessageRow[] messages, DateTime today)
     {
         Clear();
         revision = checked(revision + 1);
-        return ChatBindings.History(messages, DateTime.Today, (message, day, width, height) =>
+
+        return ChatBindings.History(messages, today, (message, day, width, height) =>
         {
             long key = message.Id;
-            pending.Add(key, message);
-            return LoomArgument.Record(("k", key), ("r", revision), ("id", key),
-                ("document", chat == 108), ("album", chat == 107),
-                ("day", day), ("dayWidth", width), ("dayHeight", height),
-                ("unreadLabel", message.UnreadStart ? ChatBindings.UnreadLabel() : LoomArgument.None));
+
+            pending.Add(key, new PendingRow(message, day, width, height));
+
+            return LoomArgument.Record(
+                ("k", key),
+                ("r", revision),
+                ("id", key),
+                ("mine", message.Mine),
+                ("sender", message.Sender),
+                ("author", message.Author),
+                ("reply", message.Reply),
+                ("seconds", message.Time.ToUnixTimeSeconds()),
+                ("day", day),
+                ("dayWidth", width),
+                ("dayHeight", height),
+                ("unreadLabel", message.UnreadStart
+                    ? ChatBindings.UnreadLabel()
+                    : LoomArgument.None)
+            );
         });
     }
-#endif
 
     internal readonly record struct StatusIcon(
         string Image,
@@ -39,9 +62,7 @@ internal sealed class HistoryRowProvider
     internal void Clear()
     {
         rows.Clear();
-#if DEBUG
         pending.Clear();
-#endif
     }
 
     internal LoomArgument Set(long key, long revision, double height, LoomArgument value)
@@ -127,34 +148,28 @@ internal sealed class HistoryRowProvider
         long key = args[0].ToInt64();
         long revision = args[1].ToInt64();
 
-        if (revision == 0)
+        if (revision <= 0)
             return LoomArgument.None;
 
-        if (rows.TryGetValue((key, revision), out var value)) return value;
-#if DEBUG
-        if (revision == this.revision && pending.Remove(key, out var message))
-        {
-            value = LoomArgument.Record(
-                ("list", true), ("out", message.Mine), ("reply", message.Reply),
-                ("author", message.Author), ("sender", message.Sender),
-                ("kind", message.Playback?.Kind switch
-                {
-                    PlaybackKind.Video => "video",
-                    PlaybackKind.Round => "round",
-                    PlaybackKind.Audio => "music",
-                    _ => message.Media != null ? "photo" : "text"
-                }),
-                ("width", (long)(message.Playback?.Width ?? message.Media?.Width ?? 0)),
-                ("height", (long)(message.Playback?.Height ?? message.Media?.Height ?? 0)),
-                ("above", message.Media?.Above ?? false),
-                ("text", ChatBindings.MessageSpans(message)),
-                ("time", ChatBindings.TimeSpans(message)),
-                ("edit", message.Edited ? ChatBindings.EditSpans() : LoomArgument.None),
-                ("sending", message.Sending));
-            rows[(key, revision)] = value;
+        if (rows.TryGetValue((key, revision), out var value))
             return value;
-        }
-#endif
-        return LoomArgument.None;
+
+        if (revision != this.revision)
+            return LoomArgument.None;
+
+        if (!pending.TryGetValue(key, out var row))
+            return LoomArgument.None;
+
+        value = ChatBindings.Message(
+            row.Message,
+            row.Day,
+            row.DayWidth,
+            row.DayHeight
+        );
+
+        rows[(key, revision)] = value;
+        pending.Remove(key);
+
+        return value;
     }
 }

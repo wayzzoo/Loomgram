@@ -3,6 +3,7 @@ import scroll
 import time
 import format
 import history
+import app
 import "./telegram/chat.input.bar.loom"
 import "./telegram/chat.history.date-pill.layout.loom"
 import "./adapted/DatePill.loom"
@@ -309,7 +310,10 @@ func fileName() = live ? "" : chats[selected].attachment ?? ""
 func writable() = !live || (messaging && currentChat()?.writable == true)
 func canCompose() = hasTextFields && writable()
 func excerpt(m) = m.preview ?? m.text ?? ""
-func quoted(id) = first(historyRows, m => m.id == id)
+func historyMessage(row) = row != nil && row.r != nil
+    ? app.rowData(row.k, row.r)
+    : row
+func quoted(id) = historyMessage(first(historyRows, m => m.id == id))
 func replyAuthor(m) = m?.mine ? "Вы" : (m?.author ?? "") != "" ? m.author : m?.sender == currentChat()?.id ? currentChat().name : "Ответ"
 
 func remember() {
@@ -813,7 +817,8 @@ HStack(spacing: 0) {
             Spacer().frame(height: headerTop() + 52)
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
-                    for row, i in items key (row.id ?? i) {
+                    for item, i in items key (items.id ?? i) {
+                        let row = historyMessage(item)
                         let read = live ? row.id <= current.outbox : i + 1 < count(items)
                         let m = live && row.list && plainText(row)
                             ? measuredListMessage(row, read)

@@ -416,12 +416,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         previous = snapshot;
         if (snapshot.Chat == 0 || sameHistory) return;
         args[0] = LoomValue.From(snapshot.Chat);
-#if DEBUG
-        if (Contents is HistoryPreview)
-            args[1] = historyRows.PublishPreview(snapshot.Chat, snapshot.History).Write(Arena);
-        else
-#endif
-            args[1] = ChatBindings.History(snapshot.History, today).Write(Arena);
+        args[1] = historyRows.Publish(snapshot.History, today).Write(Arena);
         Send("historyLoaded"u8, args, 2);
     }
     public void SetTheme(bool dark) => Set("themeAction"u8, dark ? "Light" : "Dark");

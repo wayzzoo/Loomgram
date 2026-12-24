@@ -25,6 +25,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Changed
 
+- Load message details and quoted replies on demand through the same
+  history provider in the client and the Debug preview.
 - Use Mac date separator spacing and display the calendar date for
   earlier days, adding the year only when it differs from today.
 - Ctrl+Page Up/Down now moves between chats. Ctrl+Shift+Up/Down moves
