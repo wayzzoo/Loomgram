@@ -1,5 +1,11 @@
 # Progress — 2026-12-24
 
+- ChatStore reads per-chat photo wallpaper metadata on `updateNewChat`
+  and `updateChatBackground`. The existing suite and a temporary synthetic
+  test passed for initial metadata, replacement, dimming limits, removal
+  and an invalid file ID. Debug x64 built with five PRI249 warnings.
+  Wallpaper file downloads and rendering are not connected yet.
+
 - Both page contracts and nine chat runtime tests passed for video note
   duration. `artifacts/history-preview/round-duration.png` shows `00:03`
   at the lower left of a synthetic outgoing video note in the main layout.

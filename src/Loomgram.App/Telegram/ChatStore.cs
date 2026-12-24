@@ -22,11 +22,22 @@ internal sealed record UserRow(
     public override string ToString() => nameof(UserRow);
 }
 
+internal sealed record ChatWallpaper(
+    int File,
+    bool Blurred,
+    bool Moving,
+    int DarkDimming)
+{
+    public override string ToString() => nameof(ChatWallpaper);
+}
+
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
     long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false,
     bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "",
-    int DraftDate = 0, bool PlainDraft = false, bool AllowsStills = false, long Inbox = 0)
+    int DraftDate = 0, bool PlainDraft = false,
+    bool AllowsStills = false, long Inbox = 0,
+    ChatWallpaper Wallpaper = null)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
@@ -568,6 +579,31 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill), message["content"]);
     }
 
+    private static ChatWallpaper ReadWallpaper(JsonNode value)
+    {
+        if (value == null)
+            return null;
+
+        var background = value["background"];
+        var type = background?["type"];
+
+        if ((string)type?["@type"] != "backgroundTypeWallpaper")
+            return null;
+
+        var document = background?["document"]?["document"];
+        int file = (int?)document?["id"] ?? 0;
+
+        if (file <= 0)
+            return null;
+
+        return new ChatWallpaper(
+            file,
+            (bool?)type["is_blurred"] ?? false,
+            (bool?)type["is_moving"] ?? false,
+            Math.Clamp((int?)value["dark_theme_dimming"] ?? 0, 0, 100)
+        );
+    }
+
     private static int SmallPhoto(JsonNode photo) => (int?)photo?["small"]?["id"] ?? 0;
 
 
@@ -859,10 +895,17 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                             (type == "chatTypeSupergroup" && (bool?)c["type"]["is_channel"] == false),
                     Marked: (bool?)c["is_marked_as_unread"] == true,
                     AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup",
-                    Inbox: (long?)c["last_read_inbox_message_id"] ?? 0);
+                    Inbox: (long?)c["last_read_inbox_message_id"] ?? 0,
+                    Wallpaper: ReadWallpaper(c["background"]));
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
+                break;
+            case "updateChatBackground" when current != null:
+                chats[id] = current with
+                {
+                    Wallpaper = ReadWallpaper(update["background"])
+                };
                 break;
             case "updateChatPhoto" when current != null:
                 chats[id] = current with { Photo = SmallPhoto(update["photo"]) };
