@@ -818,7 +818,7 @@ HStack(spacing: 0) {
             Spacer().frame(height: headerTop() + 52)
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
-                    for item, i in items key (items.id ?? i) {
+                    for item, i in items key (item.id ?? i) {
                         let row = historyMessage(item)
                         let read = live ? row.id <= current.outbox : i + 1 < count(items)
                         let m = live && row.list && plainText(row)

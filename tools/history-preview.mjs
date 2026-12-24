@@ -33,7 +33,7 @@ cpSync('ui/screens', dir, {recursive: true})
 // Keep the original text-only list branches. No background masks, reveal
 // effects, selection, menu actions, flights or externally hosted rows.
 const components = [
-  'import ./apapted/VideoMessageFrame.loom'
+  'import "./adapted/VideoMessageFrame.loom"',
   // Locally available media: no transfers, transcript, shimmer or flight.
   lines(family, 4354, 4357), lines(family, 4389), lines(family, 4391),
   lines(family, 2429, 2430), lines(family, 2434, 2435)

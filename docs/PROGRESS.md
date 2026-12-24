@@ -3,7 +3,13 @@
 - `LoginWorker` queues full media downloads through `ChatStore`. Synthetic
   tests passed for success, a TDLib error and a chat switch before completion.
   The shared `ChatVideoPlayer` compiled in isolated Debug x64 with no warnings.
-  Neither history page uses it yet. Live downloads and playback remain untested.
+  `HistoryPreview` now uses it for both muted synthetic streams. The
+  preview build passed with five PRI249 warnings. In the 23 native captures
+  `artifacts/history-preview/shared-frame*.png`, the circle stayed orange
+  while the rectangle changed from green to blue (6–9), then resumed (10–13).
+  Both streams advanced after switching to photos and back (19–23).
+  Live downloads, playback in the main history and scrolling offscreen
+  remain untested.
 
 - Both history pages now use `HistoryRowProvider.Publish` and resolve
   message bodies through `app.rowData` with a snapshot revision. The
