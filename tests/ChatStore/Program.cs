@@ -358,8 +358,56 @@ static void CheckMedia()
         return media.Snapshot().History.Single().Media;
     }
 
+    void RoundPreview(int thumbnailId, long size)
+    {
+        Preview(m => m["content"] = new JsonObject
+        {
+            ["@type"] = "messageVideoNote",
+            ["video_note"] = new JsonObject
+            {
+                ["duration"] = 12,
+                ["length"] = 384,
+                ["video"] = new JsonObject { ["id"] = 50 },
+                ["thumbnail"] = new JsonObject
+                {
+                    ["format"] = new JsonObject
+                    {
+                        ["@type"] = "thumbnailFormatJpeg"
+                    },
+                    ["width"] = 160,
+                    ["height"] = 160,
+                    ["file"] = new JsonObject
+                    {
+                        ["id"] = thumbnailId,
+                        ["size"] = size
+                    }
+                }
+            }
+        });
+    }
+
     Open("chatTypePrivate", 100);
     PlaybackInfo Playback() => media.Snapshot().History.Single().Playback;
+
+    RoundPreview(51, 2048);
+
+    Check(Playback() is
+    {
+        Kind: PlaybackKind.Round,
+        File: 50,
+        Thumbnail: 51,
+        Duration: 12
+    });
+
+    RoundPreview(50, 2048);
+    Check(Playback()?.Thumbnail == 0);
+
+
+
+    RoundPreview(51, 4194305);
+    Check(Playback()?.Thumbnail == 0);
+
+
     foreach (var (type, key, file, kind) in new[]
     {
         ("messageVoiceNote", "voice_note", "voice", PlaybackKind.Voice),
