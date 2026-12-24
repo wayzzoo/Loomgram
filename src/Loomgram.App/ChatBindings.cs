@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 
+
 namespace Loomgram;
 
 internal static class ChatBindings
@@ -354,6 +355,40 @@ internal static class ChatBindings
         );
     }
 
+    private static LoomArgument MediaDuration(PlaybackInfo playback)
+    {
+        if (playback == null || playback.Duration <= 0 ||
+            playback.Kind is not (PlaybackKind.Video or PlaybackKind.Round))
+            return LoomArgument.None;
+
+        int seconds = playback.Duration;
+        int minutes = seconds / 60 % 60;
+        int hours = seconds / 3600;
+
+        string text = hours > 0
+            ? $"{hours}:{minutes:00}:{seconds % 60:00}"
+            : $"{minutes:00}:{seconds % 60:00}";
+
+        var label = new TextBlock
+        {
+            Text = text,
+            FontSize = 10,
+            FontFamily = new FontFamily(
+                "ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
+            IsTextScaleFactorEnabled = false
+        };
+
+        label.Measure(new Size(
+            double.PositiveInfinity,
+            double.PositiveInfinity));
+
+        return LoomArgument.Record(
+            ("text", text),
+            ("w", Math.Ceiling(label.DesiredSize.Width)),
+            ("h", Math.Ceiling(label.DesiredSize.Height))
+        );
+    }
+
     internal static LoomArgument Message(MessageRow message, string day, long width, long height) => LoomArgument.Record(
         ("unreadLabel", message.UnreadStart ? UnreadLabel() : default),
         ("seconds", message.Time.ToUnixTimeSeconds()),
@@ -369,6 +404,7 @@ internal static class ChatBindings
         ("width", (long)(message.Playback?.Width ?? message.Media?.Width ?? 0)),
         ("height", (long)(message.Playback?.Height ?? message.Media?.Height ?? 0)),
         ("duration", (long)(message.Playback?.Duration ?? 0)),
+        ("durationLabel", MediaDuration(message.Playback)),
         ("thumbnail", (long)(message.Playback?.Thumbnail ?? 0)),
         ("spans", message.Runs == null ? default(LoomArgument) : LoomArgument.List(Array.ConvertAll(message.Runs, Span))),
         ("day", day), ("dayWidth", width), ("dayHeight", height),
