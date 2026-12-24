@@ -1,0 +1,50 @@
+diff --git a/compiler/src/codegen/modifiers.rs b/compiler/src/codegen/modifiers.rs
+index 93b4bd539e36dadc3e58540e0b05e41eb12eb127..4437d0a1c3d95bec746c7dfbd041cc5da28b2c58 100644
+--- a/compiler/src/codegen/modifiers.rs
++++ b/compiler/src/codegen/modifiers.rs
+@@ -320,6 +320,11 @@ impl Codegen<'_> {
+         }
+         refuse(Kind::Modifier, &m.name, Some(m.loc))?;
+         match m.name.as_str() {
++            "blur" => {
++                if !matches!(m.args.as_slice(), [Arg { label: None, value: ArgValue::Expr(_) }]) {
++                    return Err(error(".blur takes one radius: .blur(12)", Some(m.loc)));
++                }
++            }
+             "onMove" => return Err(error(".onMove applies to a for loop", Some(m.loc))),
+             "geometry" => {
+                 let usage = ".geometry takes one state binding: .geometry($size)";
+diff --git a/docs/FEATURES.md b/docs/FEATURES.md
+index 7d546f34c4de97ea265de5274edb203e16dfb2ed..9433a4fabda82133eb3ead927a17a11e5910010c 100644
+--- a/docs/FEATURES.md
++++ b/docs/FEATURES.md
+@@ -111,7 +111,8 @@ Grouped as in Loom's documentation. Some names are properties that the compiler
+ | `image` | Supported | Made from `Image(…)`. |
+ | `contentMode` | Partly | It is `fit`, `fill`, `stretch` or `center`; the slices, nine-grids and viewports Swift also takes are stretched. |
+ | `holdsFirst`, `grayscale`, `renderingMode`, `symbol` | Not yet | Images: keeping the first picture, drawing in grey or in the image's own colours, and the size of a symbol. |
+-| `blur`, `backdrop`, `mask`, `blend`, `rotation3D`, `backface`, `cube`, `particles`, `replicate`, `hardEdges` | Not yet | |
++| `blur` | Partly | Accepts a single blur radius. Windows compositor rendering is under verification. |
++| `backdrop`, `mask`, `blend`, `rotation3D`, `backface`, `cube`, `particles`, `replicate`, `hardEdges` | Not yet | |
+ | `crossfade` | Not yet | |
+ | `svg`, `rasterize` | Not yet | `svg` is made from `Svg(…)`. |
+ | `glass`, `glassGroup` | Not yet | Liquid Glass. |
+diff --git a/page/src/drawing.rs b/page/src/drawing.rs
+index a078aa83fb1b8109a5f8bf5eb7b31dd04c7cdffb..b971c91f660ef21447c423fcd626c183a1e3a9dd 100644
+--- a/page/src/drawing.rs
++++ b/page/src/drawing.rs
+@@ -825,6 +825,7 @@ impl Describer<'_> {
+         let scale = p.number(PropKey::Scale).unwrap_or(1.0);
+         s.scale = (scale * p.number(PropKey::ScaleX).unwrap_or(1.0), scale * p.number(PropKey::ScaleY).unwrap_or(1.0));
+         s.rotation = p.number(PropKey::Rotation).unwrap_or(0.0);
++        s.blur = p.number(PropKey::Blur).unwrap_or(0.0).max(0.0);
+         s.matrix = p.get(PropKey::Transform).and_then(matrix_of).map(Box::new);
+         s.background = match (kind, look) {
+             (_, Kind::Path) => 0,
+@@ -1262,6 +1263,7 @@ fn styling(key: PropKey, path: bool) -> u8 {
+         | PropKey::ScaleX
+         | PropKey::ScaleY => 2,
+         PropKey::Anchor
++        | PropKey::Blur
+         | PropKey::BorderBackground
+         | PropKey::BorderSides
+         | PropKey::Clip

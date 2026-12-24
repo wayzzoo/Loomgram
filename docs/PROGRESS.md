@@ -1,5 +1,13 @@
 # Progress — 2026-12-24
 
+- Exported `renderer/loom.patch` and applied it to a clean `7422edd`
+  checkout. GNU Debug build, rustfmt, 57 compiler/page unit tests, both
+  app contracts and nine chat tests passed. A temporary runtime check
+  verified `Style.blur` at 125% scale, including fractional radii, zero
+  reset and negative clamping. The compiler rejected missing, extra and
+  named arguments. MSVC and Windows compositor output are unverified.
+  This patch covers content blur only; backdrop and masks remain disabled.
+
 - Added an isolated renderer workspace and a Windows x64 MSVC workflow
   for the pinned compiler and WinUI presenter. Verified the clean baseline,
   patch export and reapplication with a changed file and a new file, and
