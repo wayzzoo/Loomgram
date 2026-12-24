@@ -202,33 +202,50 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     private sealed class Clip : IDisposable
     {
         private readonly MediaComposition composition = new();
-        internal readonly MediaPlayer Player = new() { IsMuted = true, IsLoopingEnabled = true };
-        internal readonly MediaPlayerElement Surface = new() { AreTransportControlsEnabled = false,
-            Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill, IsHitTestVisible = false };
+
+        internal readonly ChatVideoPlayer Video;
         internal readonly string Name;
-        internal readonly Grid Host = new() { IsHitTestVisible = false };
-        internal bool Paused;
+
         internal bool Visible;
 
         internal Clip(string name)
         {
             Name = name;
-            Host.Children.Add(Surface);
-            if (name == "round")
-                Host.SizeChanged += (_, e) => Host.CornerRadius =
-                    new Microsoft.UI.Xaml.CornerRadius(Math.Min(e.NewSize.Width, e.NewSize.Height) / 2);
-            foreach (var color in new[] { Colors.CornflowerBlue, Colors.OrangeRed, Colors.SeaGreen })
-                composition.Clips.Add(MediaClip.CreateFromColor(color, TimeSpan.FromSeconds(1)));
-            Player.Source = Windows.Media.Core.MediaSource.CreateFromMediaStreamSource(
-                composition.GeneratePreviewMediaStreamSource(320, 180));
-            Surface.SetMediaPlayer(Player);
+            Video = new ChatVideoPlayer(name == "round");
+
+            try
+            {
+                Video.Player.IsMuted = true;
+                Video.Player.IsLoopingEnabled = true;
+
+                foreach (var color in new[]
+                {
+                    Colors.CornflowerBlue,
+                    Colors.OrangeRed,
+                    Colors.SeaGreen
+                })
+                {
+                    composition.Clips.Add(
+                        MediaClip.CreateFromColor(color, TimeSpan.FromSeconds(1))
+                    );
+                }
+
+                Video.SetSource(
+                    Windows.Media.Core.MediaSource.CreateFromMediaStreamSource(
+                        composition.GeneratePreviewMediaStreamSource(320, 180)
+                    )
+                );
+
+                Video.Play();
+            }
+            catch
+            {
+                Video.Dispose();
+                throw;
+            }
         }
 
-        public void Dispose()
-        {
-            Surface.SetMediaPlayer(null);
-            Player.Dispose();
-        }
+        public void Dispose() => Video.Dispose();
     }
 
     public unsafe nint Make(LoomView view, LoomItem* item)
@@ -240,7 +257,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
         {
             var clip = new Clip(name);
             clips.Add(item->Id, clip);
-            return LoomView.ToNative(clip.Host);
+            return LoomView.ToNative(clip.Video.Host);
         }
         catch (Exception ex)
         {
@@ -259,31 +276,38 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
 
     public void Playable(LoomView view, ulong item, bool playable)
     {
-        if (!clips.TryGetValue(item, out var clip)) return;
+        if (!clips.TryGetValue(item, out var clip))
+            return;
+
         clip.Visible = playable;
-        UpdatePlayback(clip);
+
+        try
+        {
+            clip.Video.SetVisible(playable);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"Preview playback unavailable: {ex.HResult}");
+        }
     }
 
     internal void ToggleRound()
     {
         foreach (var clip in clips.Values)
         {
-            if (clip.Name != "round" || !clip.Visible) continue;
-            clip.Paused = !clip.Paused;
-            UpdatePlayback(clip);
-        }
-    }
+            if (clip.Name != "round" || !clip.Visible)
+                continue;
 
-    private static void UpdatePlayback(Clip clip)
-    {
-        try
-        {
-            if (clip.Visible && !clip.Paused) clip.Player.Play();
-            else clip.Player.Pause();
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Preview playback unavailable: {ex.HResult}");
+            try
+            {
+                clip.Video.Toggle();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"Preview playback unavailable: {ex.HResult}");
+            }
         }
     }
     public unsafe bool Measure(LoomMeasure* what, out LoomPoint size) { size = default; return false; }
