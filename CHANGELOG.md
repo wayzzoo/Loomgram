@@ -7,6 +7,7 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Show circular previews for video notes with supported TDLib thumbnails.
 - Preview the macOS drawn text list with synthetic chats, edit labels
   and delivery checks in a separate Debug window.
 - Test image captions and muted video playback in rectangular and

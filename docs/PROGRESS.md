@@ -1,5 +1,13 @@
 # Progress — 2026-12-24
 
+- Live history uses the circular `VideoMessageFrame` branch for video
+  notes with a thumbnail ID. Both Loom contracts, nine chat runtime tests
+  and ChatStore passed. Debug x64 built with five PRI249 warnings. Only
+  `chats.loomp` changed among the compared Dev binaries and was replaced
+  with the verified build output. Live rendering remains unverified.
+  The thumbnail branch omits playback, duration, timestamp and reply
+  header. A failed image download can leave an empty frame.
+
 - `LoginWorker` queues full media downloads through `ChatStore`. Synthetic
   tests passed for success, a TDLib error and a chat switch before completion.
   The shared `ChatVideoPlayer` compiled in isolated Debug x64 with no warnings.

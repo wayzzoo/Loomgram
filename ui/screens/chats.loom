@@ -828,6 +828,7 @@ HStack(spacing: 0) {
                         let photo = (m.still ?? 0) > 0 ? photoLayout(m) : nil
                         let layout = canLayoutText(m) ? messageLayout(m) : nil
                         let checks = !live || m.sending == ""
+                        let roundVideo = live && m.kind == "round" && (m.thumbnail ?? 0) > 0
                         VStack(spacing: 5) {
                         if live ? (m.day ?? "") != "" : i == 0 {
                             let title = live ? m.day : "Сегодня"
@@ -851,6 +852,21 @@ HStack(spacing: 0) {
                         }
                         HStack(alignment: .bottom, spacing: 0) {
                             if m.mine { Spacer() }
+                            if roundVideo {
+                                let metrics = historyMetrics()
+                                let side = min(metrics.roundVideoSize,
+                                    max(1, historyWidth() - metrics.historyInset * 2 - 56))
+
+                                let image = (contains(readyStills, m.thumbnail)
+                                    ? "ready:" : "still:") + str(m.thumbnail)
+
+                                VideoMessageFrame(shape: 0, side: side) {
+                                    Image(image)
+                                        .contentMode("fill")
+                                        .frame(width: side, height: side)
+                                }
+                                .onDoubleTap { replyTo(m) }
+                            } else {
                             MessageBubbleMask(incoming: !m.mine, neighbors: neighbors, layout: layout,
                                               message: m, read: read, checks: checks, mutedInk: muted(),
                                               ink: m.mine ? "#dcf8c6|#2b5278" : surface()) {
@@ -897,6 +913,7 @@ HStack(spacing: 0) {
                                 }
                             }.frame(maxWidth: photo != nil ? photo.media.w : layout == nil ? min(440, historyWidth() * 0.78) : layout.bubble.w)
                                 .onTap { if live { failedSend = false } }.onDoubleTap { replyTo(m) }
+                        }
                             if !m.mine { Spacer() }
                         }.fillWidth()
                         }.fillWidth()
