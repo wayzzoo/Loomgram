@@ -48,3 +48,118 @@ index a078aa83fb1b8109a5f8bf5eb7b31dd04c7cdffb..b971c91f660ef21447c423fcd626c183
          | PropKey::BorderBackground
          | PropKey::BorderSides
          | PropKey::Clip
+diff --git a/windows/renderer/Renderer.cpp b/windows/renderer/Renderer.cpp
+index 0dedf7270c86f908020222371e212901f6e51b06..6bd09ab782e391a1907d24ca6ef5f8c64db7569c 100644
+--- a/windows/renderer/Renderer.cpp
++++ b/windows/renderer/Renderer.cpp
+@@ -11,6 +11,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <cwchar>
+ #include <limits>
+ 
+ namespace loom
+@@ -156,8 +157,22 @@ namespace loom
+             }
+ 
+             HRESULT __stdcall GetNamedPropertyMapping(
+-                LPCWSTR, UINT*, ABI::Windows::Graphics::Effects::GRAPHICS_EFFECT_PROPERTY_MAPPING*) noexcept override
++                LPCWSTR name,
++                UINT* index,
++                ABI::Windows::Graphics::Effects::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept override
+             {
++                if (!name || !index || !mapping)
++                {
++                    return E_POINTER;
++                }
++
++                if (std::wcscmp(name, L"BlurAmount") == 0)
++                {
++                    *index = D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION;
++                    *mapping = ABI::Windows::Graphics::Effects::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
++                    return S_OK;
++                }
++
+                 return E_INVALIDARG;
+             }
+ 
+@@ -290,7 +305,6 @@ namespace loom
+         {
+             m_control_kit->scale = scale;
+         }
+-        m_blurs.clear();
+         Repaint();
+         for (auto id : m_scrolls)
+         {
+@@ -914,7 +928,16 @@ namespace loom
+ 
+     double Renderer::PadOf(Node const& node) const
+     {
+-        return node.form == 2 ? std::ceil(3 * node.look.blur) : 0;
++        if (node.form != 2)
++        {
++            return 0;
++        }
++
++        const double radius = std::clamp(
++            node.look.blur * m_scale, 0.0, 250.0
++        );
++
++        return std::ceil(3 * radius / m_scale);
+     }
+ 
+     ContainerVisual Renderer::Holder(Node const& node) const
+@@ -1980,14 +2003,34 @@ namespace loom
+ 
+     CompositionEffectBrush Renderer::BlurBrush(double blur)
+     {
+-        auto found = m_blurs.find(blur);
+-        if (found == m_blurs.end())
++        if(!m_blurFactory)
+         {
+-            auto effect = winrt::make<BlurEffect>(float(blur * m_scale), CompositionEffectSourceParameter(L"source"));
+-            found = m_blurs.emplace(blur, m_compositor.CreateEffectFactory(effect)).first;
++            auto effect = winrt::make<BlurEffect>(
++                0.0f,
++                CompositionEffectSourceParameter(L"source")
++            );
++
++            effect.Name(L"GaussianBlur");
++
++            m_blurFactory = m_compositor.CreateEffectFactory(
++                effect,
++                { L"GaussianBlur.BlurAmount"}
++            );
+         }
++
++        auto brush = m_blurFactory.CreateBrush();
++
++        const auto amount = static_cast<float>(
++            std::clamp(blur * m_scale, 0.0, 250.0)
++        );
++
++        brush.Properties().InsertScalar(
++            L"GaussianBlur.BlurAmount",
++            amount
++        );
++
+         ++m_created;
+-        return found->second.CreateBrush();
++        return brush;
+     }
+ 
+     void Renderer::Name(Node& node, winrt::Windows::Foundation::IInspectable const& object, std::string name)
+diff --git a/windows/renderer/Renderer.h b/windows/renderer/Renderer.h
+index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..dc363529df492af7ba142fe933617bcffa169098 100644
+--- a/windows/renderer/Renderer.h
++++ b/windows/renderer/Renderer.h
+@@ -392,7 +392,7 @@ namespace loom
+         std::unordered_map<LoomColor, Shared> m_colors;
+         std::unordered_map<std::string, Shared> m_shared;
+         std::unordered_map<void*, std::string> m_names;
+-        std::unordered_map<double, winrt::UIComposition::CompositionEffectFactory> m_blurs;
++        winrt::UIComposition::CompositionEffectFactory m_blurFactory{nullptr};
+         winrt::event_token m_replaced{};
+         bool m_lost = false;
+         std::vector<LoomId> m_dusty;

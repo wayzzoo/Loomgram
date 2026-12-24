@@ -1,5 +1,31 @@
 # Progress — 2026-12-24
 
+- Built the patched WinUI presenter locally using the GNU Rust 1.100.1
+  host, the x86_64-pc-windows-msvc target, MSVC 14.44.35207 and Windows
+  SDK 10.0.26100.0. The bundled GNU dlltool failed to create the import
+  library for the host build dependency `getrandom` 0.4.4. A local rustc
+  wrapper selects its `windows_legacy` backend for that dependency only.
+  The single-job Debug build took 6m18s, then 0.25s with no edits.
+  All 47 export names matched Actions run 51629673024.
+
+- Replaced the per-radius factory map with one lazy Gaussian blur factory.
+  MSVC built the updated presenter in 3m47s. All 47 export names matched.
+  Debug x64 built with five PRI249 warnings. The shortcut launched
+  `artifacts/dev-layout` and the process loaded the matching local DLL.
+  Nine chat tests and the Rust blur fixture passed.
+  Layer padding now uses the same 250 physical pixel cap as the brush.
+  The incremental MSVC build took 13.07s. Debug x64 rebuilt in 17.69s
+  with five PRI249 warnings. All nine chat tests and the Rust blur
+  fixture passed. The shortcut now launches `artifacts/dev-round-check`;
+  the responding window loaded the rebuilt DLL. Hot reload still uses
+  the upstream compiler, which rejects `.blur()` on edited pages.
+- With hot reload disabled, owner captures at `.blur(4)` and `.blur(12)`
+  showed a blurred avatar background but a sharp WinUI photo overlay.
+  Initials blurred at radius 12. Removed the diagnostic modifier, rebuilt
+  the page, passed nine chat tests and restarted the client. Glass remains
+  disabled. The owner's `PS_Control` shader needs a Loomgram-only backdrop
+  texture; desktop capture is excluded.
+
 - Exported `renderer/loom.patch` and applied it to a clean `7422edd`
   checkout. GNU Debug build, rustfmt, 57 compiler/page unit tests, both
   app contracts and nine chat tests passed. A temporary runtime check
