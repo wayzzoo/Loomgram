@@ -1,4 +1,14 @@
-# Windows host decision — provisional
+# Windows architecture
+
+The current x64 client uses C# and WinUI 3 for the Windows shell.
+The [Loom compiler](https://github.com/TelegramMessenger/loom-rs) turns
+`.loom` screens into binary documents. The Rust runtime computes layout
+and drawing updates. The C++ presenter renders them with Windows Composition
+and Direct2D. TDLib handles communication with Telegram through its JSON API.
+
+[Build instructions](DEVELOPMENT.md) · [Upstream revisions](UPSTREAM.md) · [Component sources](../ui/screens/telegram/NOTICE.md)
+
+## Original host evaluation
 
 Use the official harness to validate rendering before selecting a host.
 Current assessments are qualitative; no comparative memory or speed
