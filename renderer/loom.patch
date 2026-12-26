@@ -329,8 +329,43 @@ index 549353baf1d8bcfd74dd86dc9b33e1f9981d7adf..670a507a4197a9f22b03084acb40f5be
 +        assert_eq!(unsafe { loom_header_cpp() }, 25);
      }
  }
+diff --git a/windows/renderer/Content.cpp b/windows/renderer/Content.cpp
+index ca4f153a1f0e66febe394465180e07cb55ad9a13..24c2cb96a99c2ef234d46f0b8d8b04c0fcf3ce54 100644
+--- a/windows/renderer/Content.cpp
++++ b/windows/renderer/Content.cpp
+@@ -97,6 +97,18 @@ namespace loom
+         return look;
+     }
+ 
++    PathLook PathOf(LoomPathMask const& mask)
++    {
++        PathLook look;
++        if (mask.step_count && mask.point_count)
++        {
++            look.steps.assign(mask.steps, mask.steps + mask.step_count);
++            look.points.assign(mask.points, mask.points + mask.point_count);
++        }
++        look.even_odd = mask.even_odd;
++        return look;
++    }
++
+     std::string Describe(ImageLook const& image)
+     {
+         char text[64];
+diff --git a/windows/renderer/Content.h b/windows/renderer/Content.h
+index f45830b4e3d954cc446bf4f00a37defeee546ec1..c0bf4d5b01e99b768ebe40d1e1754a782b776cce 100644
+--- a/windows/renderer/Content.h
++++ b/windows/renderer/Content.h
+@@ -73,6 +73,7 @@ namespace loom
+ 
+     ImageLook ImageOf(LoomImage const& image, LoomRect const& frame);
+     PathLook PathOf(LoomPath const& path);
++    PathLook PathOf(LoomPathMask const& mask);
+     std::string Describe(ImageLook const& image);
+     std::string Describe(PathLook const& path);
+ 
 diff --git a/windows/renderer/Renderer.cpp b/windows/renderer/Renderer.cpp
-index 0dedf7270c86f908020222371e212901f6e51b06..6bd09ab782e391a1907d24ca6ef5f8c64db7569c 100644
+index 0dedf7270c86f908020222371e212901f6e51b06..1c4fe2420ef875782c1a5e17c8d9ae786a1d4016 100644
 --- a/windows/renderer/Renderer.cpp
 +++ b/windows/renderer/Renderer.cpp
 @@ -11,6 +11,7 @@
@@ -365,7 +400,39 @@ index 0dedf7270c86f908020222371e212901f6e51b06..6bd09ab782e391a1907d24ca6ef5f8c6
                  return E_INVALIDARG;
              }
  
-@@ -290,7 +305,6 @@ namespace loom
+@@ -215,12 +230,25 @@ namespace loom
+ 
+     bool Renderer::Plan::operator==(Plan const& other) const
+     {
+-        return base == other.base && color == other.color && SameLook(box, other.box) && fill == other.fill &&
+-            masked == other.masked && shadow == other.shadow && blur == other.blur && moving == other.moving && Material() == other.Material() &&
+-            (fill == 0 || Fill() == other.Fill()) && (!box.shaded || Edge() == other.Edge()) && (!shadow || Cast() == other.Cast()) && holds == other.holds &&
+-            (holds != Holds::Image || Image() == other.Image()) && (holds != Holds::Path || Path() == other.Path()) &&
+-            (holds != Holds::Text || (Text() == other.Text() && ScaleOf(Transform()).x == ScaleOf(other.Transform()).x &&
+-                                            ScaleOf(Transform()).y == ScaleOf(other.Transform()).y));
++        auto const* mask = Mask();
++        auto const* otherMask = other.Mask();
++
++        return base == other.base && color == other.color &&
++            SameLook(box, other.box) && fill == other.fill &&
++            masked == other.masked && shadow == other.shadow &&
++            blur == other.blur && moving == other.moving &&
++            Material() == other.Material() &&
++            (mask == otherMask || (mask && otherMask && *mask == *otherMask)) &&
++            (fill == 0 || Fill() == other.Fill()) &&
++            (!box.shaded || Edge() == other.Edge()) &&
++            (!shadow || Cast() == other.Cast()) &&
++            holds == other.holds &&
++            (holds != Holds::Image || Image() == other.Image()) &&
++            (holds != Holds::Path  || Path() == other.Path()) &&
++            (holds != Holds::Text  ||
++                (Text() == other.Text() &&
++                      ScaleOf(Transform()).x == ScaleOf(other.Transform()).x &&
++                      ScaleOf(Transform()).y == ScaleOf(other.Transform()).y));
+     }
+ 
+     Renderer::Renderer(Compositor const& compositor, ContainerVisual const& root, double scale, std::shared_ptr<Graphics> graphics,
+@@ -290,7 +318,6 @@ namespace loom
          {
              m_control_kit->scale = scale;
          }
@@ -373,7 +440,7 @@ index 0dedf7270c86f908020222371e212901f6e51b06..6bd09ab782e391a1907d24ca6ef5f8c6
          Repaint();
          for (auto id : m_scrolls)
          {
-@@ -914,7 +928,16 @@ namespace loom
+@@ -914,7 +941,16 @@ namespace loom
  
      double Renderer::PadOf(Node const& node) const
      {
@@ -391,7 +458,97 @@ index 0dedf7270c86f908020222371e212901f6e51b06..6bd09ab782e391a1907d24ca6ef5f8c6
      }
  
      ContainerVisual Renderer::Holder(Node const& node) const
-@@ -1980,14 +2003,34 @@ namespace loom
+@@ -1529,11 +1565,16 @@ namespace loom
+             plan.masked = plan.shadow;
+         }
+         bool glyph = plan.holds == Holds::Image && m_glyph_names.contains(look.Image().name);
+-        if (plan.base < 3 && !covers && !plan.masked && !box.clips && plan.holds != Holds::Path && !glyph && (plan.moving & ~SizeBit) == 0)
++
++        if (plan.base < 3 && !covers && !plan.masked &&
++            !box.clips && !plan.Mask() &&
++            plan.holds != Holds::Path && !glyph &&
++            (plan.moving & ~SizeBit) == 0)
+         {
+             plan.box.width = 0;
+             plan.box.height = 0;
+         }
++
+         return plan;
+     }
+ 
+@@ -1633,13 +1674,57 @@ namespace loom
+             Name(node, shadow, text + name);
+             node.sprite.Shadow(shadow);
+         }
+-        if (box.clips)
++        auto const* mask = p.Mask();
++
++        if (box.clips && (!mask || node.inner))
+         {
+             auto clip = m_compositor.CreateGeometricClip(OuterGeometry(box));
+             ++m_created;
+             Name(node, clip, "clip " + Describe(box));
+             (node.inner ? node.inner : node.visual).Clip(clip);
+         }
++
++        if (mask)
++        {
++            auto geometry = GeometryOf(m_factory, *mask);
++
++            if (box.clips && !node.inner)
++            {
++                auto bounds = OuterPath(m_factory, box);
++
++                winrt::com_ptr<ID2D1PathGeometry> intersection;
++                winrt::check_hresult(
++                    m_factory->CreatePathGeometry(intersection.put()));
++                winrt::com_ptr<ID2D1GeometrySink> sink;
++                winrt::check_hresult(intersection->Open(sink.put()));
++
++                winrt::check_hresult(geometry->CombineWithGeometry(
++                    bounds.get(),
++                    D2D1_COMBINE_MODE_INTERSECT,
++                    nullptr,
++                    D2D1_DEFAULT_FLATTENING_TOLERANCE,
++                    sink.get()));
++
++                winrt::check_hresult(sink->Close());
++
++                geometry = std::move(intersection);
++            }
++
++            auto clip = m_compositor.CreateGeometricClip(
++                PathGeometry(geometry));
++
++        ++m_created;
++
++            if (node.form == 2)
++            {
++                float pad = float(PadOf(node));
++                clip.Offset({ pad, pad });
++            }
++
++            Name(node, clip, "mask " + Describe(*mask));
++            node.visual.Clip(clip);
++        }
++
+         if (node.form == 2)
+         {
+             auto effect = BlurBrush(p.blur);
+@@ -1669,7 +1754,11 @@ namespace loom
+         node.dust.clear();
+         node.sprite.Brush(nullptr);
+         node.sprite.Shadow(nullptr);
+-        (node.inner ? node.inner : node.visual).Clip(nullptr);
++        if (node.inner)
++        {
++            node.inner.Clip(nullptr);
++        }
++        node.visual.Clip(nullptr);
+         if (node.form == 2)
+         {
+             node.visual.as<LayerVisual>().Effect(nullptr);
+@@ -1980,14 +2069,34 @@ namespace loom
  
      CompositionEffectBrush Renderer::BlurBrush(double blur)
      {
@@ -444,3 +601,142 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..dc363529df492af7ba142fe933617bcf
          winrt::event_token m_replaced{};
          bool m_lost = false;
          std::vector<LoomId> m_dusty;
+diff --git a/windows/renderer/Style.cpp b/windows/renderer/Style.cpp
+index d33ff2f5624ec538104967b00d43d6e0df45ca58..a5f7c3352ddcf898b33000cdcbc018d092b42918 100644
+--- a/windows/renderer/Style.cpp
++++ b/windows/renderer/Style.cpp
+@@ -99,6 +99,11 @@ namespace loom
+         return (extra ? *extra : Plain()).path;
+     }
+ 
++    PathLook const* Rare::Mask() const
++    {
++        return extra ? extra->mask.get(): nullptr;
++    }
++
+     TextLook const& Rare::Text() const
+     {
+         return (extra ? *extra : Plain()).text;
+@@ -271,6 +276,10 @@ namespace loom
+         look.moved = look.offset.x != 0 || look.offset.y != 0;
+         look.hides_back = style->hides_back;
+         look.blur = style->blur > 0 ? style->blur : 0;
++        if (style->mask)
++        {
++            rare().mask = std::make_unique<PathLook>(PathOf(*style->mask));
++        }
+ 
+         auto m = Identity();
+         if (style->matrix)
+@@ -320,7 +329,7 @@ namespace loom
+     {
+         return item.parent == LOOM_NO_INDEX || item.kind != LOOM_ITEM_GROUP || look.box.background || look.box.Bordered() ||
+             look.box.clips || look.gradient || !look.Material().empty() || look.shadow || look.opacity != 1 || look.moved ||
+-            look.turned || look.hides_back || look.blur > 0 || item.animation_count > 0 || item.sticky ||
++            look.turned || look.hides_back || look.blur > 0 || look.Mask() || item.animation_count > 0 || item.sticky ||
+             (item.flags & LOOM_IS_LEAVING);
+     }
+ 
+diff --git a/windows/renderer/Style.h b/windows/renderer/Style.h
+index 4854a3c44115b232a19e6becfeae436cf4bd2a52..34330274aab6c11fcaa4b28f2c37ac39e8c62e9f 100644
+--- a/windows/renderer/Style.h
++++ b/windows/renderer/Style.h
+@@ -65,6 +65,7 @@ namespace loom
+         Shadow cast;
+         ImageLook image;
+         PathLook path;
++        std::unique_ptr<PathLook const> mask;
+         TextLook text;
+     };
+ 
+@@ -79,6 +80,7 @@ namespace loom
+         Shadow const& Cast() const;
+         ImageLook const& Image() const;
+         PathLook const& Path() const;
++        PathLook const* Mask() const;
+         TextLook const& Text() const;
+     };
+ 
+diff --git a/windows/tests/loomgram_masks.rs b/windows/tests/loomgram_masks.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e35e1932fb072a2ea742e5b036b12556854a3eb3
+--- /dev/null
++++ b/windows/tests/loomgram_masks.rs
+@@ -0,0 +1,77 @@
++#![cfg(windows)]
++
++use loom_engine::ffi::{LOOM_VALUE_INT, LoomValue, LoomValueAs};
++use loom_windows::Session;
++
++#[test]
++fn mask_clips_children_and_resets() {
++    let source = r##"
++state phase = 0
++ZStack {
++    Rect().frame(width: 100, height: 100).fill("#ffffff")
++    ZStack {
++        Rect().frame(width: 100, height: 100).fill("#ff0000")
++    }.frame(width: 100, height: 100).cornerRadius(30).clip()
++     .mask(path: phase == 0 ? "M0 0 L50 0 L50 100 L0 100 Z" :
++            phase == 1 ? "M50 0 L100 0 L100 100 L50 100 Z" :
++            phase == 2 ? "bad" : phase == 3 ? nil :
++            "M0 0 L100 0 L100 100 L0 100 Z M35 35 L65 35 L65 65 L35 65 Z",
++            fillRule: phase == 4 ? "evenOdd" : "nonZero")
++}
++"##;
++    for scale in [1., 1.25, 1.5, 2.] {
++        let mut session = Session::open(source, 100., 100., scale).unwrap();
++        for (phase, expected) in [
++            [true, false, false, false],
++            [false, true, true, false],
++            [false, false, false, false],
++            [true, true, true, false],
++            [true, true, false, false],
++            [true, true, true, false],
++        ]
++        .into_iter()
++        .enumerate()
++        {
++            let value = LoomValue { kind: LOOM_VALUE_INT, as_: LoomValueAs { integer: phase as i64 } };
++            session.set("phase", &value).unwrap();
++            session.update(1750000000. + phase as f64).unwrap();
++            let image = session.capture().unwrap();
++            session.check_against_fresh().unwrap();
++            for ((x, y), red) in [(20., 50.), (80., 50.), (55., 50.), (2., 2.)].into_iter().zip(expected) {
++                let i = (y * scale) as usize * image.width() as usize + (x * scale) as usize;
++                let pixel = image.pixels()[i];
++                assert_eq!(
++                    pixel,
++                    if red { 0xffff0000 } else { 0xffffffff },
++                    "scale {scale}, phase {phase}, point {x},{y}: {pixel:08x}"
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn mask_stays_in_local_coordinates_with_blur() {
++    let source = r##"
++state radius = 0
++ZStack {
++    Rect().frame(width: 100, height: 100).fill("#ff0000")
++}.frame(width: 100, height: 100).blur(radius)
++ .mask(path: "M0 0 L50 0 L50 100 L0 100 Z")
++"##;
++    for scale in [1., 1.25, 1.5, 2.] {
++        let mut session = Session::open(source, 100., 100., scale).unwrap();
++        for (frame, radius) in [0, 4, 8, 0].into_iter().enumerate() {
++            let value = LoomValue { kind: LOOM_VALUE_INT, as_: LoomValueAs { integer: radius } };
++            session.set("radius", &value).unwrap();
++            session.update(1750000000. + frame as f64).unwrap();
++            let image = session.capture().unwrap();
++            session.check_against_fresh().unwrap();
++            for (x, expected) in [(46., 0xffff0000), (54., 0xffffffff)] {
++                let i = (50. * scale) as usize * image.width() as usize + (x * scale) as usize;
++                let pixel = image.pixels()[i];
++                assert_eq!(pixel, expected, "scale {scale}, radius {radius}, x {x}: {pixel:08x}");
++            }
++        }
++    }
++}

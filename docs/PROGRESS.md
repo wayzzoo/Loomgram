@@ -1,4 +1,35 @@
-# Progress — 2026-12-25
+# Progress — 2026-12-27
+
+- Restored the missing `PlanOf` branch body after MSVC reported C4715.
+  The x64 WinUI presenter built with one job. Path masks participate in
+  plan comparison, clip the visual tree and reset when removed.
+- `cargo test -p loom-windows --test loomgram_masks -- --test-threads=1`
+  passed on x64 MSVC. Two offscreen Windows Composition tests sampled
+  40 frames at 100%, 125%, 150% and 200% and compared incremental visual
+  trees with fresh ones. Cases include path replacement, rounded clipping,
+  child content, malformed input, nil, both fill rules and blur 0/4/8/0.
+  The initial fixture used an unsupported Color view and then a spacer
+  that produced a white sample. The final fixture uses filled rectangles.
+  The capture harness uses Windows.UI.Composition; WinUI app pixels and
+  continuous mask animation remain unverified.
+- Exported the 30,608-byte cumulative patch with both tests. Reapplying
+  it to the pinned tree reproduced the expected tree. Two whitespace-only
+  lines were normalized in the export, leaving the working source intact.
+
+## 2026-12-26
+
+- Paused renderer work after the C++ path mask conversion and style
+  storage changes. The WinUI presenter built in 6m16s with one job.
+  The cumulative 22,145-byte patch matches the isolated working tree.
+  Plan comparison, actual clipping and visual checks are still pending.
+
+## 2026-12-25
+
+- Captured light and dark chats, video previews and a photo wallpaper
+  from the Windows Debug host at 1280 × 800. The local capture harness
+  supplied synthetic snapshots and local images through the photo preview
+  entry point. No TDLib connection or playback was required. The README
+  links to the photos and documents their source.
 
 - The isolated renderer compiles `.mask(path:fillRule:)` and passes path
   data through local ABI 25. All 60 Rust library tests passed. A temporary
