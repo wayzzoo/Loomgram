@@ -588,6 +588,119 @@ fn picked_file_stays_in_the_intended_chat() {
 }
 
 #[test]
+fn history_motion_distinguishes_appends_reads_and_pagination() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(chat_theme());
+    view.resize(1100., 720., 1.);
+    view.update(0.);
+    assert!(view.send("connected", &[]));
+    let directory = |v: &mut View, outbox| {
+        let rows = Value::list(vec![record(&[
+            ("id", Value::Int(11)), ("name", Value::string("Chat")),
+            ("outbox", Value::Int(outbox)), ("unread", Value::Int(0)),
+            ("messages", Value::list(vec![])),
+        ])]);
+        assert!(v.send("directory", &[Value::list(vec![]), Value::Int(0), rows, Value::Int(0)]));
+    };
+    directory(&mut view, 0);
+    view.update(1.);
+    assert!(view.tap("chat-11"));
+    view.update(2.);
+    let load = |v: &mut View, ids: &[i64], now| {
+        let rows = Value::list(ids.iter().map(|&id| record(&[
+            ("id", Value::Int(id)), ("mine", Value::Bool(true)),
+            ("text", Value::string("Example")), ("sending", Value::string("")),
+            ("at", Value::string("11:30")), ("timeWidth", Value::Int(29)),
+            ("stampHeight", Value::Int(15)),
+        ])).collect());
+        assert!(v.send("historyLoaded", &[Value::Int(11), rows]));
+        v.update(now);
+    };
+    let motion = |v: &View| {
+        let mut stack = vec![v.items().root()];
+        let mut counts = (0, 0);
+        while let Some(it) = stack.pop() {
+            stack.extend(v.items().children(it));
+            counts.0 += v.animations().runs(it).iter().filter(|r| r.property == loom_page::transition::FADE).count();
+            counts.1 += v.animations().tracks(it).iter().filter(|t| t.property == loom_page::motion::SCALE).count();
+        }
+        counts
+    };
+    load(&mut view, &[2], 2.01);
+    view.update(3.);
+    assert_eq!(motion(&view), (0, 0));
+    load(&mut view, &[1, 2], 3.01);
+    assert_eq!(motion(&view), (0, 0));
+    load(&mut view, &[1, 2, 3], 3.02);
+    assert_eq!(motion(&view), (1, 0));
+    view.update(4.);
+    directory(&mut view, 2);
+    view.update(4.01);
+    assert!(motion(&view).1 > 0);
+    view.update(5.);
+    load(&mut view, &[1, 2, 3], 5.01);
+    assert_eq!(motion(&view), (0, 0));
+}
+
+#[test]
+fn chat_motion_respects_windows_and_does_not_restart_on_each_keystroke() {
+    use loom_page::{motion::OFFSET, transition::FADE};
+    fn item(view: &View, name: &str) -> u32 {
+        let items = view.items();
+        let mut stack = vec![items.root()];
+        while let Some(it) = stack.pop() {
+            if items.value_of(view.document(), it, PropKey::Id).as_ref().and_then(Value::as_str) == Some(name) {
+                return it;
+            }
+            stack.extend(items.children(it));
+        }
+        panic!("missing {name}")
+    }
+
+    for reduced in [false, true] {
+        let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+        let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+        let mut theme = chat_theme();
+        theme.less_motion = reduced;
+        view.set_theme(theme);
+        view.resize(1100., 720., 1.);
+        view.set(view.slot("hasTextFields").unwrap(), Value::Bool(true));
+        view.update(0.);
+        let fading = |v: &View, name| v.animations().runs(item(v, name)).iter().any(|r| r.property == FADE);
+        let flight = |v: &View| v.animations().tracks(item(v, "composer.icon.send"))
+            .iter().find(|t| t.property == OFFSET).map(|t| t.id);
+        let draft = view.slot("draft").unwrap();
+        view.set(draft, Value::string("a"));
+        view.update(1.);
+        assert_eq!(fading(&view, "send"), !reduced);
+        let first = flight(&view);
+        assert_eq!(first.is_some(), !reduced);
+        view.set(draft, Value::string("ab"));
+        view.update(1.05);
+        assert_eq!(flight(&view), first);
+        view.set(draft, Value::string(""));
+        view.update(1.06);
+        assert_eq!(fading(&view, "voice"), !reduced);
+        assert!(!view.tap("send"));
+        view.set(draft, Value::string("again"));
+        view.update(1.07);
+        assert_eq!(flight(&view).is_some(), !reduced);
+        assert!(view.tap("chat-1"));
+        view.update(1.2);
+        assert!(view.tap("chat-0"));
+        view.update(1.3);
+        assert_eq!(flight(&view), None);
+        assert!(!fading(&view, "send"));
+        assert!(view.tap("tabs.item.contacts"));
+        view.update(2.);
+        assert_eq!(fading(&view, "contacts"), !reduced);
+        view.update(3.);
+        assert!(!fading(&view, "contacts"));
+    }
+}
+
+#[test]
 fn chat_header_clears_window_buttons() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

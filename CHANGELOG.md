@@ -7,6 +7,11 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Animate composer resizing, reply and attachment previews, and the switch
+  between the microphone and Send. Restoring a draft skips the plane flight.
+- Animate search, tab selection, folder badges, conversation opening,
+  single new text messages at the bottom and read receipts. These transitions
+  respect the Windows animation setting.
 - Show the macOS microphone icon when the composer is empty. Voice recording
   is still unavailable.
 - Let the multiline chat composer grow with the draft and shrink when cleared.

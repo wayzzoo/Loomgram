@@ -1,5 +1,17 @@
 # Progress — 2026-12-26
 
+- Added composer, search, folder, tab and history motion. The pinned runtime
+  starts the original plane tracks on insertion. Conditional controls and
+  80 ms fades replace the Mac cluster's delayed unmount. The history page
+  uses the tab fade timing. A single plain text append at the bottom uses
+  only the 100 ms opacity phase; full text flight needs composer snapshots,
+  baseline anchors and animated mask rectangles. Read checks scale for 200 ms.
+- Eleven chat tests plus the temporary composer sizing probe passed.
+  Tests cover rapid draft changes, restored drafts, reduced motion, pagination,
+  appends and read updates. Debug x64 built with five existing PRI249 warnings.
+  The alternate output matched the compiled page and pinned presenter hashes.
+  Native field tracking, smoothness and visual parity still need owner review.
+
 - The empty composer now shows a disabled microphone. Both path strings
   match the original SVGs. A temporary probe confirmed mutually exclusive
   voice/send controls for empty, whitespace and text drafts. The old

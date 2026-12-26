@@ -44,6 +44,7 @@ component StampContent(m, read, checks, mutedInk, overlay) {
             if b.read != nil {
                 Path("M0 0 M12 12 " + pathMessageCheckmark2()).fill(ink)
                     .frame(width: b.read.w, height: b.read.h).offset(x: b.read.x, y: b.read.y)
+                    .keyframes(scale: m.animateRead ? [0.1, 1] : [], duration: 0.2, curve: "easeOut")
             }
             if b.failed != nil {
                 Text("Не отправлено").font(size: 11).color(overlay ? "#fff" : .text)
@@ -67,6 +68,7 @@ component UnmeasuredStamp(m, read, checks, ink, overlay) {
                 Path(pathMessageCheckMark1()).fill(ink).frame(width: 12, height: 9)
                 if read {
                     Path(pathMessageCheckmark2()).fill(ink).frame(width: 10, height: 9).offset(x: 4)
+                        .keyframes(scale: m.animateRead ? [0.1, 1] : [], duration: 0.2, curve: "easeOut")
                 }
             }.frame(width: 16, height: 12)
         }

@@ -94,7 +94,7 @@ component UnreadCount(text, muted) {
         .padding(h: 5).frame(minWidth: 20, height: 20).background(muted ? "#9ba6af|#687c8c" : .accent).cornerRadius(10)
 }
 
-component ChatRow(chat, selectedRow, edge, hovered) {
+component ChatRow(chat, selectedRow, edge, hovered, reduced) {
     let active = selectedRow
     let hasSender = chat.sender != ""
     let unread = chat.badge != ""
@@ -102,7 +102,10 @@ component ChatRow(chat, selectedRow, edge, hovered) {
     ZStack(alignment: .topLeading) {
         ChatListRowContent(compact: false, height: rowHeight) {
             slot detailed {
-                if active || hovered { ListHighlight(variant: .row, fill: active ? "#5298cb|#406da0" : "#80808018") }
+                if active || hovered {
+                    ListHighlight(variant: .row, fill: active ? "#5298cb|#406da0" : "#80808018")
+                        .transition(reduced || active ? "none" : "fade/0.1/easeOut|fade/0.1/easeOut")
+                }
                 ChatRowPortrait(image: chat.avatar).margin(leading: 10, top: 10).id("avatar-" + chat.id)
                 if chat.online { ChatListOnlineDot(active: active).margin(leading: 45, top: 48) }
                 ChatRowSummary(inset: chat.inset) {

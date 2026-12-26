@@ -28,7 +28,7 @@ component TabBarCountBadge(text, ink, fill) {
     }.padding(h: 4).frame(minWidth: 20, height: 20).background(fill).cornerRadius(10)
 }
 
-component MainTabBar(width, tabs, selected, scale, archive) {
+component MainTabBar(width, tabs, selected, scale, archive, reduced) {
     let w = capsuleWidth(width)
     let n = count(tabs)
     HStack(spacing: 0) {
@@ -38,6 +38,8 @@ component MainTabBar(width, tabs, selected, scale, archive) {
                 TabBarItemSurface(width: itemWidth, leading: slotLeft(w, n, i, scale)) {
                     if selected == tab.key {
                         Rect().fill("#19232d14|#f1f5f91f").frame(width: itemWidth, height: 40).cornerRadius(20)
+                            .matchedGeometry(reduced ? "" : "tabs.selection")
+                            .animation(duration: reduced ? 0 : 0.2, curve: "easeOut")
                     }
                     ZStack(alignment: .topLeading) {
                         TabStill(key: tab.key, ink: selected == tab.key ? .accent : .text)
@@ -45,7 +47,8 @@ component MainTabBar(width, tabs, selected, scale, archive) {
                     }.frame(width: itemWidth, height: 40)
                     if tab.badge != "" {
                         TabBarCountBadge(text: tab.badge, ink: "#ffffff", fill: "#ff3b30|#ff453a")
-                            .margin(leading: floor(itemWidth / 2), top: 4).animation(duration: 0.25, curve: "easeOut")
+                            .margin(leading: floor(itemWidth / 2), top: 4).animation(duration: reduced ? 0 : 0.25, curve: "easeOut")
+                            .transition(reduced ? "none" : "softGrow@0.4/0.4/spring|softShrink@0.4/0.18/easeIn")
                             .id("tabs.badge." + tab.key)
                     }
                 }.id("tabs.item." + tab.key)

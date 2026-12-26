@@ -1,6 +1,7 @@
 title "Loomgram"
 import scroll
 import time
+import motion
 import format
 import history
 import app
@@ -36,6 +37,8 @@ import "./adapted/ChatInputMicrophoneGlyph.loom"
 import "./adapted/chat.header.loom"
 
 state viewport = ["width": 0, "height": 0]
+state reducedMotion = false from motion.reduced()
+state restoredSend = false
 state captionHeight = 0
 state captionRight = 0
 state maximized = false
@@ -51,6 +54,8 @@ state archive = false
 state historyChat = 0
 state headerMetrics = ["id": 0, "titleW": 0, "statusW": 0]
 state historyRows = []
+state arrivingMessage = nil
+state readMotionFrom = nil
 state readyStills = []
 state chatWallpaper = nil
 state activePlayback = nil
@@ -346,6 +351,8 @@ func remember() {
 }
 
 func restoreDraft(id) {
+    arrivingMessage = nil
+    readMotionFrom = nil
     jumpTarget = 0
     let saved = first(localDrafts, d => d.chat == id)
     let remote = first(chats, c => c.id == id)
@@ -455,6 +462,10 @@ on change(source) {
     }
 }
 func composerHasContent() = trim(draft) != "" || fileName() != ""
+func composerMotion() = reducedMotion ? 0 : 0.2
+func composerFade() = reducedMotion ? "none" : "fade/0.2/easeOut|fade/0.2/easeOut"
+func sendTransition() = reducedMotion ? "none" : restoredSend ? "none|fade/0.08/easeOut" : "fade/0.08/easeOut|fade/0.08/easeOut"
+func pageTransition() = reducedMotion ? "none" : "fade/0.15/easeOut|fade/0.15/easeOut"
 func sendState() = sendInks(["key": "send", "w": composerRowHeight(), "h": composerRowHeight(), "hidden": false, "sparkles": false, "morph": false])
 func dayFrame(w, h) = dateLayout(["w": historyWidth() - 2 * historyMetrics().historyInset,
     "h": dateMetrics().rowHeight, "floating": false, "vertical": false, "text": ["w": w, "h": h]], dateMetrics())
@@ -490,6 +501,7 @@ func openChat(id) {
     fileError = false
     if live {
         if selected == id {
+            if !detail && !wide() { restoredSend = composerHasContent() }
             detail = true
             return
         }
@@ -505,6 +517,7 @@ func openChat(id) {
         draft = chats[id].draft
         chats[id].unread = 0
     }
+    restoredSend = composerHasContent()
     detail = true
     scroll.to("history", "bottom", false)
 }
@@ -534,7 +547,12 @@ on directory(tabs, listId, rows, unread) {
         folder = max(0, indexOf(ids, archive ? 0 : listId))
         loadedFolder = listId
         remoteUnread = unread
+        let previousRead = currentChat()?.outbox
         chats = rows
+        if !reducedMotion && previousRead != nil && selected == historyChat && currentChat()?.outbox > previousRead {
+            readMotionFrom = previousRead
+            debounce("readMotion", 0.2) { readMotionFrom = nil }
+        }
         if currentChat() == nil {
             remember()
             selected = 0
@@ -584,6 +602,12 @@ on headerMeasure(chat, titleWidth, statusWidth) {
 on historyLoaded(chat, rows) {
     if live && selected == chat {
         let changed = historyChat != chat
+        let oldCount = count(historyRows)
+        if !reducedMotion && showChat() && !changed && count(rows) == oldCount + 1 &&
+            (oldCount == 0 || rows[oldCount - 1].id == historyRows.last.id) && historyGeometry.fromBottom <= 1 {
+            arrivingMessage = rows.last.id
+            debounce("arrivalMotion", 0.1) { arrivingMessage = nil }
+        }
         if !changed && count(historyRows) > 0 && count(rows) > count(historyRows) && rows.first.id < historyRows.first.id && historyGeometry.fromBottom > 1 {
             restoreHeight = historyGeometry.contentHeight
             restoreDistance = historyGeometry.fromBottom
@@ -618,6 +642,7 @@ func sendMessage() {
         fileError = false
         chats[selected].messages.append(["text": body, "file": fileName(), "at": format.date(now, "time") ?? "", "mine": true])
         chats[selected].attachment = ""
+        restoredSend = false
         draft = ""
         chats[selected].draft = ""
         scroll.to("history", "bottom")
@@ -630,6 +655,7 @@ on sent(chat, number, success) {
         failedSend = !success
         if success {
             localOverride = initialDraft != ""
+            restoredSend = false
             draft = ""
             cancelReply()
             scroll.to("history", "bottom")
@@ -730,14 +756,14 @@ HStack(spacing: 0) {
             VStack(spacing: 0) {
                 SettingsRootHeader(title: "Настройки") {
                     if hasTextFields {
-                        SearchFieldFrame(width: max(0, sidebarWidth() - 20), editing: settingsFocused || settingsQuery != "") {
+                        SearchFieldFrame(width: max(0, sidebarWidth() - 20), editing: settingsFocused || settingsQuery != "", motion: reducedMotion ? 0 : 0.2) {
                             TextField("Поиск", text: $settingsQuery).font(size: 13).id("settings-search").fillWidth()
                                 .onFocus { settingsFocused = focused }
                         }.onTap { ui.focus("settings-search") }
                     }
                 }
                 SettingsSections(query: settingsQuery, themeAction: themeAction, account: myAccount)
-            }.fillWidth().fillHeight()
+            }.fillWidth().fillHeight().transition(pageTransition())
         } else if mainTab == "contacts" {
             let peers = contactsList()
             ScrollView {
@@ -753,7 +779,7 @@ HStack(spacing: 0) {
                             }.id("contact-\(peer.id)")
                     }
                 }.padding(bottom: 64)
-            }.fillHeight().fillWidth().id("contacts")
+            }.fillHeight().fillWidth().id("contacts").transition(pageTransition())
         } else if mainTab == "calls" {
             ColumnPage(title: "Звонки", scale: backingScale) {
                 if callsFailed && count(recentCalls) == 0 {
@@ -775,7 +801,7 @@ HStack(spacing: 0) {
                     }.id("recentCalls").fillWidth().fillHeight()
                         .loadMore(id: "recentCalls", threshold: 480, hasMore: hasMoreCalls, token: count(recentCalls))
                 }
-            }
+            }.transition(pageTransition())
         } else {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -789,7 +815,7 @@ HStack(spacing: 0) {
                 }
             }.padding(h: 16).frame(height: 52).fillWidth()
             if hasTextFields {
-                SearchFieldFrame(width: max(0, sidebarWidth() - 2 * sidebarInset()), editing: searchFocused || query != "") {
+                SearchFieldFrame(width: max(0, sidebarWidth() - 2 * sidebarInset()), editing: searchFocused || query != "", motion: reducedMotion ? 0 : 0.2) {
                     TextField("Поиск", text: $query).font(size: 13).id("search").fillWidth()
                         .onFocus { searchFocused = focused }
                         .onChange {
@@ -799,7 +825,9 @@ HStack(spacing: 0) {
                 }.onTap { ui.focus("search") }.margin(v: 4)
             }
             if !archive && (!live || count(remoteFolders) > 1) {
-                FolderStrip(tabs: live ? remoteFolders : folderTabs(), selected: $folder, geometry: $folderGeometry ,online: live)
+                FolderStrip(tabs: live ? remoteFolders : folderTabs(), selected: $folder, geometry: $folderGeometry,
+                    reduced: reducedMotion, online: live)
+                    .transition(reducedMotion ? "none" : "fade")
             }
             let rows = visibleChats()
             let showArchive = live && !archive && loadedFolder == 0 && wantedList() == 0 && trim(query) == "" && remoteFolders[folder]?.hasArchive == true
@@ -811,12 +839,13 @@ HStack(spacing: 0) {
                     VStack(spacing: 0) {
                     if showArchive {
                         ArchiveCollapsed(title: "Архив").onTap { openArchive() }.id("archive")
+                            .transition(reducedMotion ? "none" : "fade/0.2/easeOut|fade/0.1/easeOut")
                     }
                     List(spacing: 0) {
                         for c, i in rows key c.id {
                             ChatRow(chat: localRow(c, active(c)), selectedRow: active(c),
                             edge: showChat() && rows[i + 1]?.id == selected,
-                            hovered: hoveredChat == c.id)
+                            hovered: hoveredChat == c.id, reduced: reducedMotion)
                             .onHover { hoveredChat = hovering ? c.id : 0}
                             .onTap { openChat(c.id) }
                             .id("chat-\(c.id)")
@@ -827,9 +856,9 @@ HStack(spacing: 0) {
                     .loadMore(id: "folderChats", threshold: 560, enabled: live && trim(query) == "", token: "\(loadedFolder):\(count(folderRows()))")
                 Spacer().frame(height: 68)
             }
-        }.fillHeight().fillWidth()
+        }.fillHeight().fillWidth().transition(pageTransition())
         }
-        MainTabBar(width: sidebarWidth(), tabs: mainTabs(), selected: $mainTab, scale: backingScale, archive: $archive).margin(bottom: 16)
+        MainTabBar(width: sidebarWidth(), tabs: mainTabs(), selected: $mainTab, scale: backingScale, archive: $archive, reduced: reducedMotion).margin(bottom: 16)
         }.padding(top: wide() ? 0 : captionHeight).frame(width: sidebarWidth()).fillHeight().background(surface())
             .cornerRadius(topLeading: 0, topTrailing: wide() && !maximized ? 20 : 0,
                           bottomLeading: 0, bottomTrailing: wide() && !maximized ? 20 : 0).clip()
@@ -858,9 +887,11 @@ HStack(spacing: 0) {
                     for item, i in items key (item.id ?? i) {
                         let row = historyMessage(item)
                         let read = live ? row.id <= current.outbox : i + 1 < count(items)
-                        let m = live && row.list && plainText(row)
+                        let measured = live && row.list && plainText(row)
                             ? measuredListMessage(row, read)
                             : measuredMessage(row, read)
+                        let m = readMotionFrom != nil && !reducedMotion && read && row.mine && row.id > readMotionFrom
+                            ? [...measured, "animateRead": true] : measured
                         let neighbors = bubbleNeighbors(items, i, historyMetrics().groupWindow)
                         let photo = (m.still ?? 0) > 0 ? photoLayout(m) : nil
                         let layout = canLayoutText(m) ? messageLayout(m) : nil
@@ -1038,6 +1069,8 @@ HStack(spacing: 0) {
                                     MessageStamp(m: m, read: read, checks: checks, mutedInk: muted()).opacity(0).accessibility(role: "none")
                                 }
                             }.frame(maxWidth: photo != nil ? photo.media.w : layout == nil ? min(440, historyWidth() * 0.78) : layout.bubble.w)
+                                .transition(!reducedMotion && arrivingMessage != nil && m.id == arrivingMessage && plainText(m)
+                                    ? "fade/0.1/easeInOut|none" : "none")
                                 .onTap { if live { failedSend = false } }.onDoubleTap { replyTo(m) }
                         }
                             if !m.mine { Spacer() }
@@ -1046,6 +1079,8 @@ HStack(spacing: 0) {
                     }
                 }.padding(top: 10, bottom: canCompose() ? 4 : 14, leading: historyMetrics().historyInset, trailing: historyMetrics().historyInset).id("historyList")
             }.fillWidth().fillHeight().clip().id("history").geometry($historyGeometry)
+                .keyframes(opacity: reducedMotion || (live && historyChat != selected) ? [] : [0, 1],
+                    duration: 0.15, curve: "easeOut", restart: selected)
             if canCompose() {
                 Spacer().frame(height: composerFieldHeight() + 2 * composerBottomInset(composer(), 12)
                     + (replying != 0 ? 46 : 0) + (fileName() != "" ? 72 : 0) + (failedSend || fileError ? 36 : 0))
@@ -1059,6 +1094,7 @@ HStack(spacing: 0) {
                         ZStack {
                             Path(pathChatNavigationBack()).fill(.accent).frame(width: 8, height: 14)
                         }.frame(width: 32, height: 36).accessibilityLabel("Назад к чатам")
+                            .pressScale(reducedMotion ? 1 : 1.03)
                             .onTap { jumpTarget = 0; detail = false }.id("back")
                     }
                     let w = max(0, titleAreaWidth() - 22 - (wide() ? 0 : 41) - (live ? 0 : 48))
@@ -1104,7 +1140,9 @@ HStack(spacing: 0) {
                     Spacer()
                     if live && replying != 0 {
                         ComposerAccessoryPreview(title: replyAuthor(quoted(replying)), excerpt: quoted(replying) == nil ? "Сообщение" : excerpt(quoted(replying)), width: max(64, historyWidth() - 32))
-                            .background(surface()).accessibilityLabel("Отменить ответ").onTap { cancelReply() }.id("reply.cancel")
+                            .background(surface()).transition(composerFade())
+                            .animation(duration: composerMotion(), curve: "easeOut")
+                            .accessibilityLabel("Отменить ответ").onTap { cancelReply() }.id("reply.cancel")
                     }
                     if fileName() != "" {
                         HStack {
@@ -1112,10 +1150,14 @@ HStack(spacing: 0) {
                                 Text(fileName()).lineLimit(2).frame(width: 148, height: 64).margin(leading: 12)
                                 Text("×").font(size: 18).textAlign(.center).frame(width: 20, height: 20)
                                     .background("#0000008c").color("#fff").cornerRadius(10).margin(leading: 176, top: 4)
-                                    .accessibilityLabel("Убрать вложение").onTap { chats[selected].attachment = "" }.id("remove.file")
+                                    .accessibilityLabel("Убрать вложение").onTap {
+                                        chats[selected].attachment = ""
+                                        if !composerHasContent() { restoredSend = false }
+                                    }.id("remove.file")
                             }
                             Spacer()
-                        }.padding(h: 12).fillWidth()
+                        }.padding(h: 12).fillWidth().transition(composerFade())
+                            .animation(duration: composerMotion(), curve: "easeOut")
                     }
                     if fileError { Text("Не удалось открыть выбор файла").padding(6).background(surface()).onTap { fileError = false } }
                     if failedSend { Text("Не удалось отправить сообщение").padding(6).background(surface()).onTap { failedSend = false } }
@@ -1123,6 +1165,7 @@ HStack(spacing: 0) {
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             ComposerButtonGlyph(attach: true, ink: .text)
                         }.frame(width: 40, height: 40).accessibilityLabel("Прикрепить файл")
+                            .animation(duration: composerMotion(), curve: "easeOut")
                             .disabled(!canAttach).onTap {
                                 fileError = false
                                 emit("pickFile", selected)
@@ -1131,37 +1174,45 @@ HStack(spacing: 0) {
                             HStack(alignment: .bottom, spacing: 4) {
                                 TextField("Сообщение", text: $draft)
                                     .lineLimit(0)
+                                    .onChange { if restoredSend && !composerHasContent() { restoredSend = false } }
                                     .disabled(pendingTicket != 0)
-                                    .onTap {sendMessage()}
+                                    .onTap { sendMessage() }
                                     .id("draft")
                                     .frame(width: composerEditorWidth())
                                     .frame(height: composerEditorHeight())
                                     .margin(v: (composerFieldHeight() - composerEditorHeight()) / 2)
                                 ComposerButtonGlyph(attach: false, ink: muted())
+                                    .animation(duration: composerMotion(), curve: "easeOut")
                                     .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
                             }.padding(leading: composerTextInset(composer())).fillWidth()
-                        }.fillWidth().frame(height: composerFieldHeight()).onTap {
+                        }.fillWidth().frame(height: composerFieldHeight())
+                        .animation(duration: composerMotion(), curve: "easeOut").onTap {
                             if pendingTicket == 0 { ui.focus("draft") }
                         }
                         if composerHasContent() {
-                                ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
-                                    capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
-                                    .disabled(pendingTicket != 0)
-                                    .opacity(pendingTicket != 0 ? 0.55 : 1)
-                                    .accessibilityLabel("Отправить")
-                                    .onTap { sendMessage() }
-                                    .id("send")
-                                } else {
-                                RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
-                                    ChatInputMicrophoneGlyph(color: .text)
-                                        .frame(width: 30, height: 30)
-                                }
-                                .frame(width: 40, height: 40)
+                            ChatInputSendBody(c: [:], s: sendState(), flight: reducedMotion || restoredSend ? nil : sendFlight(-4, 4, 0, "send").send,
+                                capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
+                                .disabled(pendingTicket != 0)
+                                .opacity(pendingTicket != 0 ? 0.55 : 1)
+                                .transition(sendTransition())
+                                .pressScale(reducedMotion ? 1 : 1.03)
+                                .animation(duration: composerMotion(), curve: "easeOut")
+                                .accessibilityLabel("Отправить")
+                                .onTap { sendMessage() }
+                                .id("send")
+                        } else {
+                            RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
+                                ChatInputMicrophoneGlyph(color: .text)
+                                    .frame(width: 30, height: 30)
+                            }.frame(width: 40, height: 40)
+                                .transition(sendTransition())
+                                .animation(duration: composerMotion(), curve: "easeOut")
                                 .accessibilityLabel("Запись голосовых пока недоступна")
                                 .disabled(true)
                                 .id("voice")
-                                }
+                        }
                     }.padding(h: composerEdge(composer(), 12), v: composerBottomInset(composer(), 12)).fillWidth()
+                        .animation(duration: composerMotion(), curve: "easeOut").id("composer.row")
                 }.fillWidth().fillHeight()
             }
             }

@@ -7,7 +7,14 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   SVG paths from desktop-base `ChatInputMicrophoneGlyph` to Loom `Path`,
   retaining the coordinates, stroke width, round caps and trim range.
   `../chats.loom` switches between the empty and send states from ChatUI
-  `chat.input.loom`. Recording and animated transitions are unavailable.
+  `chat.input.loom`. Recording remains unavailable.
+- 2026-12-26: `../chats.loom` uses ChatUI `chat.input.motion.loom` for
+  the plane and adapts `chat.input.sendcluster.view.loom` visibility timing.
+  `../adapted/MessageBubbleMask.loom` uses the read check scale from
+  `chat.history.drawn.bubble.loom`. The text arrival fade uses the opacity
+  timing from `chat.history.list.drawn.loom`. Search, tabs and folders adapt
+  desktop-base `SearchFieldFrame`, ChatListUI `main.tabbar.loom` and
+  `chatlist.folders.loom` to Windows motion preferences.
 - 2026-12-24: `../adapted/MediaBubble.loom` uses the `MediaVisualCell`
   player branch from `families/chat.loom`. `../chats.loom` connects the
   round video frame and tap action to the Windows playback host.

@@ -1,6 +1,6 @@
 import "../telegram/search-icon.loom"
 
-component SearchFieldFrame(width, editing) {
+component SearchFieldFrame(width, editing, motion) {
     let height = 30
     let inset = 10
     let textInset = 20 + inset / 2
@@ -11,8 +11,10 @@ component SearchFieldFrame(width, editing) {
             .cornerRadius(15, curve: "continuous").border("#00000009|#ffffff0d", 1)
         Path(searchFieldPath).fill("#818c96|#9caec0").fillRule(.evenOdd)
             .frame(width: 12, height: 12).offset(x: holderX + 4, y: y + 4)
+            .animation(duration: motion, curve: "easeOut").id("search-icon")
         HStack(spacing: 0) { content }
             .frame(width: max(0, width - holderX - textInset - inset), height: 21)
             .margin(leading: holderX + textInset - 2, top: y)
+            .animation(duration: motion, curve: "easeOut").id("search-holder")
     }.frame(width: width, height: height)
 }
