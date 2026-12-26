@@ -202,7 +202,7 @@ internal static class ChatBindings
                 return default;
 
             if (body.Length == 0)
-                return 32.0;
+                body = "Ag";
 
             try
             {
@@ -220,7 +220,7 @@ internal static class ChatBindings
 
                 var size = MeasureMessage(composer, body, width);
 
-                return Math.Max(32.0, size.Height);
+                return size.Height;
             }
             catch (Exception)
             {

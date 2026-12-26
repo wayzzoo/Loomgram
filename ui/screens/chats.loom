@@ -314,7 +314,10 @@ func headerWidth() = titleAreaWidth() + clusterReserve()
 func headerShift() = stackCaption() ? 0 : min(0, (historyWidth() - headerWidth()) / 2 - captionRight - 12)
 func composer() = ["composer": "floating"]
 func composerEditorMaxHeight(height, scale) = floor(height / 2 * scale) / scale + 50
-func composerFieldHeight() = max(composerRowHeight(), min(history.measureComposer(draft, composerEditorWidth()) ?? 32, composerEditorMaxHeight(viewport.height, backingScale)) + 8)
+func composerEditorHeight() = min(
+     history.measureComposer(draft, composerEditorWidth()) ?? 20,
+     composerEditorMaxHeight(viewport.height, backingScale))
+func composerFieldHeight() = max(composerRowHeight(), composerEditorHeight() + 8)
 func composerEditorWidth() = max(1, historyWidth()
     -  2 * composerEdge(composer(), 12)
     -  2 * composerGap(composer(), 10)
@@ -1114,7 +1117,7 @@ HStack(spacing: 0) {
                     }
                     if fileError { Text("Не удалось открыть выбор файла").padding(6).background(surface()).onTap { fileError = false } }
                     if failedSend { Text("Не удалось отправить сообщение").padding(6).background(surface()).onTap { failedSend = false } }
-                    HStack(spacing: composerGap(composer(), 10)) {
+                    HStack(alignment: .bottom, spacing: composerGap(composer(), 10)) {
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             ComposerButtonGlyph(attach: true, ink: .text)
                         }.frame(width: 40, height: 40).accessibilityLabel("Прикрепить файл")
@@ -1123,14 +1126,15 @@ HStack(spacing: 0) {
                                 emit("pickFile", selected)
                             }.id("attach")
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
-                            HStack(spacing: 4) {
+                            HStack(alignment: .bottom, spacing: 4) {
                                 TextField("Сообщение", text: $draft)
                                     .lineLimit(0)
                                     .disabled(pendingTicket != 0)
                                     .onTap {sendMessage()}
                                     .id("draft")
                                     .frame(width: composerEditorWidth())
-                                    .frame(height: composerFieldHeight() - 8)
+                                    .frame(height: composerEditorHeight())
+                                    .margin(v: (composerFieldHeight() - composerEditorHeight()) / 2)
                                 ComposerButtonGlyph(attach: false, ink: muted())
                                     .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
                             }.padding(leading: composerTextInset(composer())).fillWidth()

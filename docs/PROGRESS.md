@@ -1,5 +1,14 @@
 # Progress — 2026-12-26
 
+- Bottom-aligned both composer rows. External margins cleared the fixed-frame
+  warning. WinUI now returns the measured text height without a 32 DIP
+  minimum. Loom splits the remaining height equally. At 400 × 720,
+  the synthetic probe measured all three buttons at y=668, height 40,
+  across seven draft states including 30 lines and clearing. Insets were
+  10 DIP for a simulated 20 DIP line and 4 DIP for multiline drafts.
+  Nine chat tests passed. Debug x64 built with
+  five PRI249 warnings and relaunched. Native alignment awaits review.
+
 - Explicit width alone did not fix per-character growth on Windows.
   Replaced geometry feedback with `history.measureComposer` and a WinUI
   TextBlock. Nine chat tests and a temporary probe with a simulated
