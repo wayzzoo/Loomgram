@@ -7,7 +7,7 @@ import history
 import app
 import "./telegram/chat.input.bar.loom"
 import "./telegram/chat.input.attach.menu.logic.loom"
-import "./adapted/MenuRow.loom"
+import "./adapted/Menu.loom"
 import "./telegram/chat.history.date-pill.layout.loom"
 import "./adapted/DatePill.loom"
 import "./adapted/UnreadSeparator.loom"

@@ -1,5 +1,11 @@
 # Progress — 2026-12-26
 
+- Imported the adapted Mac Menu through `chats.loom`. Synthetic clicks in
+  the isolated four-row menu emitted `menuPick` indices 0 through 3 in
+  order. All 12 chat/composer checks passed. Debug x64 built with five
+  existing PRI249 warnings. Page and presenter hashes matched. The menu
+  is not mounted yet; positioning, native input and appearance are untested.
+
 - Imported the verified MenuRow adaptation and packaged four pinned TGS
   assets. ChatPhotos handles the menu media keys using Skottie, applying
   Loom tint and playing once on hover when Windows animations are enabled.

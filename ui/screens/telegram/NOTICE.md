@@ -3,6 +3,9 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-26: `../adapted/Menu.loom` extracts `Menu`, `MenuSeparator` and
+  the ordinary `MenuItemEntry` branch from LoomTelegram `Resources/prelude.loom`.
+  The separator omits unsupported `hardEdges`. Special rows are excluded.
 - 2026-12-26: `../adapted/MenuRow.loom` contains `menuIconGap`, `MenuRow`,
   `MenuRowFrame` and `MenuBadge` from LoomTelegram `Resources/prelude.loom`.
   The pinned compiler lacks `playback`, `smoothFonts` and `pixelCenter`;

@@ -1,0 +1,43 @@
+import "./MenuRow.loom"
+
+component MenuSeparator(color = "text@0.14") {
+    VStack(spacing: 0) { Rect().background(color).frame(height: 1).fillWidth() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()
+}
+component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
+    let labelArgs = item.labelArgs ?? []
+    let label = item.labelKey == nil ? item.label ?? ""
+        : count(labelArgs) == 0 ? l10n(item.labelKey)
+        : count(labelArgs) == 1 ? l10n(item.labelKey, labelArgs[0])
+        : count(labelArgs) == 2 ? l10n(item.labelKey, labelArgs[0], labelArgs[1])
+        : l10n(item.labelKey, labelArgs[0], labelArgs[1], labelArgs[2])
+    let tenths = slide != nil ? round(slide.value * 10) : 0
+    let shown = item.follow != nil && slide != nil ? str(floor(tenths / 10)) + "." + str(tenths % 10) + item.follow : item.title
+        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, minTitle: item.minTitle ?? 0, fixedTitle: item.fixedTitle == true, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "").id("menu." + str(i))
+}
+component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
+    VStack(spacing: 0) {
+        let hasIcon = any(items, x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
+        if !hasIcon {
+            for i in range(0, count(items)) key i {
+                if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: false, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
+            }
+        } else {
+            let seps = filter(range(count(items)), j => items[j].separator == true)
+            if count(seps) == 0 {
+                for i in range(0, count(items)) key i {
+                    MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: true, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
+                }
+            } else {
+                let starts = [0] + map(seps, s => s + 1)
+                let ends = seps + [count(items)]
+                for b in range(0, count(starts)) key b {
+                    let blockLit = any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
+                    for i in range(starts[b], ends[b]) key i {
+                        MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: blockLit, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
+                    }
+                    if b < count(seps) { MenuSeparator(color: separator) }
+                }
+            }
+        }
+    }.padding(top: padding, bottom: padding).fillWidth()
+}
