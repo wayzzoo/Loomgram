@@ -1,5 +1,12 @@
 # Progress — 2026-12-26
 
+- `openAttachmentMenu` resets selection and checks chat, composer, pending
+  send, button geometry and available rows. The original width comparison
+  admitted an empty geometry record. Defaulting both dimensions to zero
+  fixed it. All 11 isolated opening cases and 14 chat/composer checks passed.
+  Debug x64 built with five existing PRI249 warnings and matching page and
+  presenter hashes. Opening is not wired to the live paperclip yet.
+
 - Escape now closes the attachment menu and resets both row indices before
   other chat actions. The test initially seeded a jump before the first
   page update cleared it. After initializing the page first, two synthetic

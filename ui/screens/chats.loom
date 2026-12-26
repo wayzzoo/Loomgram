@@ -475,6 +475,21 @@ func closeAttachmentMenu()
     attachmentSelected = -1
 }
 
+func openAttachmentMenu(slow) {
+    closeAttachmentMenu()
+
+    if !showChat() || !canCompose() { return }
+    if pendingTicket != 0 { return }
+    if (attachmentGeometry.width ?? 0) <= 0 ||
+        (attachmentGeometry.height ?? 0) <= 0 { return }
+
+    let items = attachmentMenuItems(slow)
+
+    if count(items) == 0 { return }
+
+    attachmentMenuOpen = true
+}
+
 func attachmentPlan(slow) {
     let facts = attachmentFacts()
     return attachmentMenu([...facts, "slow": slow], [])
