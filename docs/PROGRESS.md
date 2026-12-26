@@ -1,5 +1,23 @@
 # Progress — 2026-12-26
 
+- The imported attachment logic matches the pinned source byte for byte.
+  A temporary harness copied the module into its source directory after
+  the compiler rejected a parent-directory import. Seven cases using
+  `currentChat()` and `attachmentFacts()` passed, including a missing chat.
+  All 11 chat tests and the composer probe passed. Debug x64 built with
+  five existing PRI249 warnings; page and presenter hashes matched.
+  The live page does not call the planner yet. Slow mode is not bound.
+
+- Attachment menu investigation: the pinned `chat.input.attach.menu.logic.loom`
+  has no root view. Direct compilation reports `no views`; an isolated import
+  passed seven synthetic plans (no permissions, four individual grants,
+  combined grants and locked slow mode). Photos also produce `picture`
+  for camera capture. Four original `Resources/tgs/menu` blobs matched
+  the pinned Git object IDs in the local cache. No assets are shipped yet.
+  The Mac prelude requests 18-point `Media` slots with `:menu` and
+  `:menu:hot` suffixes. Windows still needs playback, localization and
+  anchored menu presentation. No native menu was displayed.
+
 - `ChatBindings.Row` now passes four attachment flags and their aggregate
   to Loom. Store tests and Debug x64 passed with five existing PRI249
   warnings. Page and presenter hashes matched; the restarted client responded.

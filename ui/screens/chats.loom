@@ -6,6 +6,7 @@ import format
 import history
 import app
 import "./telegram/chat.input.bar.loom"
+import "./telegram/chat.input.attach.menu.logic.loom"
 import "./telegram/chat.history.date-pill.layout.loom"
 import "./adapted/DatePill.loom"
 import "./adapted/UnreadSeparator.loom"
@@ -462,6 +463,16 @@ on change(source) {
     }
 }
 func composerHasContent() = trim(draft) != "" || fileName() != ""
+func attachmentFacts() {
+    let chat = currentChat()
+    return [
+        "photos": chat?.canSendPhotos ?? false,
+        "videos": chat?.canSendVideos ?? false,
+        "files": chat?.canSendDocuments ?? false,
+        "music": chat?.canSendAudio ?? false,
+        "history": true
+    ]
+}
 func composerMotion() = reducedMotion ? 0 : 0.2
 func composerFade() = reducedMotion ? "none" : "fade/0.2/easeOut|fade/0.2/easeOut"
 func sendTransition() = reducedMotion ? "none" : restoredSend ? "none|fade/0.08/easeOut" : "fade/0.08/easeOut|fade/0.08/easeOut"
