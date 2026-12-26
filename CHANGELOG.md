@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Show the macOS microphone icon when the composer is empty. Voice recording
+  is still unavailable.
 - Let the multiline chat composer grow with the draft and shrink when cleared.
 - Keep attachment, emoji and send buttons aligned at the bottom as the draft grows.
 - Center the placeholder and single-line draft vertically in the composer.

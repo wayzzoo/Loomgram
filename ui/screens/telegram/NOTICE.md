@@ -3,6 +3,11 @@
 Source: [TelegramMessenger/telegram-macos](https://github.com/TelegramMessenger/telegram-macos/tree/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63).
 See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 
+- 2026-12-26: `../adapted/ChatInputMicrophoneGlyph.loom` translates both
+  SVG paths from desktop-base `ChatInputMicrophoneGlyph` to Loom `Path`,
+  retaining the coordinates, stroke width, round caps and trim range.
+  `../chats.loom` switches between the empty and send states from ChatUI
+  `chat.input.loom`. Recording and animated transitions are unavailable.
 - 2026-12-24: `../adapted/MediaBubble.loom` uses the `MediaVisualCell`
   player branch from `families/chat.loom`. `../chats.loom` connects the
   round video frame and tap action to the Windows playback host.

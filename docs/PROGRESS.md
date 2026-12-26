@@ -1,5 +1,15 @@
 # Progress — 2026-12-26
 
+- The empty composer now shows a disabled microphone. Both path strings
+  match the original SVGs. A temporary probe confirmed mutually exclusive
+  voice/send controls for empty, whitespace and text drafts. The old
+  double-tap test failed until it was updated to expect Send to disappear
+  after clearing. All nine chat tests and the probe now pass. The first
+  native capture showed each path scaled independently to 30 × 30.
+  Using heights 17 and 23 with vertical offsets 6 and 4 restored the
+  relative proportions in the owner's second capture. The component
+  is static and recording is unavailable.
+
 - The owner confirmed composer alignment. The send button now uses the
   same content check for opacity and disabled state. A temporary runtime
   probe verified disabled state for empty and whitespace-only drafts and

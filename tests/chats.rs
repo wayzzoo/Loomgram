@@ -648,7 +648,7 @@ fn local_conversation_survives_search_navigation_and_resize() {
     assert!(view.tap("send"));
     view.update(9.0);
     assert_eq!(state(&view, "draft"), &Value::string(""));
-    assert!(view.tap("send"));
+    assert!(!view.tap("send"));
     view.update(10.0);
     let chat = &state(&view, "chats").as_list().unwrap()[1];
     let messages = chat.as_record().unwrap().get("messages").unwrap().as_list().unwrap();

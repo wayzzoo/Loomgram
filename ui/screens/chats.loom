@@ -32,6 +32,7 @@ import ui
 import "./telegram/chat.input.motion.loom"
 import "./adapted/chat.input.send.view.loom"
 import "./adapted/ChatInputSendBody.loom"
+import "./adapted/ChatInputMicrophoneGlyph.loom"
 import "./adapted/chat.header.loom"
 
 state viewport = ["width": 0, "height": 0]
@@ -1142,11 +1143,24 @@ HStack(spacing: 0) {
                         }.fillWidth().frame(height: composerFieldHeight()).onTap {
                             if pendingTicket == 0 { ui.focus("draft") }
                         }
-                        ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
-                            capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
-                            .disabled(pendingTicket != 0 || !composerHasContent())
-                            .opacity(pendingTicket != 0 || !composerHasContent() ? 0.55 : 1)
-                            .accessibilityLabel("Отправить").onTap { sendMessage() }.id("send")
+                        if composerHasContent() {
+                                ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
+                                    capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
+                                    .disabled(pendingTicket != 0)
+                                    .opacity(pendingTicket != 0 ? 0.55 : 1)
+                                    .accessibilityLabel("Отправить")
+                                    .onTap { sendMessage() }
+                                    .id("send")
+                                } else {
+                                RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
+                                    ChatInputMicrophoneGlyph(color: .text)
+                                        .frame(width: 30, height: 30)
+                                }
+                                .frame(width: 40, height: 40)
+                                .accessibilityLabel("Запись голосовых пока недоступна")
+                                .disabled(true)
+                                .id("voice")
+                                }
                     }.padding(h: composerEdge(composer(), 12), v: composerBottomInset(composer(), 12)).fillWidth()
                 }.fillWidth().fillHeight()
             }
