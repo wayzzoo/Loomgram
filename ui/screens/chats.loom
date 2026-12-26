@@ -65,6 +65,10 @@ state messaging = false
 state windowActive = false
 state historyGeometry = [:]
 state folderGeometry = [:]
+state attachmentGeometry=[:]
+state attachmentMenuOpen = false
+state attachmentHovered = -1
+state attachmentSelected = -1
 state requestedOldest = 0
 state jumpSource = 0
 state jumpTarget = 0
@@ -1193,7 +1197,7 @@ HStack(spacing: 0) {
                             .disabled(!canAttach).onTap {
                                 fileError = false
                                 emit("pickFile", selected)
-                            }.id("attach")
+                            }.id("attach").geometry($attachmentGeometry)
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             HStack(alignment: .bottom, spacing: 4) {
                                 TextField("Сообщение", text: $draft)

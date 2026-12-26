@@ -1,5 +1,12 @@
 # Progress — 2026-12-26
 
+- The paperclip reports its frame through `attachmentGeometry`. A new
+  runtime test compared the 40 × 40 DIP button with its reported position
+  across narrow and wide layouts at 100–200% scaling. The temporary sizing
+  probe also checked vertical alignment as the draft grew. All 13 checks
+  passed. Debug x64 built with five existing PRI249 warnings and matching
+  page and presenter hashes. Native popup positioning remains untested.
+
 - Imported the adapted Mac Menu through `chats.loom`. Synthetic clicks in
   the isolated four-row menu emitted `menuPick` indices 0 through 3 in
   order. All 12 chat/composer checks passed. Debug x64 built with five

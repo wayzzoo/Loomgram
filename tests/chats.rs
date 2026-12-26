@@ -566,6 +566,42 @@ fn bottom_tabs_preserve_navigation_and_drafts() {
 }
 
 #[test]
+fn attachment_anchor_tracks_the_button_across_layouts() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(chat_theme());
+    for key in ["detail", "hasTextFields"] {
+        view.set(view.slot(key).unwrap(), Value::Bool(true));
+    }
+    let mut positions = Vec::new();
+    for (i, (width, scale)) in [(400., 1.), (1100., 1.25), (840., 1.5), (400., 2.)].into_iter().enumerate() {
+        let now = i as f64;
+        view.resize(width, 720., scale);
+        view.set(view.slot("backingScale").unwrap(), Value::Double(scale));
+        view.update(now);
+        view.update(now + 0.5);
+        let mut stack = vec![view.items().root()];
+        let id = loop {
+            let it = stack.pop().expect("missing attachment button");
+            let items = view.items();
+            if items.value_of(view.document(), it, PropKey::Id).as_ref().and_then(Value::as_str) == Some("attach") {
+                break items.id(it);
+            }
+            stack.extend(items.children(it));
+        };
+        let corners = view.corners(id, now + 0.5).unwrap();
+        let geometry = state(&view, "attachmentGeometry").as_record().unwrap();
+        let get = |key| geometry.get(key).unwrap().as_finite_double().unwrap();
+        assert_eq!((get("width"), get("height")), (40., 40.));
+        assert!((get("rootX") - corners[0].0).abs() < 1.);
+        assert!((get("rootY") - corners[0].1).abs() < 1.);
+        positions.push(get("rootX"));
+    }
+    assert!(positions[1] > positions[0]);
+    assert!((positions[3] - positions[0]).abs() < 1.);
+}
+
+#[test]
 fn picked_file_stays_in_the_intended_chat() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
