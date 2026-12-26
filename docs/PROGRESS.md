@@ -1,5 +1,15 @@
 # Progress — 2026-12-26
 
+- `attachmentPlan(slow)` passed nine isolated cases using the page
+  functions, including lock, unlock and missing selection. All 11 chat
+  tests and the composer sizing probe passed. Debug x64 built with five
+  existing PRI249 warnings; page and presenter hashes matched, and the
+  restarted client responded. The planner has no live caller yet.
+- A separate compile probe hit unresolved skin placeholders in the raw
+  prelude and `PageSection` in the expanded copy. The isolated menu family
+  hit unsupported `hardEdges` in the separator, then `pixelCenter` in the
+  slider after omitting `hardEdges` and including desktop-base `MenuSpeedRow`.
+  Neither branch is needed for plain attachment rows. No menu was displayed.
 - The imported attachment logic matches the pinned source byte for byte.
   A temporary harness copied the module into its source directory after
   the compiler rejected a parent-directory import. Seven cases using

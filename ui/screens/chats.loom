@@ -462,6 +462,10 @@ on change(source) {
         }
     }
 }
+func attachmentPlan(slow) {
+    let facts = attachmentFacts()
+    return attachmentMenu([...facts, "slow": slow], [])
+}
 func composerHasContent() = trim(draft) != "" || fileName() != ""
 func attachmentFacts() {
     let chat = currentChat()
