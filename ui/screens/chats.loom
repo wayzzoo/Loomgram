@@ -453,6 +453,7 @@ on change(source) {
         }
     }
 }
+func composerHasContent() = trim(draft) != "" || fileName() != ""
 func sendState() = sendInks(["key": "send", "w": composerRowHeight(), "h": composerRowHeight(), "hidden": false, "sparkles": false, "morph": false])
 func dayFrame(w, h) = dateLayout(["w": historyWidth() - 2 * historyMetrics().historyInset,
     "h": dateMetrics().rowHeight, "floating": false, "vertical": false, "text": ["w": w, "h": h]], dateMetrics())
@@ -1143,7 +1144,8 @@ HStack(spacing: 0) {
                         }
                         ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,
                             capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
-                            .disabled(pendingTicket != 0).opacity(pendingTicket != 0 || (trim(draft) == "" && fileName() == "") ? 0.55 : 1)
+                            .disabled(pendingTicket != 0 || !composerHasContent())
+                            .opacity(pendingTicket != 0 || !composerHasContent() ? 0.55 : 1)
                             .accessibilityLabel("Отправить").onTap { sendMessage() }.id("send")
                     }.padding(h: composerEdge(composer(), 12), v: composerBottomInset(composer(), 12)).fillWidth()
                 }.fillWidth().fillHeight()

@@ -1,5 +1,11 @@
 # Progress — 2026-12-26
 
+- The owner confirmed composer alignment. The send button now uses the
+  same content check for opacity and disabled state. A temporary runtime
+  probe verified disabled state for empty and whitespace-only drafts and
+  enabled state for text. Nine chat tests passed. Debug x64 built with
+  five PRI249 warnings and relaunched. Voice mode remains unavailable.
+
 - Bottom-aligned both composer rows. External margins cleared the fixed-frame
   warning. WinUI now returns the measured text height without a 32 DIP
   minimum. Loom splits the remaining height equally. At 400 × 720,
