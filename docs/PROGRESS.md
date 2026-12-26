@@ -1,5 +1,16 @@
 # Progress — 2026-12-26
 
+- `attachmentMenuItems` preserved IDs, titles, order and icon-to-Lottie
+  mapping in nine synthetic cases. All 12 chat/composer checks passed.
+  Debug x64 built with five existing PRI249 warnings; page and presenter
+  hashes matched and the restarted client responded.
+- Isolated `MenuRow`, `MenuRowFrame` and `MenuBadge` from the Mac prelude
+  compiled after excluding unsupported `playback`, `pixelCenter` and
+  `smoothFonts` modifiers in a temporary copy. A bare root row had zero
+  child frames. Inside the menu's vertical stack the file icon slot was
+  18 × 18 DIP, setting `hot` switched the media key, and a synthetic click
+  emitted `menuPick(0)`. Native text metrics, TGS playback and popup
+  presentation remain unverified. The live paperclip is still disabled.
 - `attachmentPlan(slow)` passed nine isolated cases using the page
   functions, including lock, unlock and missing selection. All 11 chat
   tests and the composer sizing probe passed. Debug x64 built with five

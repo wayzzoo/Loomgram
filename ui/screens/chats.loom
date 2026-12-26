@@ -466,6 +466,14 @@ func attachmentPlan(slow) {
     let facts = attachmentFacts()
     return attachmentMenu([...facts, "slow": slow], [])
 }
+func attachmentMenuItems(slow) {
+    let plan = attachmentPlan(slow)
+    return map(plan.rows, item => [
+        "id": item.id,
+        "title": item.title,
+        "lottie": item.icon
+    ])
+}
 func composerHasContent() = trim(draft) != "" || fileName() != ""
 func attachmentFacts() {
     let chat = currentChat()
