@@ -1,5 +1,18 @@
 # Progress — 2026-12-26
 
+- Imported the verified MenuRow adaptation and packaged four pinned TGS
+  assets. ChatPhotos handles the menu media keys using Skottie, applying
+  Loom tint and playing once on hover when Windows animations are enabled.
+  An isolated test needed a SceneGraph reference, then decoded all four
+  packaged assets (60 fps, 0.5 s), checked changed frames, tint, rewind
+  and rejected unknown keys. Nine planner checks and all 12 chat/composer
+  checks passed. Debug x64 built with five existing PRI249 warnings.
+  Verified page, presenter and asset hashes and restarted via the shortcut.
+  The menu remains unavailable. Native hover, theme colors, DPI and
+  visual fidelity have not been tested. A separate import probe of the
+  Mac Menu with ordinary rows compiled with four eager-loop warnings;
+  the current attachment planner produces at most four rows.
+
 - `attachmentMenuItems` preserved IDs, titles, order and icon-to-Lottie
   mapping in nine synthetic cases. All 12 chat/composer checks passed.
   Debug x64 built with five existing PRI249 warnings; page and presenter

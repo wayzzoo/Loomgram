@@ -29,6 +29,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         Path.Combine(profile.Files, "photos")
     };
     private readonly Dictionary<ulong, (int File, ImageBrush Brush)> visible = new();
+    private readonly Dictionary<ulong, MenuIconAnimation> menuIcons = new();
     private readonly HashSet<int> pending = new();
     private readonly Dictionary<int, SKBitmap> previews = new();
     private readonly LinkedList<int> recent = new();
@@ -310,6 +311,8 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     public void Dispose()
     {
         closed = true;
+        foreach (var icon in menuIcons.Values) icon.Dispose();
+        menuIcons.Clear();
         PlaybackChanged = null;
         StopPlayback();
         ImagesChanged = null;
@@ -398,6 +401,22 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
 
         string name = item->Content->Name.ToString();
 
+        if (MenuIconFrames.TryParse(name, out var key, out bool hot))
+        {
+            try
+            {
+                var icon = new MenuIconAnimation(key);
+                menuIcons[item->Id] = icon;
+                icon.Update(hot, item->Content->Tint);
+                return LoomView.ToNative(icon.Image);
+            }
+            catch (Exception)
+            {
+                if (menuIcons.Remove(item->Id, out var failed)) failed.Dispose();
+                return 0;
+            }
+        }
+
         if (name == $"playback:{playbackRevision}")
             return MakePlayer(item->Id);
 
@@ -429,6 +448,16 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
 
     public unsafe bool Change(LoomView view, LoomItem* item)
     {
+        if (menuIcons.TryGetValue(item->Id, out var icon))
+        {
+            if (item->Content == null ||
+                !MenuIconFrames.TryParse(item->Content->Name.ToString(), out var key, out bool hot) ||
+                key != icon.Key) return false;
+            try { icon.Update(hot, item->Content->Tint); }
+            catch (Exception) { return false; }
+            return true;
+        }
+
         if (player != null && item->Id == playerItem)
         {
             return item->Content != null &&
@@ -443,6 +472,11 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
 
     public void Drop(LoomView view, ulong item)
     {
+        if (menuIcons.Remove(item, out var icon))
+        {
+            icon.Dispose();
+            return;
+        }
         if (player != null && item == playerItem)
         {
             long ticket = playerRevision;
@@ -467,6 +501,11 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         ulong item,
         bool playable)
     {
+        if (menuIcons.TryGetValue(item, out var icon))
+        {
+            icon.SetPlayable(playable);
+            return;
+        }
         if (player == null || item != playerItem)
             return;
 

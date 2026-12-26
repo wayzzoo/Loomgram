@@ -47,6 +47,7 @@
     <Content Include="../../ui/screens/**/*.loom;../../ui/screens/**/*.svg;../../ui/screens/**/NOTICE.md" Link="ui/screens/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <TelegramModule Include="../../ui/screens/telegram/*.loom;../../ui/screens/adapted/*.loom" />
     <Content Include="../../ui/screens/telegram/tabs/*.tgs" Link="ui/screens/telegram/tabs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../ui/screens/telegram/menu/*.tgs" Link="ui/screens/telegram/menu/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PageOutput)" Link="chats.loomp" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(AuthOutput)" Link="auth.loomp" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../ui/screens/telegram/auth/*.tgs" Link="ui/screens/telegram/auth/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
