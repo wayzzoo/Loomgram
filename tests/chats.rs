@@ -566,6 +566,41 @@ fn bottom_tabs_preserve_navigation_and_drafts() {
 }
 
 #[test]
+fn escape_closes_attachment_menu_before_other_chat_actions() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    view.set_theme(chat_theme());
+    view.resize(400., 720., 1.);
+    view.update(0.);
+    for (name, value) in [
+        ("detail", Value::Bool(true)),
+        ("attachmentMenuOpen", Value::Bool(true)),
+        ("attachmentHovered", Value::Int(1)),
+        ("attachmentSelected", Value::Int(2)),
+        ("jumpTarget", Value::Int(42)),
+        ("replying", Value::Int(17)),
+        ("query", Value::string("fixture")),
+    ] {
+        view.set(view.slot(name).unwrap(), value);
+    }
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(42));
+    assert!(view.send("key", &[Value::string("escape")]));
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(42));
+    view.update(0.1);
+    assert_eq!(state(&view, "attachmentMenuOpen"), &Value::Bool(false));
+    for name in ["attachmentHovered", "attachmentSelected"] {
+        assert_eq!(state(&view, name), &Value::Int(-1));
+    }
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(42));
+    assert!(view.send("key", &[Value::string("escape")]));
+    view.update(0.2);
+    assert_eq!(state(&view, "jumpTarget"), &Value::Int(0));
+    assert_eq!(state(&view, "replying"), &Value::Int(17));
+    assert_eq!(state(&view, "query"), &Value::string("fixture"));
+    assert_eq!(state(&view, "detail"), &Value::Bool(true));
+}
+
+#[test]
 fn attachment_anchor_tracks_the_button_across_layouts() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

@@ -1,5 +1,13 @@
 # Progress — 2026-12-26
 
+- Escape now closes the attachment menu and resets both row indices before
+  other chat actions. The test initially seeded a jump before the first
+  page update cleared it. After initializing the page first, two synthetic
+  Escapes closed the menu then cancelled the jump, preserving the reply,
+  search and chat. All 14 checks passed. Debug x64 built with five existing
+  PRI249 warnings and matching page and presenter hashes. The menu state
+  was set by the test; opening and native keyboard routing remain untested.
+
 - The paperclip reports its frame through `attachmentGeometry`. A new
   runtime test compared the 40 × 40 DIP button with its reported position
   across narrow and wide layouts at 100–200% scaling. The temporary sizing

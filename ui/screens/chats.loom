@@ -65,7 +65,7 @@ state messaging = false
 state windowActive = false
 state historyGeometry = [:]
 state folderGeometry = [:]
-state attachmentGeometry=[:]
+state attachmentGeometry = [:]
 state attachmentMenuOpen = false
 state attachmentHovered = -1
 state attachmentSelected = -1
@@ -467,6 +467,14 @@ on change(source) {
         }
     }
 }
+
+func closeAttachmentMenu()
+{
+    attachmentMenuOpen = false
+    attachmentHovered = -1
+    attachmentSelected = -1
+}
+
 func attachmentPlan(slow) {
     let facts = attachmentFacts()
     return attachmentMenu([...facts, "slow": slow], [])
@@ -764,6 +772,10 @@ on shortcut(command) {
 
 on key(name) {
     if name == "escape" {
+        if attachmentMenuOpen {
+            closeAttachmentMenu()
+            return
+        }
         if jumpTarget != 0 { jumpTarget = 0; return }
         if mainTab == "chats" && query != "" && (searchFocused || !detail || replying == 0) {
             query = ""
