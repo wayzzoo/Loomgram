@@ -1,5 +1,22 @@
 # Progress — 2026-12-26
 
+- `ChatBindings.Row` now passes four attachment flags and their aggregate
+  to Loom. Store tests and Debug x64 passed with five existing PRI249
+  warnings. Page and presenter hashes matched; the restarted client responded.
+  The pinned `ChatInputAttachView.swift` resolves `attachmentMenu` from
+  `chat.input.attach.menu.logic.loom` and passes the rows to `LoomMenuHost`.
+  The Windows host still needs menu presentation and `MenuAnimation` assets.
+  The live paperclip stays disabled. Binding values were reviewed in source;
+  the store tests do not exercise the WinUI bridge.
+
+- ChatStore reads photo, video, document and audio permissions on chat
+  creation and replaces them on permission updates. Synthetic tests cover
+  grants, revocation, omitted flags and independent text permissions. The
+  last assertion initially assumed one chat; selecting fixture 100 fixed it.
+  The store suite and Debug x64 build passed (five existing PRI249 warnings).
+  Page and presenter hashes matched. Live attachment UI and sending remain
+  unavailable; no account-based permission checks were performed.
+
 - Added composer, search, folder, tab and history motion. The pinned runtime
   starts the original plane tracks on insertion. Conditional controls and
   80 ms fades replace the Mac cluster's delayed unmount. The history page

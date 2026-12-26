@@ -12,13 +12,16 @@ var clock = new TestClock();
 var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
-     "permissions":{"can_send_basic_messages":true},"title":"Fixture","unread_count":60,"last_read_inbox_message_id":40,
+     "permissions":{"can_send_basic_messages":true,"can_send_photos":true,"can_send_videos":false},
+     "title":"Fixture","unread_count":60,"last_read_inbox_message_id":40,
      "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}}
     """).AsObject());
 store.Start();
 Take("loadChats");
 store.SelectChat(100);
 Take("openChat");
+Check(store.Snapshot().Chats.Single().Attachments is
+    { Photos: true, Videos: false, Documents: false, Audio: false, Any: true });
 store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = Message(100) });
 Page(0, 100, 100);
 Page(100, 51, 100);
@@ -99,10 +102,16 @@ store.SendText(100, "Retry", 0, ok => result = ok);
 store.Apply(new JsonObject { ["@type"] = "error", ["@extra"] = Take("sendMessage")["@extra"].DeepClone() });
 Check(result == false);
 store.Apply(JsonNode.Parse("""
-    {"@type":"updateChatPermissions","chat_id":100,"permissions":{"can_send_basic_messages":false}}
+    {"@type":"updateChatPermissions","chat_id":100,"permissions":{
+        "can_send_basic_messages":false,"can_send_videos":true,"can_send_documents":true}}
     """).AsObject());
+Check(store.Snapshot().Chats.Single().Attachments is
+    { Photos: false, Videos: true, Documents: true, Audio: false, Any: true });
 store.SendText(100, "Blocked", 0, ok => Check(!ok));
 Check(requests.Count == 0);
+Apply("""{"@type":"updateChatPermissions","chat_id":100,"permissions":{"can_send_audios":true}}""");
+Check(store.Snapshot().Chats.Single().Attachments is
+    { Photos: false, Videos: false, Documents: false, Audio: true, Any: true });
 void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
 Apply("""{"@type":"updateUser","user":{"id":100,"first_name":"Example","status":{"@type":"userStatusOnline","expires":1750000020}}}""");
 Check(store.Snapshot().Chats.Single().Status == "в сети");
@@ -201,6 +210,7 @@ callPage["@extra"] = more["@extra"].DeepClone();
 store.Apply(callPage);
 Check(store.Snapshot().Calls.Rows.Length == 0);
 Apply("""{"@type":"updateChatPermissions","chat_id":100,"permissions":{"can_send_basic_messages":true}}""");
+Check(store.Snapshot().Chats.Single(c => c.Id == 100) is { Allowed: true, Attachments.Any: false });
 ChatRow Draft(int date, string value, Action<JsonObject> change = null)
 {
     var update = JsonNode.Parse("""

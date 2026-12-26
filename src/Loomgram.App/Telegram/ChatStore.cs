@@ -31,13 +31,23 @@ internal sealed record ChatWallpaper(
     public override string ToString() => nameof(ChatWallpaper);
 }
 
+
+internal readonly record struct AttachmentPermissions(
+    bool Photos,
+    bool Videos,
+    bool Documents,
+    bool Audio)
+{
+    public bool Any => Photos || Videos || Documents || Audio;
+}
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
     long UserId = 0, string Status = "", bool Group = false, string Activity = "", bool Outside = false,
     bool Pinned = false, bool Muted = false, bool Marked = false, string Draft = "",
     int DraftDate = 0, bool PlainDraft = false,
     bool AllowsStills = false, long Inbox = 0,
-    ChatWallpaper Wallpaper = null)
+    ChatWallpaper Wallpaper = null,
+    AttachmentPermissions Attachments = default)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
@@ -580,6 +590,16 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill), message["content"]);
     }
 
+    private static AttachmentPermissions ReadAttachmentPermissions(JsonNode permissions)
+    {
+        return new AttachmentPermissions(
+            Photos: (bool?)permissions?["can_send_photos"] == true,
+            Videos: (bool?)permissions?["can_send_videos"] == true,
+            Documents: (bool?)permissions?["can_send_documents"] == true,
+            Audio: (bool?)permissions?["can_send_audios"] == true
+        );
+    }
+
     private static ChatWallpaper ReadWallpaper(JsonNode value)
     {
         if (value == null)
@@ -935,7 +955,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     Marked: (bool?)c["is_marked_as_unread"] == true,
                     AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup",
                     Inbox: (long?)c["last_read_inbox_message_id"] ?? 0,
-                    Wallpaper: ReadWallpaper(c["background"]));
+                    Wallpaper: ReadWallpaper(c["background"]),
+                    Attachments: ReadAttachmentPermissions(c["permissions"]));
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
@@ -980,7 +1001,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     Inbox = (long?)update["last_read_inbox_message_id"] ?? current.Inbox };
                 break;
             case "updateChatPermissions" when current != null:
-                chats[id] = current with { Allowed = (bool)update["permissions"]["can_send_basic_messages"] };
+                chats[id] = current with
+                {
+                    Allowed = (bool?)update["permissions"]?["can_send_basic_messages"] == true,
+                    Attachments = ReadAttachmentPermissions(update["permissions"])
+                };
                 break;
             case "updateChatReadOutbox" when current != null:
                 chats[id] = current with { Outbox = (long)update["last_read_outbox_message_id"] };

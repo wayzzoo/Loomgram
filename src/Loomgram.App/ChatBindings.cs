@@ -167,6 +167,11 @@ internal static class ChatBindings
             ("activeNow", row.Activity != "" || row.Status == "в сети"),
             ("online", row.Status == "в сети"),
             ("writable", row.SupportsText && row.Allowed), ("outbox", row.Outbox),
+            ("canSendPhotos", row.Attachments.Photos),
+            ("canSendVideos", row.Attachments.Videos),
+            ("canSendDocuments", row.Attachments.Documents),
+            ("canSendAudio", row.Attachments.Audio),
+            ("canSendAttachments", row.Attachments.Any),
             ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }
 
