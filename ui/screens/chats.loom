@@ -79,6 +79,8 @@ state settingsQuery = ""
 state myAccount = nil
 state settingsFocused = false
 state backingScale = 1
+state editorHeight = 32
+state editorGeometry = [:]
 state detail = false
 state query = ""
 state foundQuery = ""
@@ -313,6 +315,8 @@ func titleAreaWidth() = max(0, headerAvailableWidth() - clusterReserve())
 func headerWidth() = titleAreaWidth() + clusterReserve()
 func headerShift() = stackCaption() ? 0 : min(0, (historyWidth() - headerWidth()) / 2 - captionRight - 12)
 func composer() = ["composer": "floating"]
+func composerEditorMaxHeight(height, scale) = floor(height / 2 * scale) / scale + 50
+func composerFieldHeight() = max(composerRowHeight(), min(editorHeight, composerEditorMaxHeight(viewport.height, backingScale)) + 8)
 func fileName() = live ? "" : chats[selected].attachment ?? ""
 func writable() = !live || (messaging && currentChat()?.writable == true)
 func canCompose() = hasTextFields && writable()
@@ -1034,7 +1038,7 @@ HStack(spacing: 0) {
                 }.padding(top: 10, bottom: canCompose() ? 4 : 14, leading: historyMetrics().historyInset, trailing: historyMetrics().historyInset).id("historyList")
             }.fillWidth().fillHeight().clip().id("history").geometry($historyGeometry)
             if canCompose() {
-                Spacer().frame(height: composerRowHeight() + 2 * composerBottomInset(composer(), 12)
+                Spacer().frame(height: composerFieldHeight() + 2 * composerBottomInset(composer(), 12)
                     + (replying != 0 ? 46 : 0) + (fileName() != "" ? 72 : 0) + (failedSend || fileError ? 36 : 0))
             }
             }.fillWidth().fillHeight()
@@ -1116,11 +1120,18 @@ HStack(spacing: 0) {
                             }.id("attach")
                         RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
                             HStack(spacing: 4) {
-                                TextField("Сообщение", text: $draft).disabled(pendingTicket != 0).onTap { sendMessage() }.id("draft").fillWidth().frame(height: composerRowHeight())
+                                TextField("Сообщение", text: $draft)
+                                    .lineLimit(0)
+                                    .disabled(pendingTicket != 0)
+                                    .onTap {sendMessage()}
+                                    .id("draft")
+                                    .fillWidth()
+                                    .frame(minHeight: 32, maxHeight: composerEditorMaxHeight(viewport.height, backingScale))
+                                    .geometry($editorGeometry)
                                 ComposerButtonGlyph(attach: false, ink: muted())
                                     .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
                             }.padding(leading: composerTextInset(composer())).fillWidth()
-                        }.fillWidth().frame(height: composerRowHeight()).onTap {
+                        }.fillWidth().frame(height: composerFieldHeight()).onTap {
                             if pendingTicket == 0 { ui.focus("draft") }
                         }
                         ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,

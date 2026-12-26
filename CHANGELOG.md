@@ -7,6 +7,7 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Enable multiline input in the chat composer.
 - Click a video or video note preview to download the full file and play
   it in the conversation. Click again to pause or resume.
 - Display individual chat photo wallpapers with dark theme dimming for

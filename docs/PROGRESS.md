@@ -1,4 +1,13 @@
-# Progress — 2026-12-24
+# Progress — 2026-12-26
+
+- Enabled multiline draft input and exposed its measured geometry. The
+  height limit follows `chat.input.loom`'s `editorHeight` handler. The
+  container still uses the initial 32 DIP editor height. Connecting the
+  measured height and checking native wrapping, resizing, Enter and
+  Shift+Enter remain pending. The chat contract compiled with `history`,
+  `macMotion` and `app`. All nine existing chat runtime tests passed.
+
+## 2026-12-24
 
 - Live history now routes `playVideo` to ChatPhotos. Both Loom contracts,
   ChatStore and nine chat tests passed. Two temporary Loom runtime tests
