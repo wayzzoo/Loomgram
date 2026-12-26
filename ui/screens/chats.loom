@@ -79,8 +79,6 @@ state settingsQuery = ""
 state myAccount = nil
 state settingsFocused = false
 state backingScale = 1
-state editorHeight = 32
-state editorGeometry = [:]
 state detail = false
 state query = ""
 state foundQuery = ""
@@ -316,7 +314,13 @@ func headerWidth() = titleAreaWidth() + clusterReserve()
 func headerShift() = stackCaption() ? 0 : min(0, (historyWidth() - headerWidth()) / 2 - captionRight - 12)
 func composer() = ["composer": "floating"]
 func composerEditorMaxHeight(height, scale) = floor(height / 2 * scale) / scale + 50
-func composerFieldHeight() = max(composerRowHeight(), min(editorHeight, composerEditorMaxHeight(viewport.height, backingScale)) + 8)
+func composerFieldHeight() = max(composerRowHeight(), min(history.measureComposer(draft, composerEditorWidth()) ?? 32, composerEditorMaxHeight(viewport.height, backingScale)) + 8)
+func composerEditorWidth() = max(1, historyWidth()
+    -  2 * composerEdge(composer(), 12)
+    -  2 * composerGap(composer(), 10)
+    -  3 * composerRowHeight()
+    -  composerTextInset(composer())
+    -  4)
 func fileName() = live ? "" : chats[selected].attachment ?? ""
 func writable() = !live || (messaging && currentChat()?.writable == true)
 func canCompose() = hasTextFields && writable()
@@ -1125,9 +1129,8 @@ HStack(spacing: 0) {
                                     .disabled(pendingTicket != 0)
                                     .onTap {sendMessage()}
                                     .id("draft")
-                                    .fillWidth()
-                                    .frame(minHeight: 32, maxHeight: composerEditorMaxHeight(viewport.height, backingScale))
-                                    .geometry($editorGeometry)
+                                    .frame(width: composerEditorWidth())
+                                    .frame(height: composerFieldHeight() - 8)
                                 ComposerButtonGlyph(attach: false, ink: muted())
                                     .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
                             }.padding(leading: composerTextInset(composer())).fillWidth()

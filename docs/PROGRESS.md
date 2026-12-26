@@ -1,5 +1,32 @@
 # Progress — 2026-12-26
 
+- Explicit width alone did not fix per-character growth on Windows.
+  Replaced geometry feedback with `history.measureComposer` and a WinUI
+  TextBlock. Nine chat tests and a temporary probe with a simulated
+  callback passed for short drafts, newlines, the height cap and clearing.
+  Debug x64 built with five PRI249 warnings and relaunched via the shortcut.
+  The owner confirmed the per-character growth issue was resolved. A native
+  screenshot shows a multiline draft with all three buttons vertically
+  centered. Automatic wrapping, the height cap and keyboard shortcuts have
+  not been independently verified in WinUI.
+
+- The owner reported growth with each character and normal height after
+  clearing. Tried an explicit editor width. At 400 DIP the probe still
+  received 220 DIP, as with `fillWidth`. All nine chat tests and the
+  synthetic probe passed. Rebuilt and relaunched; native retest pending.
+
+- Native check failed: a short single-line draft expanded the Windows
+  composer to several hundred pixels. The runtime probe supplies synthetic
+  field measurements and cannot verify WinUI sizing. Cause still unconfirmed.
+
+- Bound the composer and history spacer to the measured field height.
+  At 400 × 720, a temporary runtime probe with synthetic line heights
+  measured 32 → 80 → 410 → 32 DIP for the editor and 592 → 544 → 214 → 592
+  for history. Nine chat tests passed. Debug x64 built with five PRI249
+  warnings. Replaced a stale presenter in the alternate output, verified
+  the pinned DLL and page hashes and launched via the shortcut. Native
+  wrapping, clearing and keyboard behavior still need visual checks.
+
 - Enabled multiline draft input and exposed its measured geometry. The
   height limit follows `chat.input.loom`'s `editorHeight` handler. The
   container still uses the initial 32 DIP editor height. Connecting the

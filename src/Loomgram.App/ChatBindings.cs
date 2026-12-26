@@ -181,11 +181,51 @@ internal static class ChatBindings
 
         private TextBlock transcript;
 
+        private TextBlock composer;
+
         internal void Clear()
         {
             rows.Clear();
             order.Clear();
             if (text != null) text.Text = "";
+        }
+
+        internal LoomArgument MeasureComposer(LoomArguments args)
+        {
+            if (args.Count != 2)
+                return default;
+
+            string body = args[0].ToText() ?? "";
+            double width = args[1].ToDouble();
+
+            if (!double.IsFinite(width) || width <= 0)
+                return default;
+
+            if (body.Length == 0)
+                return 32.0;
+
+            try
+            {
+                composer ??= new TextBlock
+                {
+                    FontFamily = new FontFamily("ms-appx:///Fonts/OpenSans.ttc#Open Sans"),
+                    FontSize = 14,
+                    FontWeight = Microsoft.UI.Text.FontWeights.Normal,
+                    IsTextScaleFactorEnabled = false,
+                    TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                };
+
+                if (body.EndsWith('\n'))
+                    body += "\u200B";
+
+                var size = MeasureMessage(composer, body, width);
+
+                return Math.Max(32.0, size.Height);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
         }
 
         internal LoomArgument MeasureTranscript(LoomArguments args)
