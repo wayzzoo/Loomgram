@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Scroll messages behind the floating chat header and multiline composer
+  with a blurred background that fades toward the conversation.
 - Animate composer resizing, reply and attachment previews, and the switch
   between the microphone and Send. Restoring a draft skips the plane flight.
 - Animate search, tab selection, folder badges, conversation opening,
@@ -60,6 +62,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Use the selected Loom compiler for Debug hot reload so edited pages
+  can use the same modifiers as the initial build.
 - Size video previews using the original video dimensions when available
   and show only the sender's caption below or above the preview.
 - Restore the six-point tail inset and use the Telegram macOS curve at

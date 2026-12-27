@@ -1,4 +1,17 @@
-# Progress — 2026-12-26
+# Progress — 2026-12-27
+
+The integrated chat uses the measured composer height for both the scroll
+inset and the lower backdrop. It retains the header and composer measurement
+bindings, attachment anchor and history animation. The initial reply jump
+test failed: lazy content height changed from 5,236 to 5,233 while both
+scroll offsets were 1,086.5. The test now compares the reply's screen
+coordinates on both jumps with the same two-point tolerance. All 13 chat
+tests passed. The patched x64 Debug build passed with five PRI249 warnings.
+The presenter, compiler and chat document matched their inputs. The renderer
+patch passed strict application checks. Live attachment handling remains
+outside this merge; the integrated client was not launched.
+
+## Composer — 2026-12-26
 
 - `openAttachmentMenu` resets selection and checks chat, composer, pending
   send, button geometry and available rows. The original width comparison
@@ -168,7 +181,99 @@
   Shift+Enter remain pending. The chat contract compiled with `history`,
   `macMotion` and `app`. All nine existing chat runtime tests passed.
 
+## Renderer — 2026-12-27
+
+- Restored the missing `PlanOf` branch body after MSVC reported C4715.
+  The x64 WinUI presenter built with one job. Path masks participate in
+  plan comparison, clip the visual tree and reset when removed.
+- `cargo test -p loom-windows --test loomgram_masks -- --test-threads=1`
+  passed on x64 MSVC. Two offscreen Windows Composition tests sampled
+  40 frames at 100%, 125%, 150% and 200% and compared incremental visual
+  trees with fresh ones. Cases include path replacement, rounded clipping,
+  child content, malformed input, nil, both fill rules and blur 0/4/8/0.
+  The initial fixture used an unsupported Color view and then a spacer
+  that produced a white sample. The final fixture uses filled rectangles.
+  The capture harness uses Windows.UI.Composition; WinUI app pixels and
+  continuous mask animation remain unverified.
+- Exported the 30,608-byte cumulative patch with both tests. Reapplying
+  it to the pinned tree reproduced the expected tree. Two whitespace-only
+  lines were normalized in the export, leaving the working source intact.
+
+## 2026-12-26
+
+- Paused renderer work after the C++ path mask conversion and style
+  storage changes. The WinUI presenter built in 6m16s with one job.
+  The cumulative 22,145-byte patch matches the isolated working tree.
+  Plan comparison, actual clipping and visual checks are still pending.
+
+## 2026-12-25
+
+- Captured light and dark chats, video previews and a photo wallpaper
+  from the Windows Debug host at 1280 × 800. The local capture harness
+  supplied synthetic snapshots and local images through the photo preview
+  entry point. No TDLib connection or playback was required. The README
+  links to the photos and documents their source.
+
+- The isolated renderer compiles `.mask(path:fillRule:)` and passes path
+  data through local ABI 25. All 60 Rust library tests passed. A temporary
+  MSVC x64 C probe passed seven updates at 125% scale, including `nil`,
+  malformed input and recovery. After correcting a misplaced parenthesis
+  in the drawing fixture, all 10 MSVC x64 ABI tests passed, including
+  the new path mask assertions. Formatting and patch verification passed
+  (18,718 bytes against 7422edd8). Windows clipping, the presenter rebuild
+  and visual verification remain pending.
+
 ## 2026-12-24
+
+- Debug hot reload now runs the compiler copied from the selected engine.
+  MSBuild evaluation included it only for Debug with LocalReload enabled,
+  with publishing disabled. Debug x64 built in 29.62s with five PRI249
+  warnings. Compiler and presenter hashes matched the local renderer.
+  The shortcut launched `artifacts/dev-layout`. Touching the header source
+  regenerated the running client's chat document without a restart.
+  Nine chat tests passed. No visible UI change was tested during reload.
+
+- Built the patched WinUI presenter locally using the GNU Rust 1.100.1
+  host, the x86_64-pc-windows-msvc target, MSVC 14.44.35207 and Windows
+  SDK 10.0.26100.0. The bundled GNU dlltool failed to create the import
+  library for the host build dependency `getrandom` 0.4.4. A local rustc
+  wrapper selects its `windows_legacy` backend for that dependency only.
+  The single-job Debug build took 6m18s, then 0.25s with no edits.
+  All 47 export names matched Actions run 51629673024.
+
+- Replaced the per-radius factory map with one lazy Gaussian blur factory.
+  MSVC built the updated presenter in 3m47s. All 47 export names matched.
+  Debug x64 built with five PRI249 warnings. The shortcut launched
+  `artifacts/dev-layout` and the process loaded the matching local DLL.
+  Nine chat tests and the Rust blur fixture passed.
+  Layer padding now uses the same 250 physical pixel cap as the brush.
+  The incremental MSVC build took 13.07s. Debug x64 rebuilt in 17.69s
+  with five PRI249 warnings. All nine chat tests and the Rust blur
+  fixture passed. The shortcut now launches `artifacts/dev-round-check`;
+  the responding window loaded the rebuilt DLL. Hot reload still uses
+  the upstream compiler, which rejects `.blur()` on edited pages.
+- With hot reload disabled, owner captures at `.blur(4)` and `.blur(12)`
+  showed a blurred avatar background but a sharp WinUI photo overlay.
+  Initials blurred at radius 12. Removed the diagnostic modifier, rebuilt
+  the page, passed nine chat tests and restarted the client. Glass remains
+  disabled. The owner's `PS_Control` shader needs a Loomgram-only backdrop
+  texture; desktop capture is excluded.
+
+- Exported `renderer/loom.patch` and applied it to a clean `7422edd`
+  checkout. GNU Debug build, rustfmt, 57 compiler/page unit tests, both
+  app contracts and nine chat tests passed. A temporary runtime check
+  verified `Style.blur` at 125% scale, including fractional radii, zero
+  reset and negative clamping. The compiler rejected missing, extra and
+  named arguments. MSVC and Windows compositor output are unverified.
+  This patch covers content blur only; backdrop and masks remain disabled.
+
+- Added an isolated renderer workspace and a Windows x64 MSVC workflow
+  for the pinned compiler and WinUI presenter. Verified the clean baseline,
+  patch export and reapplication with a changed file and a new file, and
+  refusal to overwrite a working copy or skip untracked files. Both page
+  contracts and nine chat tests passed locally on GNU. The workflow shell
+  blocks passed Bash syntax checks. The hosted MSVC build, artifact and
+  native rendering remain unverified. No engine behavior changed.
 
 - Live history now routes `playVideo` to ChatPhotos. Both Loom contracts,
   ChatStore and nine chat tests passed. Two temporary Loom runtime tests

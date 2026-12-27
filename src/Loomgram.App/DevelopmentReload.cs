@@ -35,7 +35,7 @@ internal static class DevelopmentReload
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".."));
         if (!File.Exists(Path.Combine(root, "src", "Loomgram.App", "Loomgram.csproj"))) return;
         var sources = Path.Combine(root, "ui", "screens");
-        var compiler = Path.Combine(root, "external", "loom-rs", "target", "debug", "loom-compile.exe");
+        var compiler = Path.Combine(AppContext.BaseDirectory, "loom-compile.exe");
         var output = Path.Combine(root, "artifacts", $"{name}-{Environment.ProcessId}.loomp");
         var queue = window.DispatcherQueue;
         var timer = queue.CreateTimer();

@@ -236,20 +236,22 @@ fn reply_jump_loads_contiguous_history_and_respects_cancellation() {
     view.update(11.);
     view.update(12.);
     assert_eq!(state(&view, "jumpTarget"), &Value::Int(0));
-    let items = view.items();
-    let mut stack = vec![items.root()];
-    let target = loop {
-        let item = stack.pop().expect("target row");
-        if items.value_of(view.document(), item, PropKey::Id).as_ref().and_then(Value::as_str)
-            == Some("reply-85") { break item; }
-        stack.extend(items.children(item));
+    let reply_corners = |view: &mut View, now| {
+        let items = view.items();
+        let mut stack = vec![items.root()];
+        let target = loop {
+            let item = stack.pop().expect("target row");
+            if items.value_of(view.document(), item, PropKey::Id).as_ref().and_then(Value::as_str)
+                == Some("reply-85") { break item; }
+            stack.extend(items.children(item));
+        };
+        view.corners(items.id(target), now).unwrap()
     };
-    let corners = view.corners(items.id(target), 12.).unwrap();
+    let corners = reply_corners(&mut view, 12.);
     let Value::Record(g) = state(&view, "historyGeometry") else { panic!() };
     let center = g.get("rootY").unwrap().as_finite_double().unwrap()
         + g.get("height").unwrap().as_finite_double().unwrap() / 2.;
     assert!(corners.iter().all(|&(_, y)| (y - center).abs() < 60.), "{corners:?}");
-    let centered = distance(&view);
     assert!(view.send("shortcut", &[Value::string("latest")]));
     view.update(13.);
     view.update(14.);
@@ -258,7 +260,10 @@ fn reply_jump_loads_contiguous_history_and_respects_cancellation() {
     view.update(15.);
     view.update(16.);
     assert!(!older(&mut view, 3));
-    assert!((distance(&view) - centered).abs() < 2.);
+    // Lazy rows can change the estimated content height without moving the reply.
+    let repeated = reply_corners(&mut view, 16.);
+    assert!(corners.iter().zip(&repeated).all(|((_, y), (_, again))| (y - again).abs() < 2.),
+        "first {corners:?}, repeated {repeated:?}");
     assert!(view.send("shortcut", &[Value::string("latest")]));
     load(&mut view, 201);
     view.update(17.);

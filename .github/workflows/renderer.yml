@@ -1,0 +1,89 @@
+name: Build Loomgram Renderer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/loomgram-renderer, main]
+    paths:
+      - .github/workflows/renderer.yml
+      - tools/renderer.mjs
+      - renderer/loom.patch
+      - src/Loomgram.App/Loomgram.csproj
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renderer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  renderer:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+      RUSTFLAGS: -C target-feature=+crt-static
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/loom-rs
+          ref: 7422edd8182332ec33641d7ab4eb4ad5cb127de1
+          path: external/loom-rs
+          persist-credentials: false
+      - name: Prepare isolated Loom sources
+        run: node tools/renderer.mjs prepare
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore Windows App SDK and WebView2 metadata
+        run: dotnet restore src/Loomgram.App/Loomgram.csproj -p:Platform=x64
+      - name: Install pinned Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Build matching compiler and WinUI presenter
+        working-directory: artifacts/loom-renderer
+        run: |
+          cargo build --locked -j 2 -p loom-compile
+          cargo build --locked -j 2 -p loom-presenter --no-default-features --features winui
+      - name: Compile application pages and run chat tests
+        run: |
+          lib=artifacts/loom-renderer/target/debug
+          "$lib/loom-compile.exe" --contract -o artifacts/auth.loomp ui/screens/auth.loom
+          "$lib/loom-compile.exe" --library ui/screens/history.json --library ui/screens/macMotion.json \
+            --library ui/screens/app.json --contract -o artifacts/chats.loomp ui/screens/chats.loom
+          cargo build --manifest-path artifacts/loom-renderer/Cargo.toml --locked -j 2 -p loom-page
+          rustc --edition 2024 -C target-feature=+crt-static --test tests/chats.rs \
+            --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o artifacts/chats-test.exe
+          ./artifacts/chats-test.exe --test-threads=1
+      - name: Package renderer with provenance
+        run: |
+          engine=artifacts/loom-renderer
+          mkdir artifacts/renderer
+          for file in loom-compile.exe loom_presenter.dll; do
+            test -s "$engine/target/debug/$file"
+            cp "$engine/target/debug/$file" artifacts/renderer/
+          done
+          cp "$engine/LICENSE" artifacts/renderer/LICENSE.loom-rs.txt
+          {
+            echo "loomgram=$GITHUB_SHA"
+            git -C "$engine" rev-parse HEAD
+            git -C "$engine" write-tree
+            rustc -Vv
+            if test -f renderer/loom.patch; then sha256sum renderer/loom.patch; fi
+          } > artifacts/renderer/revision.txt
+          cd artifacts/renderer
+          sha256sum loom-compile.exe loom_presenter.dll LICENSE.loom-rs.txt revision.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Loomgram-renderer-windows-x64-debug
+          path: artifacts/renderer/
+          if-no-files-found: error
+          retention-days: 7
