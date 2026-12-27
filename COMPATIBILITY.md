@@ -7,6 +7,7 @@
 | `auth.root`, `auth.phone`, `auth.code`, `auth.password` | Supported | Partial | Unavailable | `pixelCenter` fails at lines 254, 95, 95 and 61 respectively. Temporary probes also need `TextButton`, `AuthHeader`, `Label`, page hosting, localization, animation media and the Mac auth services. |
 | `auth.qr` | Supported | Partial | Unavailable | After removing `pixelCenter` in temporary page and skin copies, `QrLoginCard.loom:13` requires `InfiniteProgress`. The `authQr:` image provider, `auth:qr-matrix` and `auth:qr-airplane` media are missing. |
 | State and button actions | Supported | Supported | Supported | Headless taps and reset |
+| Attachment menu with native Media | Supported | Partial | Adapted | On the pinned Windows presenter, `Overlay::Trail` can set `TransformMatrix` before `Overlay::Over` calls `GetElementVisual` on the same scroll lane. WinUI rejects this with `0x80070005`. Animate the ordinary Menu directly; clip and offset the same rows for overflow without a native scroll lane. Debug regression: `Loomgram.exe --attachment-check`. |
 | Escape | Supported | Supported | Supported | Runtime key event only |
 | Lazy list | Supported | Supported | Partial | 1,000 rows, simulated scroll |
 | Cyrillic and text transition | Supported | Supported | Untested | Compiles; pixels and motion pending |

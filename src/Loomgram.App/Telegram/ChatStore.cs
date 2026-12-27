@@ -39,6 +39,14 @@ internal readonly record struct AttachmentPermissions(
     bool Audio)
 {
     public bool Any => Photos || Videos || Documents || Audio;
+    public bool Allows(string kind) => kind switch
+    {
+        "photo" => Photos,
+        "video" => Videos,
+        "document" => Documents,
+        "audio" => Audio,
+        _ => false
+    };
 }
 internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Preview, int Photo,
     bool SupportsText, bool Allowed, long Outbox,
@@ -47,12 +55,30 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
     int DraftDate = 0, bool PlainDraft = false,
     bool AllowsStills = false, long Inbox = 0,
     ChatWallpaper Wallpaper = null,
-    AttachmentPermissions Attachments = default)
+    AttachmentPermissions Attachments = default, long Supergroup = 0, bool Slow = false)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
 }
 internal sealed record Still(int File, int Width, int Height, string Caption, bool Above);
+
+internal sealed record OutgoingPhoto(
+    long Token,
+    int Width,
+    int Height,
+    long Size,
+    long Uploaded = 0,
+    int FileId = 0,
+    string Caption = "")
+{
+    public override string ToString() => nameof(OutgoingPhoto);
+
+    public double Progress =>
+        Size > 0
+            ? Math.Clamp((double)Uploaded / Size, 0, 1)
+            : 0;
+}
+
 internal enum PlaybackKind { Video, Round, Voice, Audio }
 internal sealed record PlaybackInfo(
     PlaybackKind Kind,
@@ -67,7 +93,8 @@ internal sealed record PlaybackInfo(
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
     Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
     TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false,
-    PlaybackInfo Playback = null)
+    PlaybackInfo Playback = null,
+    OutgoingPhoto Upload = null)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -77,7 +104,7 @@ internal sealed record ContactRow(long Id, string Name, int Photo, string Status
 }
 internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat,
     MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches, CallPage Calls,
-    UserRow Account, long ContactTicket)
+    UserRow Account, long ContactTicket, OutgoingPhoto ActiveUpload = null)
 {
     public override string ToString() => nameof(ChatSnapshot);
 }
@@ -96,6 +123,16 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly RecentCalls calls = new();
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
+    private readonly Dictionary<long, long> slowRequests = new();
+    private readonly Dictionary<long, long> slowUntil = new();
+
+    private bool Slow(ChatRow row)
+    {
+        long until = slowUntil.GetValueOrDefault(row.Supergroup);
+        if (until <= timeSource.GetUtcNow().ToUnixTimeSeconds()) return false;
+        nextRefresh = Math.Min(nextRefresh, until);
+        return true;
+    }
     private long self, contactsRequest, contactRequest, requestedUser, resolvedContact, searchRequest;
     private long resolvedTicket;
     private bool contactsVisible;
@@ -121,6 +158,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<int, int> unread = new();
     private readonly List<(int Id, string Title)> folders = [(0, "Все чаты")];
     private readonly SortedDictionary<long, MessageRow> history = new();
+    private readonly Queue<long> finishedPhotos = new();
     // Published arrays are immutable. Presence and list changes can share them.
     private MessageRow[] historySnapshot;
     private readonly HashSet<int> complete = new();
@@ -136,8 +174,31 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private long openingInbox;
     private long openingLast;
     private int openingUnread;
-    private readonly Dictionary<long, (long Chat, Action<bool> Done)> sends = new();
-    private readonly Dictionary<(long Chat, long Message), Action<bool>> pending = new();
+    private sealed class SendRequest(long chatId, Action<bool> done, OutgoingPhoto photo)
+    {
+        public long Chat => chatId;
+        public Action<bool> Done => done;
+        public OutgoingPhoto Photo => photo;
+
+        // The temporary message ID is only known once sendMessage replies.
+        public readonly Dictionary<long, (bool? Completed, OutgoingPhoto Candidate)> Earlier = new();
+        private readonly Dictionary<int, Transfer> transfers = new();
+
+        public void Observe(int id, Transfer transfer)
+        {
+            if (Photo == null || (!transfer.Complete && transfer.Bytes <= 0)) return;
+            if (!transfers.TryGetValue(id, out var previous) && transfers.Count >= 32) return;
+            transfers[id] = new Transfer(transfer.Total > 0 ? transfer.Total : previous.Total,
+                Math.Max(previous.Bytes, transfer.Bytes), previous.Complete || transfer.Complete);
+        }
+
+        public OutgoingPhoto Reconcile(OutgoingPhoto upload) =>
+            upload != null && transfers.TryGetValue(upload.FileId, out var transfer)
+                ? WithTransferredBytes(upload, transfer) : upload;
+    }
+
+    private readonly Dictionary<long, SendRequest> sends = new();
+    private readonly Dictionary<(long Chat, long Message), (Action<bool> Done, bool Photo)> pending = new();
     private bool ready;
     public bool Dirty { get; private set; }
 
@@ -286,6 +347,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     private void OpenChat(long chatId)
     {
+        if (chats.TryGetValue(chatId, out var row) && row.Supergroup != 0 && row.SupportsText)
+        {
+            long request = --serial;
+            slowRequests.Add(request, row.Supergroup);
+            send(new JsonObject { ["@type"] = "getSupergroupFullInfo", ["supergroup_id"] = row.Supergroup, ["@extra"] = request });
+        }
         send(new JsonObject
         {
             ["@type"] = "openChat",
@@ -315,6 +382,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         openingInbox = 0;
         openingLast = 0;
         history.Clear();
+        finishedPhotos.Clear();
         historySnapshot = null;
     }
 
@@ -356,17 +424,63 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     }
 
     public void SendText(long id, string body, long reply, Action<bool> done)
+        => SendContent(id, body, reply, null, null, done);
+
+    public void SendAttachment(long id, string body, long reply, string kind, string path, Action<bool> done, int width = 0, int height = 0, OutgoingPhoto upload = null)
+    {
+        if (string.IsNullOrEmpty(kind) || string.IsNullOrWhiteSpace(path) || !System.IO.Path.IsPathFullyQualified(path))
+        {
+            done(false);
+            return;
+        }
+        SendContent(id, body, reply, kind, path, done, width, height, upload);
+    }
+
+    private void SendContent(long id, string body, long reply, string kind, string path, Action<bool> done, int width = 0, int height = 0, OutgoingPhoto upload = null)
     {
         if (!ready || id == 0 || id != chat || !chats.TryGetValue(id, out var row) ||
-            !row.SupportsText || !row.Allowed || string.IsNullOrWhiteSpace(body) ||
+            !row.SupportsText || (kind == null ? !row.Allowed || string.IsNullOrWhiteSpace(body)
+                : !row.Attachments.Allows(kind) || Slow(row) || body == null || body.Length > 1024) ||
             (reply != 0 && (!history.TryGetValue(reply, out var target) || target.Sending != "" || target.Ephemeral)) ||
             sends.Values.Any(s => s.Chat == id) || pending.Keys.Any(s => s.Chat == id))
         {
             done(false);
             return;
         }
+        var formatted = new JsonObject { ["@type"] = "formattedText", ["text"] = body, ["entities"] = new JsonArray() };
+        JsonObject content;
+        if (kind == null)
+        {
+            content = new JsonObject
+            {
+                ["@type"] = "inputMessageText",
+                ["clear_draft"] = false,
+                ["text"] = formatted
+            };
+        }
+        else
+        {
+            string media = char.ToUpperInvariant(kind[0]) + kind[1..];
+            content = new JsonObject
+            {
+                ["@type"] = "inputMessage" + media,
+                [kind] = new JsonObject
+                {
+                    ["@type"] = "input" + media,
+                    [kind] = new JsonObject { ["@type"] = "inputFileLocal", ["path"] = path }
+                },
+                ["caption"] = formatted
+            };
+
+            if (kind is "photo" or "video" && width > 0 && height > 0)
+            {
+                content[kind]["width"] = width;
+                content[kind]["height"] = height;
+            }
+        }
         long request = --serial;
-        sends.Add(request, (id, done));
+        sends.Add(request, new SendRequest(id, done, kind == "photo" && upload != null
+            ? upload with { Caption = body, FileId = 0, Uploaded = 0 } : null));
         send(new JsonObject
         {
             ["@type"] = "sendMessage", ["@extra"] = request, ["chat_id"] = id,
@@ -374,11 +488,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             {
                 ["@type"] = "inputMessageReplyToMessage", ["message_id"] = reply
             },
-            ["input_message_content"] = new JsonObject
-            {
-                ["@type"] = "inputMessageText", ["clear_draft"] = false,
-                ["text"] = new JsonObject { ["@type"] = "formattedText", ["text"] = body, ["entities"] = new JsonArray() }
-            }
+            ["input_message_content"] = content
         });
     }
 
@@ -463,7 +573,115 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var media = row.AllowsStill ? ReadStill(content, body.Body) : null;
         var runs = body.Runs;
         return row with { Text = body.Body.Length > 0 ? body.Body : Description(content), Media = media,
-            Runs = runs, Playback = row.AllowsStill ? ReadPlayback(content) : null };
+            Runs = runs, Playback = row.AllowsStill ? ReadPlayback(content) : null, Upload = null };
+    }
+
+    private SendRequest SendingTo(long destination)
+    {
+        foreach (var request in sends.Values)
+            if (request.Chat == destination) return request;
+        return null;
+    }
+
+    private void InvalidateEarlyMessage(long destination, long message, bool? completed = null)
+    {
+        var request = SendingTo(destination);
+        if (request == null || request.Earlier.GetValueOrDefault(message).Completed.HasValue) return;
+        request.Earlier[message] = (completed, null);
+    }
+
+    private void RememberFinishedPhoto(long destination, long temporary)
+    {
+        if (destination != chat || finishedPhotos.Contains(temporary)) return;
+        if (finishedPhotos.Count >= 64) finishedPhotos.Dequeue();
+        finishedPhotos.Enqueue(temporary);
+    }
+
+    private bool IsLatePhoto(JsonNode message, long key) =>
+        (string)message["sending_state"]?["@type"] == "messageSendingStatePending" &&
+        (finishedPhotos.Contains(key) || (SendingTo(chat) is { Photo: not null } request &&
+            request.Earlier.TryGetValue(key, out var earlier) && earlier.Completed.HasValue));
+
+    private static OutgoingPhoto TrackPhoto(MessageRow row, JsonNode content, OutgoingPhoto upload, bool initial)
+    {
+        if (upload == null || !row.Mine || !row.AllowsStill || row.Sending != "messageSendingStatePending" ||
+            (string)content?["@type"] != "messagePhoto" || (bool?)content["has_spoiler"] == true ||
+            (bool?)content["is_secret"] == true) return null;
+
+        JsonNode file = null;
+        int best = 0;
+        bool ambiguous = false;
+        if (content["photo"]?["sizes"] is JsonArray sizes)
+        {
+            foreach (var size in sizes)
+            {
+                var candidate = size?["photo"];
+                string type = (string)size?["type"];
+                if (type == "t" || (int?)candidate?["id"] is not > 0) continue;
+                // TDLib PhotoSize.cpp uses 'i' for local input and can reuse a remote size type.
+                int rank = type == "i" ? 3 :
+                    (int?)size["width"] == upload.Width && (int?)size["height"] == upload.Height ? 2 : 1;
+                if (rank < best) continue;
+                if (rank == best)
+                {
+                    if ((int)candidate["id"] != (int)file["id"]) ambiguous = true;
+                    continue;
+                }
+                best = rank;
+                ambiguous = false;
+                file = candidate;
+            }
+        }
+        if (ambiguous) return null;
+        if (file == null) return initial ? upload : null;
+        int id = (int)file["id"];
+        if (!initial && upload.FileId != id) return null;
+        return WithTransferredBytes(upload with { FileId = id }, Transfer.Read(file));
+    }
+
+    private readonly record struct Transfer(long Total, long Bytes, bool Complete)
+    {
+        public static Transfer Read(JsonNode file)
+        {
+            var remote = file["remote"];
+            return new Transfer((long?)file["size"] ?? 0, (long?)remote?["uploaded_size"] ?? 0,
+                (bool?)remote?["is_uploading_completed"] == true);
+        }
+    }
+
+    private static OutgoingPhoto WithTransferredBytes(OutgoingPhoto upload, Transfer transfer)
+    {
+        long total = transfer.Total > 0 ? transfer.Total : upload.Size;
+        if (total <= 0) return upload;
+        long bytes = transfer.Complete ? total : Math.Max(upload.Uploaded, transfer.Bytes);
+        bytes = Math.Clamp(bytes, 0, total);
+        return upload.Size == total && upload.Uploaded == bytes ? upload :
+            upload with { Size = total, Uploaded = bytes };
+    }
+
+    private MessageRow PendingPhoto()
+    {
+        foreach (var key in pending.Keys)
+            if (key.Chat == chat && history.TryGetValue(key.Message, out var row) && row.Upload != null)
+                return row;
+        return null;
+    }
+
+    private void UpdateUpload(JsonNode file)
+    {
+        if (chat == 0 || (pending.Count == 0 && sends.Count == 0) || (int?)file?["id"] is not int id || id <= 0) return;
+        if (SendingTo(chat) is { } request)
+        {
+            request.Observe(id, Transfer.Read(file));
+            return;
+        }
+        var row = PendingPhoto();
+        if (row?.Upload is not { } photo || photo.FileId != id) return;
+        var next = WithTransferredBytes(photo, Transfer.Read(file));
+        if (next == photo) return;
+        // History holds the preview as published. Live counters travel separately in ActiveUpload.
+        history[row.Id] = row with { Upload = next };
+        Dirty = true;
     }
 
     // Original files are never routed through the photo downloader.
@@ -727,6 +945,18 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     {
         string kind = (string)update["@type"];
         long request = (long?)update["@extra"] ?? 0;
+        if (kind == "updateSupergroupFullInfo" || slowRequests.ContainsKey(request))
+        {
+            bool response = slowRequests.Remove(request, out var group);
+            if (!response) group = (long?)update["supergroup_id"] ?? 0;
+            var info = response ? update : update["supergroup_full_info"];
+            if (group != 0 && info?["slow_mode_delay_expires_in"] is JsonNode delay)
+            {
+                slowUntil[group] = timeSource.GetUtcNow().ToUnixTimeSeconds() + (long)Math.Ceiling((double)delay);
+                Dirty = true;
+            }
+            return;
+        }
         if (calls.Apply(request, update)) Dirty = true;
         if (request < 0 && playbackDownloads.Remove(request, out var playback))
         {
@@ -749,9 +979,34 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 return;
             }
             var sent = ReadMessage(update, historyRow: true);
+            bool observed = outgoing.Earlier.TryGetValue(sent.Id, out var earlier);
+            if (earlier.Completed is bool completed)
+            {
+                if (outgoing.Photo != null) RememberFinishedPhoto(outgoing.Chat, sent.Id);
+                outgoing.Done(completed);
+                return;
+            }
+
             if (sent.Sending == "messageSendingStatePending")
-                pending[(outgoing.Chat, sent.Id)] = outgoing.Done;
-            else outgoing.Done(sent.Sending == "");
+            {
+                pending[(outgoing.Chat, sent.Id)] = (outgoing.Done, outgoing.Photo != null);
+                if (observed)
+                {
+                    if (outgoing.Chat != chat || earlier.Candidate == null ||
+                        !history.TryGetValue(sent.Id, out var existingRow)) return;
+                    var matched = TrackPhoto(sent, update["content"], earlier.Candidate, false);
+                    if (matched == null) return;
+                    sent = existingRow with { Upload = matched };
+                }
+                else if (outgoing.Photo != null)
+                    sent = sent with { Upload = TrackPhoto(sent, update["content"], outgoing.Photo, true) };
+                if (sent.Upload != null) sent = sent with { Upload = outgoing.Reconcile(sent.Upload) };
+            }
+            else
+            {
+                outgoing.Done(sent.Sending == "");
+                if (observed) return;
+            }
             if (outgoing.Chat == chat)
             {
                 history[sent.Id] = sent;
@@ -829,7 +1084,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 {
                     if ((long)row["chat_id"] != chat) continue;
                     long key = (long)row["id"];
-                    if (history.TryAdd(key, ReadMessage(row, historyRow: true))) historySnapshot = null;
+                    if (!IsLatePhoto(row, key) && history.TryAdd(key, ReadMessage(row, historyRow: true))) historySnapshot = null;
                     if (next == 0 || key < next) next = key;
                 }
                 // A live update can arrive before the first history page.
@@ -956,7 +1211,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     AllowsStills: type is "chatTypePrivate" or "chatTypeBasicGroup" or "chatTypeSupergroup",
                     Inbox: (long?)c["last_read_inbox_message_id"] ?? 0,
                     Wallpaper: ReadWallpaper(c["background"]),
-                    Attachments: ReadAttachmentPermissions(c["permissions"]));
+                    Attachments: ReadAttachmentPermissions(c["permissions"]),
+                    Supergroup: (long?)c["type"]?["supergroup_id"] ?? 0);
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
@@ -1010,6 +1266,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             case "updateChatReadOutbox" when current != null:
                 chats[id] = current with { Outbox = (long)update["last_read_outbox_message_id"] };
                 break;
+            case "updateFile":
+                UpdateUpload(update["file"]);
+                return;
             case "updateNewMessage" or "updateMessageSendSucceeded" or "updateMessageSendFailed":
                 var message = update["message"];
                 long destination = (long)message["chat_id"];
@@ -1019,24 +1278,50 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     activities.Remove(destination);
                     Dirty = true;
                 }
-                if ((long?)update["old_message_id"] is long temporary &&
-                    pending.Remove(((long)message["chat_id"], temporary), out var done))
-                    done(kind == "updateMessageSendSucceeded");
+                if ((long?)update["old_message_id"] is long temporary)
+                {
+                    bool succeeded = kind == "updateMessageSendSucceeded";
+                    if (pending.Remove((destination, temporary), out var done))
+                    {
+                        if (done.Photo) RememberFinishedPhoto(destination, temporary);
+                        done.Done(succeeded);
+                    }
+                    else InvalidateEarlyMessage(destination, temporary, succeeded);
+                }
                 if (chat == 0 || (long)message["chat_id"] != chat) return;
+                if (kind == "updateNewMessage" && IsLatePhoto(message, (long)message["id"])) return;
                 if ((long?)update["old_message_id"] is long old) history.Remove(old);
-                history[(long)message["id"]] = ReadMessage(message, historyRow: true);
+                var incoming = ReadMessage(message, historyRow: true);
+                if (kind == "updateNewMessage" && incoming.Sending == "messageSendingStatePending" &&
+                    SendingTo(destination) is { } sending)
+                {
+                    bool seen = sending.Earlier.TryGetValue(incoming.Id, out var previous);
+                    if (seen && previous.Candidate == null) return;
+                    var candidate = TrackPhoto(incoming, message["content"], seen ? previous.Candidate : sending.Photo, !seen);
+                    sending.Earlier[incoming.Id] = (null, candidate);
+                }
+                if (kind == "updateNewMessage" && history.TryGetValue(incoming.Id, out var prior) &&
+                    pending.TryGetValue((chat, incoming.Id), out var delivery) && delivery.Photo)
+                {
+                    if (prior.Upload == null && incoming.Sending == "messageSendingStatePending") return;
+                    incoming = incoming with { Upload = TrackPhoto(incoming, message["content"], prior.Upload, false) };
+                }
+                history[incoming.Id] = incoming;
                 historySnapshot = null;
                 break;
-            case "updateMessageEphemeralContent" when chat == id && update["ephemeral_content"] != null:
+            case "updateMessageEphemeralContent" when update["ephemeral_content"] != null:
                 long hiddenId = (long)update["message_id"];
+                InvalidateEarlyMessage(id, hiddenId);
+                if (chat != id) return;
                 if (history.TryGetValue(hiddenId, out var hidden))
                 {
-                    history[hiddenId] = hidden with { Media = null, Playback = null, Runs = null, AllowsStill = false };
+                    history[hiddenId] = hidden with { Media = null, Playback = null, Runs = null, AllowsStill = false, Upload = null };
                     historySnapshot = null;
                 }
                 break;
             case "updateMessageContent" when current != null:
                 long mid = (long)update["message_id"];
+                InvalidateEarlyMessage(id, mid);
                 if (current.Preview?.Id == mid) chats[id] = current with { Preview = WithContent(current.Preview, update["new_content"]) };
                 if (chat == id && history.TryGetValue(mid, out var existing))
                 {
@@ -1055,7 +1340,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             case "updateDeleteMessages" when current != null:
                 foreach (var deleted in update["message_ids"].AsArray())
                 {
-                    if (pending.Remove((id, (long)deleted), out var cancelled)) cancelled(false);
+                    if (pending.Remove((id, (long)deleted), out var cancelled))
+                    {
+                        if (cancelled.Photo) RememberFinishedPhoto(id, (long)deleted);
+                        cancelled.Done(false);
+                    }
+                    else InvalidateEarlyMessage(id, (long)deleted, false);
                     if (chat == id && history.Remove((long)deleted)) historySnapshot = null;
                     if (current.Preview?.Id == (long)deleted) chats[id] = current with { Preview = null };
                 }
@@ -1148,6 +1438,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             Activity = activity,
             Pinned = pins.Contains((folder, row.Id)),
             Muted = IsMuted(row),
+            Slow = Slow(row),
             Preview = row.Group ? WithAuthor(row.Preview) : row.Preview
         };
     }
@@ -1197,6 +1488,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         }
         return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, historySnapshot, contacts,
             resolvedContact, searchRequest == 0 ? query : "", results, calls.Snapshot(chats), users.GetValueOrDefault(self),
-            resolvedTicket);
+            resolvedTicket, PendingPhoto()?.Upload);
     }
 }

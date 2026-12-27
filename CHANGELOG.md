@@ -9,6 +9,12 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 - Scroll messages behind the floating chat header and multiline composer
   with a blurred background that fades toward the conversation.
+- Open the macOS attachment menu from the paperclip and navigate it
+  with the mouse or keyboard. Stage one photo, video, audio track or
+  document from the picker, clipboard or Explorer, then send it with
+  an optional caption or reply. Pasted screenshots use PNG.
+- Show the staged photo in its outgoing bubble while the matching
+  message is pending, including its optional caption.
 - Animate composer resizing, reply and attachment previews, and the switch
   between the microphone and Send. Restoring a draft skips the plane flight.
 - Animate search, tab selection, folder badges, conversation opening,
@@ -64,6 +70,10 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 - Use the selected Loom compiler for Debug hot reload so edited pages
   can use the same modifiers as the initial build.
+- Wrap local uploads in the media objects required by the pinned TDLib
+  for photos, videos, documents and audio.
+- Prevent a WinUI crash when opening the paperclip menu with animated
+  icons, including after switching to a shorter window.
 - Size video previews using the original video dimensions when available
   and show only the sender's caption below or above the preview.
 - Restore the six-point tail inset and use the Telegram macOS curve at

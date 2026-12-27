@@ -9,6 +9,31 @@ if (HistoryDate.Title(midnight, midnight.AddHours(12)) != "Сегодня" ||
 
 var requests = new Queue<JsonObject>();
 var clock = new TestClock();
+{
+    var sent = new List<JsonObject>();
+    var timer = new TestClock();
+    var group = new ChatStore(sent.Add, timer);
+    group.Apply(JsonNode.Parse("""
+        {"@type":"updateNewChat","chat":{"id":80,"type":{"@type":"chatTypeSupergroup","supergroup_id":22,"is_channel":false},
+         "permissions":{"can_send_photos":true},"title":"Group","unread_count":0,
+         "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}}
+        """).AsObject());
+    group.Start();
+    group.SelectChat(80);
+    var info = sent.Single(x => (string)x["@type"] == "getSupergroupFullInfo");
+    group.Apply(new JsonObject { ["@type"] = "supergroupFullInfo", ["@extra"] = info["@extra"].DeepClone(),
+        ["slow_mode_delay_expires_in"] = 2.5 });
+    Check(group.Snapshot().Chats.Single().Slow);
+    group.SendAttachment(80, "", 0, "photo", @"C:\fixture\photo.jpg", ok => Check(!ok));
+    Check(!sent.Any(x => (string)x["@type"] == "sendMessage"));
+    timer.Advance(3);
+    group.Tick();
+    Check(group.Dirty && !group.Snapshot().Chats.Single().Slow);
+    group.Apply(JsonNode.Parse("""
+        {"@type":"updateSupergroupFullInfo","supergroup_id":22,"supergroup_full_info":{"slow_mode_delay_expires_in":1}}
+        """).AsObject());
+    Check(group.Snapshot().Chats.Single().Slow);
+}
 var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
@@ -101,6 +126,256 @@ Check(result == true && store.Snapshot().History.Length == 101);
 store.SendText(100, "Retry", 0, ok => result = ok);
 store.Apply(new JsonObject { ["@type"] = "error", ["@extra"] = Take("sendMessage")["@extra"].DeepClone() });
 Check(result == false);
+void TestAttachment(string kind, string type, string mediaType, string caption = "Caption",
+    int width = 1280, int height = 720)
+{
+    result = null;
+    store.SendAttachment(100, caption, 99, kind, @"C:\fixture\sample", ok => result = ok, width, height);
+    var outgoing = Take("sendMessage");
+    var content = outgoing["input_message_content"];
+    Check((long)outgoing["reply_to"]["message_id"] == 99);
+    Check((string)content["@type"] == type && (string)content[kind]["@type"] == mediaType);
+    Check(content["width"] == null && content["height"] == null);
+    if ((kind == "photo" || kind == "video") && width > 0 && height > 0)
+        Check((int)content[kind]["width"] == width && (int)content[kind]["height"] == height);
+    else
+        Check(content[kind]["width"] == null && content[kind]["height"] == null);
+    var file = content[kind][kind];
+    Check((string)file["@type"] == "inputFileLocal" && (string)file["path"] == @"C:\fixture\sample");
+    Check((string)content["caption"]["text"] == caption);
+    store.SendAttachment(100, "", 0, kind, @"C:\fixture\sample", ok => Check(!ok));
+    Check(requests.Count == 0);
+    store.Apply(new JsonObject { ["@type"] = "error", ["@extra"] = outgoing["@extra"].DeepClone() });
+    Check(result == false);
+}
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto", "");
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto");
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto", width: 0);
+var upload = new OutgoingPhoto(7, 1280, 720, 4096);
+Check(upload.Progress == 0 && (upload with { Uploaded = 1024 }).Progress == 0.25);
+Check((upload with { Size = 0 }).Progress == 0 && (upload with { Uploaded = 5000 }).Progress == 1);
+long temporaryId = 200;
+foreach (string mode in new[] { "normal", "spoiler", "secret", "timer", "incoming" })
+{
+    result = null;
+    store.SendAttachment(100, "", 0, "photo", @"C:\fixture\photo.png", ok => result = ok,
+        upload.Width, upload.Height, upload);
+    var pendingPhoto = Message(temporaryId);
+    pendingPhoto["@extra"] = Take("sendMessage")["@extra"].DeepClone();
+    pendingPhoto["sending_state"] = new JsonObject { ["@type"] = "messageSendingStatePending" };
+    if (mode == "spoiler") pendingPhoto["content"]["has_spoiler"] = true;
+    if (mode == "secret") pendingPhoto["content"]["is_secret"] = true;
+    if (mode == "timer") pendingPhoto["auto_delete_in"] = 30.0;
+    if (mode == "incoming") pendingPhoto["is_outgoing"] = false;
+    store.Apply(pendingPhoto);
+    var stagedPhoto = store.Snapshot().History.Single(m => m.Id == temporaryId);
+    Check(result == null && stagedPhoto.Upload == (mode == "normal" ? upload : null));
+    store.Apply(new JsonObject
+    {
+        ["@type"] = "updateMessageSendSucceeded", ["message"] = Message(temporaryId + 1),
+        ["old_message_id"] = temporaryId
+    });
+    Check(result == true && store.Snapshot().History.All(m => m.Upload == null && m.Id != temporaryId));
+    temporaryId += 2;
+}
+foreach (string mode in new[] { "hide", "replace", "changedId", "spoiler", "finish", "delete", "ambiguous" })
+{
+    result = null;
+    store.SendAttachment(100, "Caption", 0, "photo", @"C:\fixture\photo.png", ok => result = ok,
+        upload.Width, upload.Height, upload);
+    var pendingPhoto = Message(temporaryId);
+    pendingPhoto["@extra"] = Take("sendMessage")["@extra"].DeepClone();
+    pendingPhoto["sending_state"] = new JsonObject { ["@type"] = "messageSendingStatePending" };
+    pendingPhoto["content"]["photo"] = JsonNode.Parse("""
+        {"sizes":[{"width":1280,"height":720,"photo":{"id":75,"size":2048,"remote":{"uploaded_size":512}}},
+                  {"width":80,"height":45,"photo":{"id":74,"size":100}}]}
+        """);
+    store.Apply(pendingPhoto);
+    OutgoingPhoto Current() => store.Snapshot().ActiveUpload;
+    var beforeTransfer = store.Snapshot();
+    Check(Current() is { FileId: 75, Size: 2048, Uploaded: 512, Progress: 0.25 });
+    Apply("""{"@type":"updateFile","file":{"id":74,"remote":{"uploaded_size":100}}}""");
+    Check(!store.Dirty);
+    Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":1536}}}""");
+    Check(store.Dirty && Current() is { Uploaded: 1536, Progress: 0.75 });
+    Check(ReferenceEquals(beforeTransfer.History, store.Snapshot().History));
+    Check(beforeTransfer.ActiveUpload.Uploaded == 512 && beforeTransfer.History.Single(m => m.Id == temporaryId).Upload.Uploaded == 512);
+    Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":1024}}}""");
+    Check(!store.Dirty);
+    pendingPhoto.Remove("@extra");
+    var originalPending = pendingPhoto.DeepClone();
+    void Repeat() => store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = pendingPhoto.DeepClone() });
+    Repeat();
+    Check(Current() is { Token: 7, Uploaded: 1536, Caption: "Caption" });
+    Check(Current().ToString() == nameof(OutgoingPhoto));
+    switch (mode)
+    {
+        case "hide":
+            store.Apply(new JsonObject { ["@type"] = "updateMessageEphemeralContent", ["chat_id"] = 100L,
+                ["message_id"] = temporaryId, ["ephemeral_content"] = new JsonObject() });
+            break;
+        case "replace":
+            store.Apply(new JsonObject { ["@type"] = "updateMessageContent", ["chat_id"] = 100L,
+                ["message_id"] = temporaryId, ["new_content"] = new JsonObject { ["@type"] = "messageExpiredPhoto" } });
+            break;
+        case "changedId":
+            pendingPhoto["content"]["photo"]["sizes"][0]["photo"]["id"] = 81;
+            Repeat();
+            break;
+        case "ambiguous":
+            pendingPhoto["content"]["photo"]["sizes"].AsArray().Add(JsonNode.Parse(
+                """{"width":1280,"height":720,"photo":{"id":81}}"""));
+            Repeat();
+            break;
+        case "spoiler":
+            pendingPhoto["content"]["has_spoiler"] = true;
+            Repeat();
+            break;
+        case "finish":
+            Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"is_uploading_completed":true}}}""");
+            Check(Current() is { Progress: 1 } && result == null);
+            break;
+        case "delete":
+            store.Apply(new JsonObject { ["@type"] = "updateDeleteMessages", ["chat_id"] = 100L,
+                ["message_ids"] = new JsonArray(temporaryId) });
+            break;
+    }
+    if (mode is not ("finish" or "delete"))
+    {
+        Check(Current() == null);
+        var invalidated = store.Snapshot().History;
+        store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = originalPending.DeepClone() });
+        Check(ReferenceEquals(invalidated, store.Snapshot().History));
+        Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":2048}}}""");
+        Check(!store.Dirty && Current() == null);
+    }
+    if (mode != "delete")
+        store.Apply(new JsonObject { ["@type"] = mode == "finish" ? "updateMessageSendSucceeded" : "updateMessageSendFailed",
+            ["message"] = Message(temporaryId + 1), ["old_message_id"] = temporaryId });
+    Check(result == (mode == "finish") && store.Snapshot().History.All(m => m.Upload == null && m.Id != temporaryId));
+    var finished = store.Snapshot().History;
+    store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = originalPending });
+    Check(ReferenceEquals(finished, store.Snapshot().History));
+    Check(Current() == null);
+    temporaryId += 2;
+}
+foreach (var (sizes, expected) in new (string, int?)[]
+{
+    ("""[{"type":"t","width":1500,"height":1200,"photo":{"id":71}},{"type":"i","photo":{"id":72}}]""", 72),
+    ("""[{"type":"i","photo":{"id":72}},{"type":"x","width":1280,"height":720,"photo":{"id":73}}]""", 72),
+    ("""[{"type":"x","width":1280,"height":720,"photo":{"id":73}},{"type":"y","width":1600,"height":900,"photo":{"id":74}}]""", 73),
+    ("""[{"type":"i","photo":{"id":72}},{"type":"i","photo":{"id":75}}]""", null),
+    ("""[{"type":"t","width":80,"height":45,"photo":{"id":71}}]""", 0)
+})
+{
+    store.SendAttachment(100, "", 0, "photo", @"C:\fixture\photo.png", ok => Check(!ok), upload.Width, upload.Height, upload);
+    var pending = Message(temporaryId);
+    pending["@extra"] = Take("sendMessage")["@extra"].DeepClone();
+    pending["sending_state"] = new JsonObject { ["@type"] = "messageSendingStatePending" };
+    pending["content"]["photo"] = new JsonObject { ["sizes"] = JsonNode.Parse(sizes) };
+    store.Apply(pending);
+    Check(store.Snapshot().ActiveUpload?.FileId == expected);
+    store.Apply(new JsonObject { ["@type"] = "updateDeleteMessages", ["chat_id"] = 100L,
+        ["message_ids"] = new JsonArray(temporaryId) });
+    Check(store.Snapshot().ActiveUpload == null);
+    temporaryId += 2;
+}
+foreach (string mode in new[] { "hide", "replace", "delete", "success", "failure", "otherChat", "otherId", "spoiler",
+    "differentFile", "sameFile", "fileFirst", "fileAfterMessage", "fileComplete", "unrelatedFile", "overflow", "retained" })
+{
+    result = null;
+    int calls = 0;
+    store.SendAttachment(100, "Caption", 0, "photo", @"C:\fixture\photo.png", ok => { calls++; result = ok; },
+        upload.Width, upload.Height, upload);
+    var pendingPhoto = Message(temporaryId);
+    pendingPhoto["sending_state"] = new JsonObject { ["@type"] = "messageSendingStatePending" };
+    pendingPhoto["content"]["photo"] = JsonNode.Parse("""
+        {"sizes":[{"width":1280,"height":720,"photo":{"id":75,"size":2048,"remote":{"uploaded_size":512}}}]}
+        """);
+    var early = pendingPhoto.DeepClone();
+    if (mode == "spoiler") early["content"]["has_spoiler"] = true;
+    if (mode == "differentFile") early["content"]["photo"]["sizes"][0]["photo"]["id"] = 81;
+    if (mode == "sameFile") early["content"]["photo"]["sizes"][0]["photo"]["remote"]["uploaded_size"] = 1024L;
+    if (mode is "fileFirst" or "retained")
+        Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":1536}}}""");
+    if (mode is "overflow" or "retained")
+    {
+        for (int fileId = 100; fileId < 140; fileId++)
+            store.Apply(new JsonObject { ["@type"] = "updateFile", ["file"] = new JsonObject {
+                ["id"] = fileId, ["remote"] = new JsonObject { ["uploaded_size"] = 2048L } } });
+        Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":1800}}}""");
+    }
+    store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = early });
+    Check(store.Snapshot().History.Single(m => m.Id == temporaryId).Upload == null);
+    if (mode is "fileAfterMessage" or "hide" or "differentFile")
+        Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":1536}}}""");
+    if (mode == "fileComplete")
+        Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"is_uploading_completed":true}}}""");
+    if (mode == "unrelatedFile")
+        Apply("""{"@type":"updateFile","file":{"id":74,"remote":{"uploaded_size":1600}}}""");
+    Apply("""{"@type":"updateFile","file":{"id":75,"remote":{"uploaded_size":100}}}""");
+    Check(!store.Dirty && store.Snapshot().ActiveUpload == null);
+    switch (mode)
+    {
+        case "hide" or "otherChat" or "otherId":
+            store.Apply(new JsonObject { ["@type"] = "updateMessageEphemeralContent",
+                ["chat_id"] = mode == "otherChat" ? 101L : 100L,
+                ["message_id"] = mode == "otherId" ? temporaryId + 10 : temporaryId,
+                ["ephemeral_content"] = new JsonObject() });
+            break;
+        case "replace":
+            store.Apply(new JsonObject { ["@type"] = "updateMessageContent", ["chat_id"] = 100L,
+                ["message_id"] = temporaryId, ["new_content"] = new JsonObject { ["@type"] = "messageExpiredPhoto" } });
+            break;
+        case "delete":
+            store.Apply(new JsonObject { ["@type"] = "updateDeleteMessages", ["chat_id"] = 100L,
+                ["message_ids"] = new JsonArray(temporaryId) });
+            break;
+        case "success" or "failure":
+            store.Apply(new JsonObject { ["@type"] = mode == "success" ? "updateMessageSendSucceeded" : "updateMessageSendFailed",
+                ["message"] = Message(temporaryId + 1), ["old_message_id"] = temporaryId });
+            break;
+    }
+    Check(calls == 0);
+    pendingPhoto["@extra"] = Take("sendMessage")["@extra"].DeepClone();
+    store.Apply(pendingPhoto);
+    var row = store.Snapshot().History.SingleOrDefault(m => m.Id == temporaryId);
+    if (mode is "delete" or "success" or "failure")
+    {
+        Check(calls == 1 && result == (mode == "success") && row == null);
+        pendingPhoto.Remove("@extra");
+        store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = pendingPhoto });
+        Check(store.Snapshot().History.All(m => m.Id != temporaryId) && calls == 1);
+    }
+    else
+    {
+        Check(calls == 0 && row != null);
+        if (mode is "otherChat" or "otherId" or "sameFile" or "fileFirst" or "fileAfterMessage" or "fileComplete" or "unrelatedFile" or "overflow" or "retained")
+        {
+            long expected = mode switch
+            {
+                "fileFirst" or "fileAfterMessage" => 1536,
+                "sameFile" => 1024,
+                "fileComplete" => 2048,
+                "retained" => 1800,
+                _ => 512
+            };
+            Check(row.Upload is { Token: 7, FileId: 75 } && row.Upload.Uploaded == expected);
+        }
+        else
+            Check(row.Upload == null && (mode == "differentFile" ? row.Media?.File == 81 : row.Media == null));
+        if (mode == "hide") Check(!row.AllowsStill);
+        store.Apply(new JsonObject { ["@type"] = "updateMessageSendFailed", ["message"] = Message(temporaryId + 1),
+            ["old_message_id"] = temporaryId });
+        Check(calls == 1 && result == false);
+    }
+    temporaryId += 2;
+}
+store.SendAttachment(101, "", 0, "photo", @"C:\fixture\sample", ok => Check(!ok));
+store.SendAttachment(100, "", 0, "document", @"C:\fixture\sample", ok => Check(!ok));
+store.SendAttachment(100, "", 0, "photo", "relative", ok => Check(!ok));
+store.SendAttachment(100, new string('a', 1025), 0, "photo", @"C:\fixture\sample", ok => Check(!ok));
+Check(requests.Count == 0);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateChatPermissions","chat_id":100,"permissions":{
         "can_send_basic_messages":false,"can_send_videos":true,"can_send_documents":true}}
@@ -108,8 +383,12 @@ store.Apply(JsonNode.Parse("""
 Check(store.Snapshot().Chats.Single().Attachments is
     { Photos: false, Videos: true, Documents: true, Audio: false, Any: true });
 store.SendText(100, "Blocked", 0, ok => Check(!ok));
+TestAttachment("video", "inputMessageVideo", "inputVideo");
+TestAttachment("video", "inputMessageVideo", "inputVideo", height: 0);
+TestAttachment("document", "inputMessageDocument", "inputDocument");
 Check(requests.Count == 0);
 Apply("""{"@type":"updateChatPermissions","chat_id":100,"permissions":{"can_send_audios":true}}""");
+TestAttachment("audio", "inputMessageAudio", "inputAudio");
 Check(store.Snapshot().Chats.Single().Attachments is
     { Photos: false, Videos: false, Documents: false, Audio: true, Any: true });
 void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
@@ -255,7 +534,7 @@ static void CheckLongHistory()
     var queue = new Queue<JsonObject>();
     var store = new ChatStore(queue.Enqueue);
     void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
-    Apply("""{"@type":"updateNewChat","chat":{"id":-5,"type":{"@type":"chatTypeBasicGroup"},"title":"Group","unread_count":0,"positions":[{"list":{"@type":"chatListMain"},"order":"77"}]}}""");
+    Apply("""{"@type":"updateNewChat","chat":{"id":-5,"type":{"@type":"chatTypeBasicGroup"},"permissions":{"can_send_photos":true},"title":"Group","unread_count":0,"positions":[{"list":{"@type":"chatListMain"},"order":"77"}]}}""");
     Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Original"}}""");
     store.Start();
     store.SelectChat(-5);
@@ -289,6 +568,37 @@ static void CheckLongHistory()
     }
     var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
     Console.WriteLine($"20 presence updates over {count} messages: {bytes} allocated bytes.");
+    var photo = new OutgoingPhoto(9, 800, 600, 2048);
+    store.SendAttachment(-5, "", 0, "photo", @"C:\fixture\pending.png", _ => { }, photo.Width, photo.Height, photo);
+    var pending = Message(count + 1);
+    pending["chat_id"] = -5L;
+    pending["@extra"] = queue.Dequeue()["@extra"].DeepClone();
+    pending["sending_state"] = new JsonObject { ["@type"] = "messageSendingStatePending" };
+    pending["content"]["photo"] = JsonNode.Parse("""{"sizes":[{"width":800,"height":600,"photo":{"id":78}}]}""");
+    store.Apply(pending);
+    var initial = store.Snapshot();
+    Check(initial.History.Length == count + 1 && initial.ActiveUpload is { Uploaded: 0 });
+    start = GC.GetAllocatedBytesForCurrentThread();
+    for (long n = 1; n <= 20; n++)
+    {
+        store.Apply(new JsonObject { ["@type"] = "updateFile", ["file"] = new JsonObject
+            { ["id"] = 78, ["remote"] = new JsonObject { ["uploaded_size"] = n * 100 } } });
+        var current = store.Snapshot();
+        Check(ReferenceEquals(current.History, initial.History) && current.ActiveUpload.Uploaded == n * 100);
+    }
+    bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+    Console.WriteLine($"20 upload updates over {count + 1} messages: {bytes} allocated bytes.");
+    Check(initial.ActiveUpload.Uploaded == 0 && initial.History[^1].Upload.Uploaded == 0);
+    store.Older(-5, 1);
+    var stale = queue.Dequeue();
+    Check((string)stale["@type"] == "getChatHistory");
+    Apply("""{"@type":"updateDeleteMessages","chat_id":-5,"message_ids":[2081],"is_permanent":true}""");
+    Check(store.Snapshot().ActiveUpload == null);
+    var afterDelete = store.Snapshot().History;
+    pending.Remove("@extra");
+    store.Apply(new JsonObject { ["@type"] = "messages", ["@extra"] = stale["@extra"].DeepClone(),
+        ["messages"] = new JsonArray(pending.DeepClone()) });
+    Check(ReferenceEquals(store.Snapshot().History, afterDelete) && afterDelete.Length == count);
     Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Updated"}}""");
     Check(store.Snapshot().History[0].Author == "Updated" && first[0].Author == "Original");
     Apply("""{"@type":"updateDeleteMessages","chat_id":-5,"message_ids":[1],"is_permanent":true}""");

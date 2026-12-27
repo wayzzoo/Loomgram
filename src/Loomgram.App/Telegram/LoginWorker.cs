@@ -27,6 +27,8 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
     public void Viewed(long id, long last) => commands.Enqueue(store => store.Viewed(id, last));
     public void SendText(long id, string body, long reply, Action<bool> done) =>
         commands.Enqueue(store => store.SendText(id, body, reply, done));
+    public void SendAttachment(long id, string body, long reply, string kind, string path, int width, int height, Action<bool> done, OutgoingPhoto upload = null) =>
+        commands.Enqueue(store => store.SendAttachment(id, body, reply, kind, path, done, width, height, upload));
     public void DownloadPhoto(int file, Action<string> done) =>
         commands.Enqueue(store => store.DownloadPhoto(file, done));
 

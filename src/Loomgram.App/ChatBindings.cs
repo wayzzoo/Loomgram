@@ -172,6 +172,7 @@ internal static class ChatBindings
             ("canSendDocuments", row.Attachments.Documents),
             ("canSendAudio", row.Attachments.Audio),
             ("canSendAttachments", row.Attachments.Any),
+            ("slow", row.Slow), ("supportsComposer", row.SupportsText),
             ("photo", (long)row.Photo), ("unread", (long)row.Unread), ("messages", LoomArgument.List(preview)));
     }
 
@@ -194,6 +195,26 @@ internal static class ChatBindings
             rows.Clear();
             order.Clear();
             if (text != null) text.Text = "";
+        }
+
+        internal LoomArgument MeasureMenuTitle(LoomArguments args)
+        {
+            if (args.Count != 1)
+                return default;
+
+            string title = args[0].ToText() ?? "";
+
+            if (string.IsNullOrEmpty(title))
+                return 0L;
+
+            try
+            {
+                return MeasureText(title, 14, false);
+            }
+            catch (Exception)
+            {
+                return default;
+            }
         }
 
         internal LoomArgument MeasureComposer(LoomArguments args)
@@ -516,6 +537,10 @@ internal static class ChatBindings
         ("day", day), ("dayWidth", width), ("dayHeight", height),
         ("id", message.Id), ("text", message.Media?.Caption ?? message.Text), ("at", message.Time.ToString("HH:mm", CultureInfo.InvariantCulture)),
         ("preview", message.Text), ("reply", message.Reply), ("sending", message.Sending),
+        ("uploadToken", message.Upload?.Token ?? 0L),
+        ("uploadCaption", message.Upload?.Caption ?? ""),
+        ("uploadWidth", (long)(message.Upload?.Width ?? 0)),
+        ("uploadHeight", (long)(message.Upload?.Height ?? 0)),
         ("still", (long)(message.Media?.File ?? 0)), ("above", message.Media?.Above ?? false),
         ("mw", (long)(message.Media?.Width ?? 0)), ("mh", (long)(message.Media?.Height ?? 0)),
         ("mine", message.Mine), ("sender", message.Sender), ("author", message.Author));

@@ -11,7 +11,110 @@ The presenter, compiler and chat document matched their inputs. The renderer
 patch passed strict application checks. Live attachment handling remains
 outside this merge; the integrated client was not launched.
 
+## Attachments
+
+- Integrated the macOS paperclip menu with the measured header, multiline
+  composer, history insets and fading backdrops. Retained the header and
+  menu title measurements. A pending photo uses the submitted caption,
+  tracks the matching file separately from the history array and drops the
+  preview on content or privacy changes. The synthetic store suite passed,
+  including early and late events. Twenty upload updates over 2,081 rows
+  allocated 65,120 bytes. All 15 chat tests passed, including menu opening
+  from the attachment action. Debug x64 built with five PRI249 warnings
+  and matching compiler, presenter and chat document hashes. The native
+  `--attachment-check` passed in normal and compact modes. It opens the
+  menu programmatically; live clicks and transfers remain unverified here.
+
+- The pending photo runtime regression checks a 320 × 160 DIP history
+  image separately from the 64 DIP composer tile, caption handling,
+  mismatched tokens, incoming and non-pending rows, invalid dimensions
+  and both remote image keys. The first test only inspected framed
+  items and missed the nested image; walking the full tree resolved it.
+  Store tests, native attachment check and Debug x64 build passed
+  (five PRI249 warnings, matching page and presenter hashes).
+  Native photo appearance remains unverified. The preview still depends
+  on the staged thumbnail and draft. Content replacement and ephemeral
+  updates must invalidate unsafe upload metadata before further rollout.
+
 ## Composer — 2026-12-26
+
+- Pending outgoing photos now carry an upload token, dimensions and
+  byte counts from the matching send request. Synthetic store tests
+  checked progress bounds, acknowledgement cleanup and exclusion of
+  incoming, spoiler, secret and auto-delete photos. All 15 runtime tests
+  and the native menu check passed. Debug x64 built with five existing
+  PRI249 warnings; page and presenter hashes matched. Rendering the
+  pending thumbnail and tracking uploaded bytes remain pending.
+
+- Photo and video dimensions now reach the nested TDLib media objects.
+  ChatStore tests checked both dimensions, omitted incomplete pairs and
+  excluded audio and documents. All 15 runtime checks and the native
+  attachment check passed. Debug x64 built with five existing PRI249
+  warnings. Page and presenter hashes matched; restarted via the shortcut.
+  Pending history rows still need a link to the local thumbnail.
+
+- Owner confirmed screenshot delivery. A new menu width assertion
+  reproduced a 900 DIP panel in a 900 DIP viewport. Constraining the
+  parent ZStack restored the 100 DIP minimum in the synthetic test.
+  Staged files now retain size and photo/video dimensions. These values
+  are not yet forwarded to TDLib. Pending photos can still show a text
+  placeholder. All 15 runtime checks and the native attachment check
+  passed. Debug x64 built with five existing PRI249 warnings; page and
+  presenter hashes matched. Actual localized width needs visual review.
+
+- A pasted screenshot reached staging but failed to send. The previous
+  tests mirrored an incorrect flat file payload. Checked `td-revision.txt`
+  and `td_api.tl` at `efc8bd090f5e26358dab9019714202c79ce5723e`: the
+  message requires a typed media object containing the local file.
+  Corrected all four payloads. ChatStore tests now verify both levels,
+  including a photo with no caption. All 15 composer checks passed.
+  `td_execute` cannot validate asynchronous delivery. Debug x64 built
+  with five existing PRI249 warnings; page, presenter and TDLib revision
+  matched. Actual delivery still needs an owner check.
+
+- Reproduced the reported paperclip crash under WinUI with synthetic
+  ChatPhotos and the actual menu icons. XAML reported `0x80070005` from
+  `GetElementVisual` while `TransformMatrix` was in use. A stationary
+  ScrollView still failed when switching from full to compact mode.
+  Removed the menu scroll lane, retaining spring entry at natural size
+  and using a clipped offset for wheel and arrow navigation on overflow.
+  Debug `--attachment-check` opens both modes offscreen without TDLib.
+  Three consecutive native runs and 15 runtime checks passed. The native
+  test sets the open state; the runtime test taps the paperclip. Final
+  Debug build had no warnings or errors. Real pointer input and visual
+  comparison on the owner's desktop remain unverified.
+
+- Mounted the original attachment Menu with WinUI title measurement,
+  Russian strings, pointer hover, spring entry, keyboard selection and
+  scrolling. The height fix below is now in the page. All seven geometry
+  cases and eleven opening checks passed. The full page test exercised
+  panel coordinates, hover, click, selection wrapping, dismissal, stale
+  picker rejection, removal, explicit send and retry. A deactivation
+  test caught that setting a slot does not trigger a source change;
+  WinUI now sends a close action. All 15 chat/composer checks passed.
+- Added single-file picker, camera, paste and Explorer drop handling.
+  Only an opaque token, name, kind and thumbnail key enter Loom. The host
+  keeps the path, rechecks the target and retains a failed upload for
+  retry while that chat is selected. Changing chats discards staging.
+  Clipboard PNGs are temporary; interruption during upload can leave a
+  temporary file. Captions are capped at 1024 UTF-16 units. No albums.
+  Synthetic ChatStore checks passed for four input types, captions, replies,
+  permission changes, concurrent sends and supergroup slow-mode expiry.
+- Resolved a DispatcherQueue ambiguity and bounded the attachment menu
+  loops. Final incremental Debug x64 build: zero warnings and errors.
+  Page, standard presenter and four TGS hashes matched; restarted via
+  `artifacts/Loomgram.lnk`. Real picker, camera, clipboard, drag/drop,
+  native keyboard routing, theme and overlay fidelity and Telegram delivery
+  still require owner verification. No account data was inspected.
+
+- Registered WinUI title measurement for attachment rows. All 14 chat
+  and composer checks passed, including menu dismissal on chat, archive
+  and shortcut navigation. Debug x64 built with five existing PRI249
+  warnings; hashes matched and the restarted client responded.
+  Synthetic title widths exposed a 24 DIP overflow at 400 × 130 with
+  a 32 DIP caption. A temporary version limiting height to the larger
+  available side passed seven geometry cases. The fix is pending in
+  the page. Native title widths and popup presentation remain unverified.
 
 - `openAttachmentMenu` resets selection and checks chat, composer, pending
   send, button geometry and available rows. The original width comparison

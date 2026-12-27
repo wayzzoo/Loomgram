@@ -95,9 +95,25 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         })) bitmap.Dispose();
     }
 
+    private SKBitmap staged;
+    private long stagedToken;
+    internal void SetStaged(long token, SKBitmap bitmap)
+    {
+        staged?.Dispose();
+        staged = bitmap;
+        stagedToken = token;
+    }
+
     public unsafe bool TryImage(ReadOnlySpan<byte> name, out LoomPixels pixels)
     {
         pixels = default;
+        if (!closed && queue.HasThreadAccess && staged != null && name.StartsWith("stage:"u8) &&
+            Utf8Parser.TryParse(name[6..], out long token, out int bytes) && bytes == name.Length - 6 && token == stagedToken)
+        {
+            pixels = new LoomPixels { Pixels = (void*)staged.GetPixels(), Width = (uint)staged.Width,
+                Height = (uint)staged.Height, Stride = (uint)staged.RowBytes };
+            return true;
+        }
         if (!closed && queue.HasThreadAccess && name.StartsWith("wallpaper:"u8) &&
             Utf8Parser.TryParse(name[10..], out long ticket, out int length) && length == name.Length - 10 &&
             ticket == revision && wallpaper != null)
@@ -311,6 +327,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     public void Dispose()
     {
         closed = true;
+        SetStaged(0, null);
         foreach (var icon in menuIcons.Values) icon.Dispose();
         menuIcons.Clear();
         PlaybackChanged = null;

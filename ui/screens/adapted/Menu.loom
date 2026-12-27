@@ -18,21 +18,25 @@ component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5
     VStack(spacing: 0) {
         let hasIcon = any(items, x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
         if !hasIcon {
-            for i in range(0, count(items)) key i {
+            for i in slice(range(0, count(items)), 0, 4) key i {
                 if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: false, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
             }
         } else {
             let seps = filter(range(count(items)), j => items[j].separator == true)
             if count(seps) == 0 {
-                for i in range(0, count(items)) key i {
+                for i in slice(range(0, count(items)), 0, 4) key i {
                     MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: true, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
+                        .onHover {
+                            if hovering { hovered = i }
+                            else if hovered == i { hovered = -1 }
+                        }
                 }
             } else {
                 let starts = [0] + map(seps, s => s + 1)
                 let ends = seps + [count(items)]
-                for b in range(0, count(starts)) key b {
+                for b in slice(range(0, count(starts)), 0, 5) key b {
                     let blockLit = any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-                    for i in range(starts[b], ends[b]) key i {
+                    for i in slice(range(starts[b], ends[b]), 0, 4) key i {
                         MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: blockLit, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
                     }
                     if b < count(seps) { MenuSeparator(color: separator) }

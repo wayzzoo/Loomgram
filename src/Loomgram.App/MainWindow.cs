@@ -49,6 +49,7 @@ internal sealed partial class MainWindow : Window
         Closed += OnClosed;
         ApplyTheme(root, null);
         page.RegisterLibraries();
+        if (worker != null) RegisterAttachmentInput();
         presenter.Open(page);
         AddShortcut(Windows.System.VirtualKey.F, "find");
         AddShortcut(Windows.System.VirtualKey.Number1, "contacts");
@@ -260,6 +261,7 @@ internal sealed partial class MainWindow : Window
             : Color.FromArgb(255, 255, 255, 255));
         presenter.Theme(dark,
             [new("text", dark ? 0xfff1f5f9u : 0xff19232du),
+             new("grayIcon", dark ? 0xffa6b0bau : 0xff78848fu),
              new("accent", dark ? 0xff61b6f9u : 0xff087bc1u)],
             [new("body", "Open Sans, Segoe UI", 14),
              new("message", "Inter, Open Sans, Segoe UI", 12, 400),
@@ -285,7 +287,7 @@ internal sealed partial class MainWindow : Window
     }
 }
 
-internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, LoginWorker worker, ILoomContents photos) : LoomView
+internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFile, LoginWorker worker, ILoomContents photos) : LoomView
 {
 #if DEBUG
     protected override LoomPage Page { get; } = LoomPage.Load(photos is HistoryPreview ? "history-preview.loomp" : "chats.loomp");
@@ -299,13 +301,30 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
 
     private readonly HistoryRowProvider historyRows = new();
 
+    private static string LocalizeMenu(string key, long? count)
+    {
+        return key switch
+        {
+            "InputAttach.Popover.PhotoOrVideo" => "Фото или видео",
+            "InputAttach.Popover.Photo" => "Фото",
+            "InputAttach.Popover.Video" => "Видео",
+            "InputAttach.Popover.File" => "Файл",
+            "InputAttach.Popover.Picture" => "Сделать фото",
+            "InputAttach.Audio" => "Музыка",
+            "InputAttach.Popover.Music" => "Музыка",
+            _ => key
+        };
+    }
+
     internal void RegisterLibraries()
     {
+        LoomView.Localize = LocalizeMenu;
         Libraries = new LoomLibraries();
         Libraries.Implement("history.measure", measurements.Measure);
         Libraries.Implement("history.measureTranscript", measurements.MeasureTranscript);
         Libraries.Implement("history.measureComposer", measurements.MeasureComposer);
         Libraries.Implement("history.measureHeaderText", measurements.MeasureHeaderText);
+        Libraries.Implement("history.measureMenuTitle", measurements.MeasureMenuTitle);
         Libraries.Implement("macMotion.ease", MacMotion.Ease);
         Libraries.Implement("macMotion.springRemaining", MacMotion.SpringRemaining);
         Libraries.Implement("app.rowData", historyRows.RowData);
@@ -326,12 +345,20 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         if (Contents != null) Send("connected"u8, null, 0);
         Set("messaging"u8, worker != null);
         Set("hasTextFields"u8, true);
-        Set("canAttach"u8, Contents == null);
+        Set("canAttach"u8, Contents == null || worker != null);
     }
 
-    protected override void OnClosing() => (Contents as IDisposable)?.Dispose();
+    protected override void OnClosing()
+    {
+        ReleaseAttachment();
+        (Contents as IDisposable)?.Dispose();
+    }
 
-    public void Active(bool value) => Set("windowActive"u8, value);
+    public void Active(bool value)
+    {
+        Set("windowActive"u8, value);
+        if (!value && worker != null) MenuKey("close");
+    }
 
     public unsafe void Shortcut(string command)
     {
@@ -421,6 +448,13 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
             }
         }
         if (previous?.Chat != snapshot.Chat) measurements.Clear();
+        if (previous?.ActiveUpload != snapshot.ActiveUpload)
+        {
+            var transfer = snapshot.ActiveUpload is { } upload
+                ? LoomArgument.Record(("token", upload.Token), ("size", upload.Size), ("progress", upload.Progress))
+                : LoomArgument.None;
+            Set("activeUpload"u8, transfer.Write(Arena));
+        }
         bool sameHistory = !newDay && previous?.Chat == snapshot.Chat &&
             (ReferenceEquals(previous.History, snapshot.History) || previous.History.AsSpan().SequenceEqual(snapshot.History));
         previous = snapshot;
@@ -472,6 +506,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
 
     protected override unsafe void OnEvent(in LoomEvent e)
     {
+        if (worker != null && e.Kind == LoomEventKind.Named && AttachmentEvent(e)) return;
 #if DEBUG
         if (Contents is HistoryPreview music && previous?.Chat == 106 && e.Kind == LoomEventKind.Named &&
             e.Name.Is("chatAudio"u8) && e.ArgumentCount == 2 && e.Arguments[1].ToText() is "open" or "seek")

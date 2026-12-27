@@ -6,6 +6,9 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
 - 2026-12-26: `../adapted/Menu.loom` extracts `Menu`, `MenuSeparator` and
   the ordinary `MenuItemEntry` branch from LoomTelegram `Resources/prelude.loom`.
   The separator omits unsupported `hardEdges`. Special rows are excluded.
+  Windows binds hover on ordinary icon rows and places the menu inside
+  the chat viewport with a scrollable height limit. The attachment-only
+  adaptation bounds eager loops to four rows and five separator groups.
 - 2026-12-26: `../adapted/MenuRow.loom` contains `menuIconGap`, `MenuRow`,
   `MenuRowFrame` and `MenuBadge` from LoomTelegram `Resources/prelude.loom`.
   The pinned compiler lacks `playback`, `smoothFonts` and `pixelCenter`;
@@ -136,7 +139,10 @@ See the upstream [license](LICENSE). Changes by Loomgram, 2026-12-22:
   `../adapted/ComposerButtonGlyph.loom` uses that path and the circle,
   ellipses and mouth from `Icon_Entertainments.svg` for the shared picker
   control. `ChatInputStagedTile.loom` is unchanged from desktop-base.
-  The local filename preview omits thumbnails and the Mac context menu.
+  The single-file composer reuses the tile and the image branch of
+  `chat.input.staged.view.loom` with the desktop-base `ChatInputStagedThumb`
+  geometry. Windows supplies thumbnail pixels through `Image` and keeps
+  the existing filename fallback. The Mac context menu is unavailable.
 - `RoundedFill.loom` is unchanged from `skins/desktop-base/components`.
   The header and composer use it while glass is disabled.
 - `packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.folders.loom`:

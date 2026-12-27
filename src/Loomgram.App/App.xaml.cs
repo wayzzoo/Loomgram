@@ -12,6 +12,13 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         LoomPages.UseFonts("Fonts/OpenSans.ttc", "Fonts/Inter.ttf");
+#if DEBUG
+        if (System.Environment.GetCommandLineArgs() is [_, "--attachment-check"])
+        {
+            window = MainWindow.CheckMenu();
+            return;
+        }
+#endif
         window = System.Environment.GetCommandLineArgs() switch
         {
 #if DEBUG

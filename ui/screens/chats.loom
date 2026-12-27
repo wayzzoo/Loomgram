@@ -69,6 +69,9 @@ state attachmentGeometry = [:]
 state attachmentMenuOpen = false
 state attachmentHovered = -1
 state attachmentSelected = -1
+state staged = nil
+state activeUpload = nil
+state attachmentScroll = 0
 state requestedOldest = 0
 state jumpSource = 0
 state jumpTarget = 0
@@ -136,6 +139,25 @@ func wide() = viewport.width >= 680
 func sidebarWidth() = wide() ? 324 : viewport.width
 func sidebarInset() = 10
 
+func hasMessagePhoto(m) =
+    (m.still ?? 0) > 0 ||
+    (m.localPhoto ?? "") != ""
+
+func resolveOutgoingPhoto(m) =
+    !live || staged == nil || !m.mine || staged.kind != "photo" ||
+    (staged.thumb ?? "") == "" || (m.uploadToken ?? 0) <= 0 ||
+    m.uploadToken != staged.token || m.sending != "messageSendingStatePending" ||
+    (m.uploadWidth ?? 0) <= 0 || (m.uploadHeight ?? 0) <= 0
+        ? m
+        : [...m,
+            "kind": "photo",
+            "localPhoto": staged.thumb,
+            "uploadSize": activeUpload?.token == m.uploadToken ? activeUpload.size : 0,
+            "uploadProgress": activeUpload?.token == m.uploadToken ? activeUpload.progress : 0,
+            "mw": m.uploadWidth,
+            "mh": m.uploadHeight,
+            "text": m.uploadCaption ?? "",
+            "above": false]
 
 func photoSize(m) {
     let metrics = historyMetrics()
@@ -227,7 +249,7 @@ func messageLayout(m) {
     ], column, body, nil, 0)
 }
 func plainText(m) =
-    (m.still ?? 0) == 0 &&
+    !hasMessagePhoto(m) &&
     (m.reply ?? 0) == 0 &&
     (m.file ?? "") == "" &&
     m.spans == nil
@@ -290,7 +312,7 @@ func measuredListMessage(row, read) {
 
 func measuredMessage(row, read) {
     let plain = plainText(row)
-    let caption = (row.still ?? 0) > 0 &&
+    let caption = hasMessagePhoto(row) &&
         (row.text ?? "") != "" &&
         row.spans == nil
 
@@ -336,9 +358,10 @@ func composerEditorWidth() = max(1, historyWidth()
     -  3 * composerRowHeight()
     -  composerTextInset(composer())
     -  4)
-func fileName() = live ? "" : chats[selected].attachment ?? ""
+func fileName() = live ? (staged?.name ?? "") : chats[selected].attachment ?? ""
 func writable() = !live || (messaging && currentChat()?.writable == true)
-func canCompose() = hasTextFields && writable()
+func canCompose() = hasTextFields && (writable() || (messaging && currentChat()?.supportsComposer == true && currentChat()?.canSendAttachments == true))
+func slowAttachments() = currentChat()?.slow == true
 func excerpt(m) = m.preview ?? m.text ?? ""
 func historyMessage(row) = row != nil && row.r != nil
     ? app.rowData(row.k, row.r)
@@ -357,6 +380,7 @@ func remember() {
 }
 
 func restoreDraft(id) {
+    discardAttachment()
     arrivingMessage = nil
     readMotionFrom = nil
     jumpTarget = 0
@@ -411,6 +435,12 @@ func openOriginal(source, target) {
 }
 
 on historyWheel(x, y, delta) {
+    if attachmentMenuOpen {
+        let items = attachmentMenuItems(slowAttachments())
+        let overflow = max(0, attachmentMenuHeight(items) - attachmentMenuFrame(items).height)
+        attachmentScroll = clamp(attachmentScroll - delta * 0.6, 0, overflow)
+        return
+    }
     let f = folderGeometry
 
     if f.width > 0 && x >= f.rootX && x < f.rootX + f.width &&
@@ -430,6 +460,9 @@ on historyWheel(x, y, delta) {
 }
 
 on change(source) {
+    if attachmentMenuOpen && (mainTab != "chats" || !showChat() || !canCompose() || slowAttachments()) {
+        closeAttachmentMenu()
+    }
     if source != "historyTick" { return }
     if jumpTarget != 0 {
         if !showChat() || historyChat != selected || historyTick > jumpDeadline || quoted(jumpSource)?.reply != jumpTarget {
@@ -468,11 +501,77 @@ on change(source) {
     }
 }
 
-func closeAttachmentMenu()
-{
+func discardAttachment() {
+    if staged != nil {
+        emit("discardAttachment", staged.token)
+        staged = nil
+    }
+}
+
+on stageAttachment(chat, token, name, thumb, kind) {
+    if !live || !showChat() || mainTab != "chats" || chat != selected || chat != historyChat ||
+        !canCompose() || slowAttachments() || pendingTicket != 0 || staged != nil || !attachmentAllowed(kind) {
+        emit("discardAttachment", token)
+        return
+    }
+    closeAttachmentMenu()
+    staged = ["token": token, "name": name, "thumb": thumb, "kind": kind]
+    fileError = false
+    failedSend = false
+    ui.focus("draft")
+}
+
+func attachmentAllowed(kind) {
+    let rights = attachmentFacts()
+    return kind == "photo" ? rights.photos : kind == "video" ? rights.videos :
+        kind == "audio" ? rights.music : kind == "document" && rights.files
+}
+
+func closeAttachmentMenu() {
+    attachmentScroll = 0
     attachmentMenuOpen = false
     attachmentHovered = -1
     attachmentSelected = -1
+}
+
+
+func moveAttachmentSelection(delta, slow)
+{
+    let items = attachmentMenuItems(slow)
+    let total = count(items)
+
+    if !attachmentMenuOpen || total == 0 {
+        return
+    }
+
+    attachmentHovered = -1
+
+    if attachmentSelected < 0 {
+        attachmentSelected = delta > 0 ? 0 : total - 1
+    } else {
+        attachmentSelected = (attachmentSelected + delta + total) % total
+    }
+    let height = attachmentMenuFrame(items).height
+    let start = attachmentSelected * 28
+    attachmentScroll = max(0, min(start, max(attachmentScroll, start + 38 - height)))
+}
+
+on attachmentPick(index) {
+    if !attachmentMenuOpen { return }
+    let items = attachmentMenuItems(slowAttachments())
+    closeAttachmentMenu()
+    if index < 0 || index >= count(items) || !canCompose() || selected != historyChat ||
+        pendingTicket != 0 || staged != nil { return }
+    emit("chooseAttachment", selected, items[index].id)
+}
+
+on attachmentKey(key) {
+    if !attachmentMenuOpen { return }
+    if key == "up" { moveAttachmentSelection(-1, slowAttachments()) }
+    else if key == "down" { moveAttachmentSelection(1, slowAttachments()) }
+    else if key == "enter" && attachmentSelected >= 0 {
+        emit("menuPick", attachmentSelected)
+    } else { closeAttachmentMenu() }
 }
 
 func openAttachmentMenu(slow) {
@@ -501,6 +600,82 @@ func attachmentMenuItems(slow) {
         "title": item.title,
         "lottie": item.icon
     ])
+}
+func attachmentMenuHeight(items) {
+    let rowHeight = 26
+    let rowInset = 1
+    let menuPadding = 5
+
+    return count(items) * (rowHeight + rowInset * 2)
+        + menuPadding * 2
+}
+func attachmentMenuWidth(items) {
+    let iconWidth = 18
+    let iconGap = 6
+    let horizontalPadding = 28
+    let minimumWidth = 100
+
+    let widest = reduce(items, 0, (width, item) =>
+        max(width, history.measureMenuTitle(item.title) ?? 0)
+    )
+
+    return max(
+        minimumWidth,
+        widest + iconWidth + iconGap + horizontalPadding
+    )
+}
+
+func attachmentMenuFrame(items) {
+    let button = attachmentGeometry
+    let availableWidth = viewport.width
+    let availableHeight = viewport.height
+
+    let width = min(
+        attachmentMenuWidth(items),
+        max(0, availableWidth)
+    )
+
+    let naturalHeight = attachmentMenuHeight(items)
+
+    let buttonX = button.rootX ?? 0
+    let buttonY = button.rootY ?? 0
+    let buttonHeight = button.height ?? 0
+
+    let top = clamp(captionHeight, 0, availableHeight)
+    let below = buttonY + buttonHeight
+
+    let roomAbove = max(0, buttonY - top)
+    let roomBelow = max(0, availableHeight - below)
+
+    let useAbove = roomAbove >= naturalHeight ||
+        roomAbove >= roomBelow
+
+    let height = min(
+        naturalHeight,
+        useAbove ? roomAbove : roomBelow
+    )
+
+
+    let preferredY = useAbove ? buttonY - height : below
+
+    let x = clamp(
+        buttonX,
+        0,
+        max(0, availableWidth - width)
+    )
+
+    let y = clamp(
+        preferredY,
+        top,
+        max(top, availableHeight - height)
+    )
+
+    return [
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height
+    ]
 }
 func composerHasContent() = trim(draft) != "" || fileName() != ""
 func attachmentFacts() {
@@ -549,6 +724,7 @@ func folderTabs() = [
 ]
 
 func openChat(id) {
+    closeAttachmentMenu()
     fileError = false
     if live {
         if selected == id {
@@ -599,7 +775,9 @@ on directory(tabs, listId, rows, unread) {
         loadedFolder = listId
         remoteUnread = unread
         let previousRead = currentChat()?.outbox
+        let previousRights = attachmentFacts()
         chats = rows
+        if attachmentMenuOpen && (previousRights != attachmentFacts() || slowAttachments()) { closeAttachmentMenu() }
         if !reducedMotion && previousRead != nil && selected == historyChat && currentChat()?.outbox > previousRead {
             readMotionFrom = previousRead
             debounce("readMotion", 0.2) { readMotionFrom = nil }
@@ -682,7 +860,19 @@ on loadMore(id) {
 }
 
 func sendMessage() {
+    if attachmentMenuOpen { return }
     let body = trim(draft)
+    if live && staged != nil {
+        if !canCompose() || slowAttachments() || pendingTicket != 0 || selected != historyChat || !attachmentAllowed(staged.kind) {
+            failedSend = true
+            return
+        }
+        ticket = ticket + 1
+        pendingTicket = ticket
+        failedSend = false
+        emit("sendAttachment", selected, staged.token, body, replying, ticket)
+        return
+    }
     if live && writable() && body != "" && pendingTicket == 0 && selected == historyChat {
         ticket = ticket + 1
         pendingTicket = ticket
@@ -705,6 +895,7 @@ on sent(chat, number, success) {
         pendingTicket = 0
         failedSend = !success
         if success {
+            discardAttachment()
             localOverride = initialDraft != ""
             restoredSend = false
             draft = ""
@@ -730,6 +921,7 @@ on pickedFile(chat, filename) {
 }
 
 func openArchive() {
+    closeAttachmentMenu()
     if !live || archive || first(remoteFolders, f => f.listId == 0)?.hasArchive != true { return }
     if mainTab != "chats" {
         mainTab = "chats"
@@ -741,6 +933,7 @@ func openArchive() {
 }
 
 on shortcut(command) {
+    closeAttachmentMenu()
     jumpTarget = 0
     if command == "archive" {
         openArchive()
@@ -804,6 +997,7 @@ on key(name) {
     }
 }
 
+ZStack(alignment: .topLeading) {
 HStack(spacing: 0) {
     if wide() || !detail {
         ZStack(alignment: .bottom) {
@@ -940,7 +1134,8 @@ HStack(spacing: 0) {
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
                     for item, i in items key (item.id ?? i) {
-                        let row = historyMessage(item)
+                        let original = historyMessage(item)
+                        let row = resolveOutgoingPhoto(original)
                         let read = live ? row.id <= current.outbox : i + 1 < count(items)
                         let measured = live && row.list && plainText(row)
                             ? measuredListMessage(row, read)
@@ -948,7 +1143,9 @@ HStack(spacing: 0) {
                         let m = readMotionFrom != nil && !reducedMotion && read && row.mine && row.id > readMotionFrom
                             ? [...measured, "animateRead": true] : measured
                         let neighbors = bubbleNeighbors(items, i, historyMetrics().groupWindow)
-                        let photo = (m.still ?? 0) > 0 ? photoLayout(m) : nil
+                        let photo = hasMessagePhoto(m)
+                            ? photoLayout(m)
+                            : nil
                         let layout = canLayoutText(m) ? messageLayout(m) : nil
                         let checks = !live || m.sending == ""
                         let roundVideo = live && m.kind == "round" && (m.thumbnail ?? 0) > 0
@@ -1076,7 +1273,11 @@ HStack(spacing: 0) {
                                     let overlay = (m.above || m.text == "") && (m.stampWidth ?? 0) > 0
                                     let pill = ["x": photo.stamp.x - photo.media.x, "y": photo.stamp.y - photo.media.y,
                                         "w": photo.stamp.w, "h": photo.stamp.h, "r": photo.stamp.h / 2]
-                                    let image = (contains(readyStills, m.still) ? "ready:" : "still:") + str(m.still)
+                                    let image = (m.localPhoto ?? "") != ""
+                                        ? m.localPhoto
+                                        : (contains(readyStills, m.still)
+                                            ? "ready:"
+                                            : "still:") + str(m.still)
                                     MediaBubble (b: [
                                         "w": w,
                                         "h": h,
@@ -1221,12 +1422,19 @@ HStack(spacing: 0) {
                     }
                     if fileName() != "" {
                         HStack {
-                            ChatInputStagedTile(s: ["bg": surface()], id: "tile.file", width: 200) {
-                                Text(fileName()).lineLimit(2).frame(width: 148, height: 64).margin(leading: 12)
+                            let image = (staged?.thumb ?? "") != ""
+                            let tileWidth = image ? 64 : 200
+                            ChatInputStagedTile(s: ["bg": surface()], id: "tile.file", width: tileWidth) {
+                                if image {
+                                    Image(staged.thumb).frame(width: 64, height: 64).contentMode("fill").cornerRadius(12, curve: "continuous").clip()
+                                } else {
+                                    Text(fileName()).lineLimit(2).frame(width: 148, height: 64).margin(leading: 12)
+                                }
                                 Text("×").font(size: 18).textAlign(.center).frame(width: 20, height: 20)
-                                    .background("#0000008c").color("#fff").cornerRadius(10).margin(leading: 176, top: 4)
+                                    .background("#0000008c").color("#fff").cornerRadius(10).margin(leading: tileWidth - 24, top: 4)
+                                    .disabled(pendingTicket != 0)
                                     .accessibilityLabel("Убрать вложение").onTap {
-                                        chats[selected].attachment = ""
+                                        if live { discardAttachment() } else { chats[selected].attachment = "" }
                                         if !composerHasContent() { restoredSend = false }
                                     }.id("remove.file")
                             }
@@ -1234,23 +1442,24 @@ HStack(spacing: 0) {
                         }.padding(h: 12).fillWidth().transition(composerFade())
                             .animation(duration: composerMotion(), curve: "easeOut")
                     }
-                    if fileError { Text("Не удалось открыть выбор файла").padding(6).background(surface()).onTap { fileError = false } }
+                    if fileError { Text("Не удалось прикрепить файл. Выбери один доступный файл.").padding(6).background(surface()).onTap { fileError = false } }
                     if failedSend { Text("Не удалось отправить сообщение").padding(6).background(surface()).onTap { failedSend = false } }
                     HStack(alignment: .bottom, spacing: composerGap(composer(), 10)) {
                         RoundedFill(color: "#ffffff99|#202b3699", radius: composerFieldRadius(composer())) {
                             ComposerButtonGlyph(attach: true, ink: .text)
                         }.frame(width: 40, height: 40).backdrop(blur: 20, saturation: 1.8).accessibilityLabel("Прикрепить файл")
                             .animation(duration: composerMotion(), curve: "easeOut")
-                            .disabled(!canAttach).onTap {
+                            .disabled(!canAttach || (live && (staged != nil || pendingTicket != 0 ||
+                                selected != historyChat || slowAttachments() || currentChat()?.canSendAttachments != true))).onTap {
                                 fileError = false
-                                emit("pickFile", selected)
+                                if live { openAttachmentMenu(slowAttachments()) } else { emit("pickFile", selected) }
                             }.id("attach").geometry($attachmentGeometry)
                         RoundedFill(color: "#ffffff99|#202b3699", radius: composerFieldRadius(composer())) {
                             HStack(alignment: .bottom, spacing: 4) {
                                 TextField("Сообщение", text: $draft)
                                     .lineLimit(0)
                                     .onChange { if restoredSend && !composerHasContent() { restoredSend = false } }
-                                    .disabled(pendingTicket != 0)
+                                    .disabled(pendingTicket != 0 || (!writable() && staged == nil))
                                     .onTap { sendMessage() }
                                     .id("draft")
                                     .frame(width: composerEditorWidth())
@@ -1268,7 +1477,7 @@ HStack(spacing: 0) {
                         if composerHasContent() {
                             ChatInputSendBody(c: [:], s: sendState(), flight: reducedMotion || restoredSend ? nil : sendFlight(-4, 4, 0, "send").send,
                                 capsule: sendCapsule(["visible": true], sendState()), shown: true, pressed: false, idp: "composer.")
-                                .disabled(pendingTicket != 0)
+                                .disabled(pendingTicket != 0 || (staged != nil && (slowAttachments() || !attachmentAllowed(staged.kind))))
                                 .opacity(pendingTicket != 0 ? 0.55 : 1)
                                 .transition(sendTransition())
                                 .pressScale(reducedMotion ? 1 : 1.03)
@@ -1294,4 +1503,35 @@ HStack(spacing: 0) {
             }
         }.fillWidth().fillHeight()
     }
-}.fillWidth().fillHeight().background("#b2d8ca|#182f49").geometry($viewport)
+}.fillWidth().fillHeight().background("#b2d8ca|#182f49")
+if attachmentMenuOpen {
+    let items = attachmentMenuItems(slowAttachments())
+    let panel = attachmentMenuFrame(items)
+    Rect().fill(.clear).fillWidth().fillHeight().onTap { closeAttachmentMenu() }.id("attachment.dismiss")
+    let naturalHeight = attachmentMenuHeight(items)
+    if panel.height >= naturalHeight {
+        ZStack(alignment: .topLeading) {
+            Menu(
+                items: items,
+                selected: attachmentSelected,
+                hovered: $attachmentHovered
+            )
+        }.frame(width: panel.width, height: naturalHeight)
+            .background(surface())
+            .cornerRadius(12, curve:"continuous")
+            .clip()
+            .shadow(8)
+            .offset(x: panel.x, y: panel.y)
+            .id("attachment.menu")
+            .transition(reducedMotion ? "none" : "springGrow@0.42|fade/0.1/easeOut")
+    } else {
+        ZStack(alignment: .topLeading) {
+            Menu(items: items, selected: attachmentSelected, hovered: $attachmentHovered)
+                .frame(width: panel.width, height: naturalHeight)
+                .offset(y: -min(attachmentScroll, naturalHeight - panel.height))
+        }.frame(width: panel.width, height: panel.height)
+            .background(surface()).cornerRadius(12, curve: "continuous").clip().shadow(8)
+            .offset(x: panel.x, y: panel.y).id("attachment.menu")
+    }
+}
+}.fillWidth().fillHeight().geometry($viewport)

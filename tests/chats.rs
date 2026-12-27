@@ -131,8 +131,11 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     directory(&mut view, 0, main.clone());
     view.update(1.);
     assert!(!view.tap("chat-30"));
+    let menu = view.slot("attachmentMenuOpen").unwrap();
+    view.set(menu, Value::Bool(true));
     assert!(view.tap("archive"));
     view.update(2.);
+    assert_eq!(state(&view, "attachmentMenuOpen"), &Value::Bool(false));
     assert!(std::iter::from_fn(|| view.next_event()).any(|event| matches!(event,
         loom_page::view::Event::Named { name, args } if &*name == "openFolder" && args == [Value::Int(-2)])));
     directory(&mut view, -2, vec![row(30, false)]);
@@ -140,7 +143,9 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     view.update(3.);
     assert_eq!(state(&view, "loadedFolder"), &Value::Int(-2));
     assert!(!view.tap("chat-10"));
+    view.set(menu, Value::Bool(true));
     assert!(view.tap("chat-30"));
+    assert_eq!(state(&view, "attachmentMenuOpen"), &Value::Bool(false));
     assert!(view.tap("tabs.item.chats"));
     directory(&mut view, 0, main);
     view.update(4.);
@@ -153,6 +158,9 @@ fn archive_and_search_preserve_folder_order_and_keyboard_navigation() {
     assert!(view.send("searchResults", &[Value::string("Test"), Value::list(vec![Value::Int(20), Value::Int(30), Value::Int(10)])]));
     assert!(view.send("searchResults", &[Value::string("old"), Value::list(vec![])]));
     view.update(6.);
+    view.set(menu, Value::Bool(true));
+    assert!(view.send("shortcut", &[Value::string("latest")]));
+    assert_eq!(state(&view, "attachmentMenuOpen"), &Value::Bool(false));
     assert!(view.send("shortcut", &[Value::string("previousChat")]));
     view.update(7.);
     assert_eq!(state(&view, "selected"), &Value::Int(20));
@@ -568,6 +576,180 @@ fn bottom_tabs_preserve_navigation_and_drafts() {
     assert!(view.tap("chat-2"));
     view.update(7.);
     assert_eq!(state(&view, "draft"), &Value::string("draft"));
+}
+
+#[test]
+fn pending_photo_uses_only_the_matching_preview_in_history() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut v = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    v.set_theme(chat_theme());
+    v.resize(1100., 800., 1.);
+    v.update(0.);
+    assert!(v.send("connected", &[]));
+    for key in ["hasTextFields", "messaging", "canAttach", "windowActive", "detail"] {
+        v.set(v.slot(key).unwrap(), Value::Bool(true));
+    }
+    let chat = record(&[
+        ("id", Value::Int(123)), ("writable", Value::Bool(true)),
+        ("name", Value::string("Test")), ("canSendAttachments", Value::Bool(true)),
+        ("canSendPhotos", Value::Bool(true)),
+    ]);
+    v.set(v.slot("chats").unwrap(), Value::list(vec![chat]));
+    for key in ["selected", "historyChat"] { v.set(v.slot(key).unwrap(), Value::Int(123)); }
+    v.update(1.);
+    assert!(v.send("stageAttachment", &[Value::Int(123), Value::Int(7),
+        Value::string("test.png"), Value::string("stage:7"), Value::string("photo")]));
+    v.update(2.);
+    assert_ne!(state(&v, "staged"), &Value::Null);
+    let pending = "messageSendingStatePending";
+    for (i, (token, mine, sending, width, still, expected)) in [
+        (7, true, pending, 800, 0, "stage:7"),
+        (8, true, pending, 800, 0, ""),
+        (7, false, pending, 800, 0, ""),
+        (7, true, "", 800, 0, ""),
+        (7, true, pending, 0, 0, ""),
+        (0, false, "", 800, 42, "still:42"),
+        (0, false, "", 800, 42, "ready:42"),
+        (7, true, pending, 800, 0, "stage:7"),
+    ].into_iter().enumerate() {
+        if expected == "ready:42" {
+            v.set(v.slot("readyStills").unwrap(), Value::list(vec![Value::Int(42)]));
+        }
+        let caption = if i == 7 { "Caption" } else { "" };
+        v.set(v.slot("draft").unwrap(), Value::string("Next draft"));
+        let row = record(&[
+            ("id", Value::Int(901)), ("mine", Value::Bool(mine)),
+            ("kind", Value::string("photo")), ("text", Value::string("Фото")),
+            ("sending", Value::string(sending)), ("uploadToken", Value::Int(token)),
+            ("uploadCaption", Value::string(caption)),
+            ("uploadWidth", Value::Int(width)), ("uploadHeight", Value::Int(400)),
+            ("still", Value::Int(still)), ("mw", Value::Int(if still > 0 { 800 } else { 0 })),
+            ("mh", Value::Int(if still > 0 { 400 } else { 0 })),
+            ("at", Value::string("11:30")), ("timeWidth", Value::Int(29)),
+            ("stampHeight", Value::Int(15)), ("textWidth", Value::Int(60)),
+            ("textHeight", Value::Int(16)), ("lastWidth", Value::Int(60)),
+        ]);
+        assert!(v.send("historyLoaded", &[Value::Int(123), Value::list(vec![row])]));
+        let time = 3. + i as f64;
+        v.update(time);
+        v.update(time + 0.5);
+        let mut images = vec![];
+        let mut texts = vec![];
+        let mut stack = vec![v.items().root()];
+        while let Some(it) = stack.pop() {
+            stack.extend(v.items().children(it));
+            let prop = |key| v.items().value_of(v.document(), it, key);
+            if let Some([Value::Record(span)]) = prop(PropKey::Spans).as_ref().and_then(Value::as_list) {
+                if let Some(text) = span.get("text").and_then(Value::as_str) {
+                    texts.push(text.to_owned());
+                }
+            }
+            if let Some(key) = prop(PropKey::Image).as_ref().and_then(Value::as_str) {
+                if !["stage:", "still:", "ready:"].iter().any(|p| key.starts_with(p)) { continue; }
+                let c = v.corners(v.items().id(it), time + 0.5).unwrap();
+                let w = c[1].0 - c[0].0;
+                if w <= 64.1 { continue; } // Composer tile.
+                let h = c.iter().map(|p| p.1 - c[0].1).fold(0., f64::max);
+                assert!((w - 2. * h).abs() < 3., "case {i}: {w} x {h}");
+                images.push(key.to_owned());
+            }
+        }
+        assert_eq!(images, if expected.is_empty() { vec![] } else { vec![expected] }, "case {i}");
+        if expected == "stage:7" {
+            assert!(!texts.iter().any(|s| s == "Фото"));
+            assert!(!texts.iter().any(|s| s == "Next draft"));
+            if !caption.is_empty() { assert!(texts.iter().any(|s| s == caption)); }
+        }
+    }
+}
+
+#[test]
+fn live_attachment_menu_and_explicit_send() {
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut v = View::new(Arc::new(Logic::prepare(&doc)), doc);
+    v.set_theme(chat_theme());
+    v.resize(900., 720., 1.);
+    v.update(0.);
+    assert!(v.send("connected", &[]));
+    for key in ["hasTextFields", "messaging", "canAttach", "windowActive", "detail"] {
+        v.set(v.slot(key).unwrap(), Value::Bool(true));
+    }
+    let row = record(&[
+        ("id", Value::Int(123)), ("writable", Value::Bool(true)), ("name", Value::string("Test")),
+        ("canSendAttachments", Value::Bool(true)), ("canSendPhotos", Value::Bool(true)),
+        ("canSendDocuments", Value::Bool(true)), ("canSendAudio", Value::Bool(true)),
+    ]);
+    v.set(v.slot("chats").unwrap(), Value::list(vec![row]));
+    for key in ["selected", "historyChat"] { v.set(v.slot(key).unwrap(), Value::Int(123)); }
+    v.update(1.);
+    v.update(2.);
+    assert!(v.tap("attach"));
+    v.update(3.);
+    v.update(4.);
+    assert_eq!(state(&v,"attachmentMenuOpen"), &Value::Bool(true));
+    let mut stack = vec![v.items().root()];
+    let panel = loop {
+        let it = stack.pop().expect("menu missing");
+        let items = v.items();
+        if items.value_of(v.document(), it, PropKey::Id).as_ref().and_then(Value::as_str) == Some("attachment.menu") {
+            break items.id(it);
+        }
+        stack.extend(items.children(it));
+    };
+    let (x,y) = v.corners(panel, 4.).unwrap()[0];
+    let right = v.corners(panel, 4.).unwrap()[1].0;
+    assert!((right - x - 100.).abs() < 1., "menu width: {}", right - x);
+    let anchor = state(&v, "attachmentGeometry").as_record().unwrap();
+    assert!((y + 122. - anchor.get("rootY").unwrap().as_finite_double().unwrap()).abs() < 1.);
+    assert!((x - anchor.get("rootX").unwrap().as_finite_double().unwrap()).abs() < 1.);
+    use loom_page::pointer::{Pointer, MOVE, DOWN, UP};
+    for (time, action) in [(4.1,MOVE),(4.2,DOWN),(4.3,UP)] {
+        v.pointer(&Pointer{x:x+35., y:y+47., clicks:1, action, time, ..Default::default()});
+        v.update(time);
+        if action == MOVE { assert_eq!(state(&v,"attachmentHovered"), &Value::Int(1)); }
+    }
+    assert!(std::iter::from_fn(||v.next_event()).any(|e|matches!(e,loom_page::view::Event::Named{name,args}
+        if &*name=="menuPick" && args==[Value::Int(1)])));
+    for (key, index) in [("up",3),("down",0),("down",1)] {
+        assert!(v.send("attachmentKey",&[Value::string(key)]));
+        assert_eq!(state(&v,"attachmentSelected"), &Value::Int(index));
+    }
+    assert!(v.send("attachmentPick",&[Value::Int(1)]));
+    assert!(std::iter::from_fn(||v.next_event()).any(|e|matches!(e,loom_page::view::Event::Named{name,args}
+        if &*name=="chooseAttachment" && args==[Value::Int(123),Value::string("files")])));
+    let stage = |id| [Value::Int(id),Value::Int(7),Value::string("test.pdf"),Value::string(""),Value::string("document")];
+    assert!(v.send("stageAttachment",&stage(124)));
+    assert_eq!(state(&v,"staged"), &Value::Null);
+    assert!(v.send("stageAttachment",&stage(123)));
+    v.update(5.);
+    assert_ne!(state(&v,"staged"), &Value::Null);
+    assert_eq!(state(&v,"pendingTicket"), &Value::Int(0));
+    assert!(v.tap("send"));
+    assert!(std::iter::from_fn(||v.next_event()).any(|e|matches!(e,loom_page::view::Event::Named{name,args}
+        if &*name=="sendAttachment" && args==[Value::Int(123),Value::Int(7),Value::string(""),Value::Int(0),Value::Int(1)])));
+    assert!(v.send("sent",&[Value::Int(123),Value::Int(1),Value::Bool(false)]));
+    v.update(6.);
+    assert_ne!(state(&v,"staged"), &Value::Null);
+    assert!(v.tap("send"));
+    assert!(v.send("sent",&[Value::Int(123),Value::Int(2),Value::Bool(true)]));
+    assert_eq!(state(&v,"staged"), &Value::Null);
+    v.update(7.);
+    assert!(v.tap("attach"));
+    v.update(8.);
+    assert!(v.tap("attachment.dismiss"));
+    assert_eq!(state(&v, "attachmentMenuOpen"), &Value::Bool(false));
+    v.update(9.);
+    assert!(v.tap("attach"));
+    v.update(10.);
+    v.set(v.slot("windowActive").unwrap(), Value::Bool(false));
+    assert!(v.send("attachmentKey", &[Value::string("close")]));
+    v.update(11.);
+    assert_eq!(state(&v, "attachmentMenuOpen"), &Value::Bool(false));
+    v.set(v.slot("windowActive").unwrap(), Value::Bool(true));
+    assert!(v.send("stageAttachment",&stage(123)));
+    v.update(12.);
+    assert!(v.tap("remove.file"));
+    assert_eq!(state(&v, "staged"), &Value::Null);
 }
 
 #[test]
