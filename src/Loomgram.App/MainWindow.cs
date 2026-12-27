@@ -305,6 +305,7 @@ internal sealed class ChatsView(Action toggleTheme, Action<long> pickFile, Login
         Libraries.Implement("history.measure", measurements.Measure);
         Libraries.Implement("history.measureTranscript", measurements.MeasureTranscript);
         Libraries.Implement("history.measureComposer", measurements.MeasureComposer);
+        Libraries.Implement("history.measureHeaderText", measurements.MeasureHeaderText);
         Libraries.Implement("macMotion.ease", MacMotion.Ease);
         Libraries.Implement("macMotion.springRemaining", MacMotion.SpringRemaining);
         Libraries.Implement("app.rowData", historyRows.RowData);

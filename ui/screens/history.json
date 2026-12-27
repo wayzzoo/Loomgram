@@ -3,6 +3,7 @@
   "functions": [
     { "name": "measure", "parameters": ["text", "width", "time", "edited", "sending"] },
     { "name": "measureTranscript", "parameters": ["title"] },
-    { "name": "measureComposer", "parameters": ["text", "width"] }
+    { "name": "measureComposer", "parameters": ["text", "width"] },
+    { "name": "measureHeaderText", "parameters": ["text", "size", "weight", "width", "lines"] }
   ]
 }
