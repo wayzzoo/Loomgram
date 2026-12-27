@@ -1,5 +1,13 @@
 # Progress — 2026-12-27
 
+- The pending photo test reproduced a horizontal shift from 772–1092 to
+  761–1081 DIP when the remote image arrived. The mask could not call a
+  page-local helper, so the shared photo predicate now lives in the mask
+  module. All 15 chat tests passed, including edge alignment with and without
+  a caption. A native offline capture confirmed flush photo edges. Debug
+  x64 built with five PRI249 warnings and passed the native menu check.
+  The shortcut now launches `artifacts/dev-main`. Live uploads were not tested.
+
 The integrated chat uses the measured composer height for both the scroll
 inset and the lower backdrop. It retains the header and composer measurement
 bindings, attachment anchor and history animation. The initial reply jump

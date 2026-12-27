@@ -75,6 +75,10 @@ component UnmeasuredStamp(m, read, checks, ink, overlay) {
     }
 }
 
+func hasMessagePhoto(m) =
+    (m.still ?? 0) > 0 ||
+    (m.localPhoto ?? "") != ""
+
 component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mutedInk, layout = nil) {
     let radius = 16
     let small = 8
@@ -82,7 +86,7 @@ component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mut
     let show = neighbors == "none" || neighbors == "bottom"
     let top = attached ? small : radius
     let outer = show ? radius : small
-    let photo = (message.still ?? 0) > 0
+    let photo = hasMessagePhoto(message)
     let overlay = photo && (message.above || message.text == "")
     let padded = !photo && layout == nil
     ZStack(alignment: incoming ? .bottomLeading : .bottomTrailing) {

@@ -602,6 +602,7 @@ fn pending_photo_uses_only_the_matching_preview_in_history() {
     v.update(2.);
     assert_ne!(state(&v, "staged"), &Value::Null);
     let pending = "messageSendingStatePending";
+    let mut pending_edges = vec![];
     for (i, (token, mine, sending, width, still, expected)) in [
         (7, true, pending, 800, 0, "stage:7"),
         (8, true, pending, 800, 0, ""),
@@ -611,6 +612,7 @@ fn pending_photo_uses_only_the_matching_preview_in_history() {
         (0, false, "", 800, 42, "still:42"),
         (0, false, "", 800, 42, "ready:42"),
         (7, true, pending, 800, 0, "stage:7"),
+        (0, true, "", 800, 42, "ready:42"),
     ].into_iter().enumerate() {
         if expected == "ready:42" {
             v.set(v.slot("readyStills").unwrap(), Value::list(vec![Value::Int(42)]));
@@ -651,6 +653,15 @@ fn pending_photo_uses_only_the_matching_preview_in_history() {
                 if w <= 64.1 { continue; } // Composer tile.
                 let h = c.iter().map(|p| p.1 - c[0].1).fold(0., f64::max);
                 assert!((w - 2. * h).abs() < 3., "case {i}: {w} x {h}");
+                if key == "stage:7" {
+                    pending_edges.push((c[0].0, c[1].0));
+                } else if mine && key == "ready:42" {
+                    assert_eq!(pending_edges.len(), 2);
+                    for &(left, right) in &pending_edges {
+                        assert!((left - c[0].0).abs() < 1. && (right - c[1].0).abs() < 1.,
+                            "pending {left}..{right}, uploaded {}..{}", c[0].0, c[1].0);
+                    }
+                }
                 images.push(key.to_owned());
             }
         }

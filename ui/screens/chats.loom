@@ -139,10 +139,6 @@ func wide() = viewport.width >= 680
 func sidebarWidth() = wide() ? 324 : viewport.width
 func sidebarInset() = 10
 
-func hasMessagePhoto(m) =
-    (m.still ?? 0) > 0 ||
-    (m.localPhoto ?? "") != ""
-
 func resolveOutgoingPhoto(m) =
     !live || staged == nil || !m.mine || staged.kind != "photo" ||
     (staged.thumb ?? "") == "" || (m.uploadToken ?? 0) <= 0 ||

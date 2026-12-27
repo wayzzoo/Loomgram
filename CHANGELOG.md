@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Keep outgoing photo previews flush with the bubble edges during upload,
+  with or without a caption.
 - Use the selected Loom compiler for Debug hot reload so edited pages
   can use the same modifiers as the initial build.
 - Wrap local uploads in the media objects required by the pinned TDLib
