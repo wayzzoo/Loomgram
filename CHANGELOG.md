@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Fix a Windows crash when switching between Chats and Settings with
+  animated transitions and native avatars.
 - Keep outgoing photo previews flush with the bubble edges during upload,
   with or without a caption.
 - Use the selected Loom compiler for Debug hot reload so edited pages

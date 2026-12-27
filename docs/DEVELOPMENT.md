@@ -113,6 +113,10 @@ Only the owner should launch `artifacts/Loomgram.lnk` for live chats.
 This shortcut runs the Debug build with the development profile.
 Close the other development client first: both use the same TDLib profile.
 
+Run `Loomgram.exe --settings-check` in a Debug build with Windows animations
+enabled to exercise three offscreen round trips between Chats and Settings
+with native avatars. The check uses synthetic data and exits on completion.
+
 ### Full build
 
 The Windows workflow builds a separate `Loomgram-windows-x64-debug` artifact.
