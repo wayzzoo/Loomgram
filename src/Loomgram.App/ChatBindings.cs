@@ -160,6 +160,7 @@ internal static class ChatBindings
         );
         return LoomArgument.Record(("id", row.Id), ("name", row.Title), ("initials", Initials(row.Title)),
             ("outside", row.Outside), ("userId", row.UserId),
+            ("group", row.Group),
             ("pinned", row.Pinned), ("muted", row.Muted), ("marked", row.Marked),
             ("cloudDraft", row.Activity == "" ? row.Draft : ""),
             ("composerDraft", row.ComposerDraft), ("draftDate", (long)row.DraftDate),
@@ -543,5 +544,10 @@ internal static class ChatBindings
         ("uploadHeight", (long)(message.Upload?.Height ?? 0)),
         ("still", (long)(message.Media?.File ?? 0)), ("above", message.Media?.Above ?? false),
         ("mw", (long)(message.Media?.Width ?? 0)), ("mh", (long)(message.Media?.Height ?? 0)),
-        ("mine", message.Mine), ("sender", message.Sender), ("author", message.Author));
+        ("mine", message.Mine),
+        ("sender", message.Sender), 
+        ("author", message.Author),
+        ("authorPhoto", (long)message.AuthorPhoto),
+        ("authorInitials", message.Author == "" ? "" : Initials(message.Author)),
+        ("authorTint", Colors[Math.Abs(message.Sender % Colors.Length)]));
 }

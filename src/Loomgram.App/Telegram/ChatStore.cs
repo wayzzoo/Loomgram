@@ -94,7 +94,8 @@ internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, boo
     Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
     TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false,
     PlaybackInfo Playback = null,
-    OutgoingPhoto Upload = null)
+    OutgoingPhoto Upload = null,
+    int AuthorPhoto = 0)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -1157,7 +1158,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                             ? (string)names[0] ?? "" : ""
                     );
                     if (historySnapshot != null && chats.GetValueOrDefault(chat)?.Group == true &&
-                        previousUser?.Name != users[userId].Name && historySnapshot.Any(m => m.Sender == userId))
+                        (previousUser?.Name != users[userId].Name || previousUser?.Photo != users[userId].Photo) &&
+                        historySnapshot.Any(m => m.Sender == userId))
                         historySnapshot = null;
                     break;
 
@@ -1225,6 +1227,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 break;
             case "updateChatPhoto" when current != null:
                 chats[id] = current with { Photo = SmallPhoto(update["photo"]) };
+                if (historySnapshot?.Any(m => m.Sender == id) == true)
+                    historySnapshot = null;
                 break;
             case "updateChatPosition":
                 Position(id, update["position"]);
@@ -1421,9 +1425,21 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private string Author(long sender) =>
         users.TryGetValue(sender, out var user) ? user.Name : chats.GetValueOrDefault(sender)?.Title ?? "";
 
-    private MessageRow WithAuthor(MessageRow message) =>
-        message == null || message.Mine ? message : message with { Author = Author(message.Sender) };
+    private MessageRow WithAuthor(MessageRow message)
+    {
+        if (message == null || message.Mine)
+            return message;
+        
+        int photo = users.TryGetValue(message.Sender, out var user)
+            ? user.Photo
+            : chats.GetValueOrDefault(message.Sender)?.Photo ?? 0;
 
+        return message with
+        {
+            Author = Author(message.Sender),
+            AuthorPhoto = photo
+        };
+    }
     private ChatRow Present(ChatRow row)
     {
         string activity = "";

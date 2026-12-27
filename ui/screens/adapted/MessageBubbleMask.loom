@@ -100,6 +100,16 @@ component MessageBubbleMask(incoming, neighbors, ink, message, read, checks, mut
                 let s = layout.stamp
                 let tail = 6
                 ZStack(alignment: .topLeading) {
+                    if layout.header > 0 {
+                        MessageText(s: [["text": message.author]])
+                            .font(size: 13, weight: .medium)
+                            .color(message.authorTint)
+                            .lineLimit(1)
+                            .frame(width: b.w - tail - 22, height: layout.header)
+                            .offset(x: t.x - b.x - (incoming ? tail : 0),
+                                y: t.y - b.y - layout.header)
+                            .id("author-name-" + str(message.id))
+                    }
                     MessageText(s: [["text": message.text]])
                         .font(.message).color("#24303c|#dfe8f1")
                         .frame(width: t.w, height: t.h)

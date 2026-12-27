@@ -42,8 +42,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
 
     private static MessageRow Message(long chat, int id)
     {
-        bool mine = id % 2 == 0;
-        string author = chat != 105 ? "" : mine ? "Вы" : id % 4 == 1 ? "Анна" : "Максим";
+        bool mine = chat == 105 ? id is 4 or 8 : id % 2 == 0;
+        string author = chat != 105 ? "" : mine ? "Вы" : id <= 3 ? "Анна" : "Максим";
         string text = (chat, id) switch
         {
             (102, _) => $"Второй диалог · {id}",
@@ -66,7 +66,7 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
         var start = chat == 101 ? new DateTimeOffset(DateTime.Today).AddMinutes(-72) :
             new DateTimeOffset(DateTime.Today).AddHours(10);
         return new MessageRow(id, text, start.AddMinutes(id),
-            mine, mine ? 1 : chat == 105 ? 10 + id % 4 : chat,
+            mine, mine ? 1 : chat == 105 ? (id <= 3 ? 11 : 13) : chat,
             chat == 103 ? new Still(1, 200, 150, id == 1 ? "" : text, id == 2) :
                 chat == 107 ? new Still(1, 200, 150, text, false) : null,
             false, "", chat == 101 && id == 79 ? 12 : 0, Author: author, Edited: id % 10 == 9,

@@ -601,6 +601,18 @@ static void CheckLongHistory()
     Check(ReferenceEquals(store.Snapshot().History, afterDelete) && afterDelete.Length == count);
     Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Updated"}}""");
     Check(store.Snapshot().History[0].Author == "Updated" && first[0].Author == "Original");
+    var beforePhoto = store.Snapshot().History;
+        Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Updated","profile_photo":{"small":{"id":777}}}}""");
+
+    var withPhoto = store.Snapshot().History;
+    Check(withPhoto[0].AuthorPhoto == 777);
+    Check(withPhoto[^1].AuthorPhoto == 777);
+    Check(beforePhoto[0].AuthorPhoto == 0);
+
+    Apply("""{"@type":"updateUser","user":{"id":11,"first_name":"Updated"}}""");
+
+    Check(store.Snapshot().History[0].AuthorPhoto == 0);
+    Check(withPhoto[0].AuthorPhoto == 777);
     Apply("""{"@type":"updateDeleteMessages","chat_id":-5,"message_ids":[1],"is_permanent":true}""");
     Check(store.Snapshot().History[0].Id == 2 && first[0].Id == 1);
 }
