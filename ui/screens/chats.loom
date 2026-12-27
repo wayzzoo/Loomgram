@@ -839,7 +839,7 @@ HStack(spacing: 0) {
             let current = currentChat()
             let items = messages()
             VStack(spacing: 0) {
-            Spacer().frame(height: headerTop() + 52)
+
             ScrollView(anchor: .bottom) {
                 List(spacing: 5) {
                     for item, i in items key (item.id ?? i) {
@@ -1032,15 +1032,35 @@ HStack(spacing: 0) {
                         }.fillWidth()
                     }
                 }.padding(top: 10, bottom: canCompose() ? 4 : 14, leading: historyMetrics().historyInset, trailing: historyMetrics().historyInset).id("historyList")
-            }.fillWidth().fillHeight().clip().id("history").geometry($historyGeometry)
-            if canCompose() {
-                Spacer().frame(height: composerRowHeight() + 2 * composerBottomInset(composer(), 12)
-                    + (replying != 0 ? 46 : 0) + (fileName() != "" ? 72 : 0) + (failedSend || fileError ? 36 : 0))
-            }
+            }.fillWidth().fillHeight().clip()
+                .contentInsets(
+                    top: headerTop() + 52,
+                    bottom: canCompose() ? composerRowHeight() + 2 * composerBottomInset(composer(), 12)
+                        + (replying != 0 ? 46 : 0) + (fileName() != "" ? 72 : 0)
+                        + (failedSend || fileError ? 36 : 0) : 0
+                )
+                .id("history").geometry($historyGeometry)
             }.fillWidth().fillHeight()
+            VStack(spacing: 0) {
+                Rect()
+                    .fillWidth()
+                    .frame(height: headerTop() + 52)
+                    .backdrop(8).backdropFade("bottom")
+                    .hitThrough()
+
+                Spacer()
+
+                if canCompose() {
+                    Rect()
+                        .fillWidth()
+                        .frame(height: composerRowHeight() + 2 * composerBottomInset(composer(), 12))
+                        .backdrop(8).backdropFade("top")
+                        .hitThrough()
+                }
+            }.fillWidth().fillHeight().hitThrough()
             HStack(spacing: headerGap()) {
 
-            RoundedFill(color: surface(), radius: 20) {
+            RoundedFill(color: "#ffffff99|#202b3699", radius: 20) {
                 HStack(spacing: 9) {
                     if !wide() {
                         ZStack {
@@ -1066,10 +1086,10 @@ HStack(spacing: 0) {
                     Spacer()
                     if !live { Text("Демо").font(size: 12).color(muted()) }
                 }.padding(leading: 6, trailing: 16).frame(height: 40).fillWidth()
-            }.frame(width: titleAreaWidth(), height: 40)
+            }.frame(width: titleAreaWidth(), height: 40).backdrop(blur: 20, saturation: 1.8)
 
             if showCluster() {
-                RoundedFill(color: surface(), radius: 20) {
+                RoundedFill(color: "#ffffff99|#202b3699", radius: 20) {
                     HeaderCluster(
                         p: [
                             "buttons": chatHeaderButtons(),
@@ -1079,7 +1099,7 @@ HStack(spacing: 0) {
                         width: chatClusterWidth(),
                         ns: "chat.actions."
                     )
-                }.frame(width: chatClusterWidth(), height: 40)
+                }.frame(width: chatClusterWidth(), height: 40).backdrop(blur: 20, saturation: 1.8)
                     .disabled(true)
             }
         }.frame(width: headerWidth(), height: 40)
@@ -1107,20 +1127,20 @@ HStack(spacing: 0) {
                     if fileError { Text("Не удалось открыть выбор файла").padding(6).background(surface()).onTap { fileError = false } }
                     if failedSend { Text("Не удалось отправить сообщение").padding(6).background(surface()).onTap { failedSend = false } }
                     HStack(spacing: composerGap(composer(), 10)) {
-                        RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
+                        RoundedFill(color: "#ffffff99|#202b3699", radius: composerFieldRadius(composer())) {
                             ComposerButtonGlyph(attach: true, ink: .text)
-                        }.frame(width: 40, height: 40).accessibilityLabel("Прикрепить файл")
+                        }.frame(width: 40, height: 40).backdrop(blur:20, saturation:1.8).accessibilityLabel("Прикрепить файл")
                             .disabled(!canAttach).onTap {
                                 fileError = false
                                 emit("pickFile", selected)
                             }.id("attach")
-                        RoundedFill(color: surface(), radius: composerFieldRadius(composer())) {
+                        RoundedFill(color: "#ffffff99|#202b3699", radius: composerFieldRadius(composer())) {
                             HStack(spacing: 4) {
                                 TextField("Сообщение", text: $draft).disabled(pendingTicket != 0).onTap { sendMessage() }.id("draft").fillWidth().frame(height: composerRowHeight())
                                 ComposerButtonGlyph(attach: false, ink: muted())
                                     .accessibilityLabel("Эмодзи и стикеры недоступны").disabled(true).id("entertainments")
                             }.padding(leading: composerTextInset(composer())).fillWidth()
-                        }.fillWidth().frame(height: composerRowHeight()).onTap {
+                        }.fillWidth().frame(height: composerRowHeight()).backdrop(blur: 20, saturation:1.8).onTap {
                             if pendingTicket == 0 { ui.focus("draft") }
                         }
                         ChatInputSendBody(c: [:], s: sendState(), flight: sendFlight(-4, 4, 0, "send").send,

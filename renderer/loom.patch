@@ -5188,7 +5188,7 @@ index dbc7263bcfed7a3489184cbccb7201be6842fec8..e9205bfe2cad522e76edf9ed5927b135
                          Drive(node, geometry, sides[axis], uses[ch], 1, size, size);
                      }
 diff --git a/windows/renderer/Renderer.cpp b/windows/renderer/Renderer.cpp
-index 0dedf7270c86f908020222371e212901f6e51b06..dda44bb6afee2511afc24b737fcdd99ccdb38b41 100644
+index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f0704a2be 100644
 --- a/windows/renderer/Renderer.cpp
 +++ b/windows/renderer/Renderer.cpp
 @@ -9,8 +9,10 @@
@@ -5519,14 +5519,15 @@ index 0dedf7270c86f908020222371e212901f6e51b06..dda44bb6afee2511afc24b737fcdd99c
          bool lines = moves(LOOM_PROPERTY_BORDER_COLOR) && !box.shaded;
          bool filled = box.background || moves(LOOM_PROPERTY_BACKGROUND);
          bool stroked = uniform && box.UniformBorder() && (box.Bordered() || widths);
-@@ -1978,16 +2119,91 @@ namespace loom
+@@ -1978,16 +2119,151 @@ namespace loom
          return CompositionPath{ winrt::make<GeometrySource>(path) };
      }
  
-+    CompositionEffectBrush Renderer::BackdropBrush(Node& node, Backdrop const& backdrop)
++    CompositionBrush Renderer::BackdropBrush(Node& node, Backdrop const& backdrop)
 +    {
 +        auto key = backdrop;
 +        key.blur = 0;
++        key.fade = 0;
 +        auto found = std::find_if(m_backdrops.begin(), m_backdrops.end(), [&](auto const& entry) { return entry.first == key; });
 +        if (found == m_backdrops.end())
 +        {
@@ -5575,7 +5576,66 @@ index 0dedf7270c86f908020222371e212901f6e51b06..dda44bb6afee2511afc24b737fcdd99c
 +        std::snprintf(text, sizeof text, "backdrop %g %g %g %08x %08x %08x", backdrop.blur, key.saturation,
 +            key.brightness, key.tone, key.darken, key.tint);
 +        Name(node, brush, text);
-+        return brush;
++
++        if (backdrop.fade == 0)
++        {
++            return brush;
++        }
++
++        const std::string maskKey = backdrop.fade > 0
++            ? "backdrop-fade-bottom"
++            : "backdrop-fade-top";
++
++        CompositionBrush mask {nullptr};
++
++        if (auto* shared = Find(node, maskKey))
++        {
++            mask = shared->brush;
++        }
++        else
++        {
++            constexpr uint32_t samples = 256;
++            std::array<uint32_t, samples> pixels{};
++
++            for (uint32_t i = 0; i < samples; ++i)
++            {
++                double position = double(i) / (samples - 1);
++
++                if (backdrop.fade < 0)
++                {
++                    position = 1.0 - position;
++                }
++
++                double t = std::clamp((position - 0.6) / 0.4, 0.0,  1.0);
++                double smooth = t * t * t * (t * (t * 6.0 - 15.0)+ 10.0);
++
++                auto alpha = static_cast<uint32_t>(std::lround((1.0 - smooth) * 255.0));
++                pixels[i] = alpha * 0x01010101u;
++            }
++
++            auto surface = Upload(1, samples, pixels.data(), 4);
++            auto gradient = m_compositor.CreateSurfaceBrush(surface);
++            gradient.Stretch(CompositionStretch::Fill);
++            gradient.BitmapInterpolationMode(CompositionBitmapInterpolationMode::Linear);
++
++            ++m_created;
++
++            auto& cached = Keep(node, maskKey, gradient, maskKey);
++            cached.surface = surface;
++            ++m_surfaces;
++
++            mask = gradient;
++        }
++
++        auto faded = m_compositor.CreateMaskBrush();
++        faded.Source(brush);
++        faded.Mask(mask);
++
++        ++m_created;
++        Name(node, faded, maskKey);
++
++
++        return faded;
 +    }
 +
      CompositionEffectBrush Renderer::BlurBrush(double blur)
@@ -5616,7 +5676,7 @@ index 0dedf7270c86f908020222371e212901f6e51b06..dda44bb6afee2511afc24b737fcdd99c
      }
  
      void Renderer::Name(Node& node, winrt::Windows::Foundation::IInspectable const& object, std::string name)
-@@ -2498,7 +2714,105 @@ namespace loom
+@@ -2498,7 +2774,105 @@ namespace loom
          m_text_way = way;
      }
  
@@ -5723,7 +5783,7 @@ index 0dedf7270c86f908020222371e212901f6e51b06..dda44bb6afee2511afc24b737fcdd99c
      {
          if (!m_texts || m_lost)
          {
-@@ -2540,6 +2854,27 @@ namespace loom
+@@ -2540,6 +2914,27 @@ namespace loom
              sprite.RelativeSizeAdjustment({ 0, 0 });
              sprite.Size({ float(inked.width), float(inked.height) });
              sprite.Offset({ float(inked.x), float(inked.y), 0 });
@@ -5752,7 +5812,7 @@ index 0dedf7270c86f908020222371e212901f6e51b06..dda44bb6afee2511afc24b737fcdd99c
          Sprinkle(node, text, size, m_scale * ScaleOf(node.look.Transform()).x);
      }
 diff --git a/windows/renderer/Renderer.h b/windows/renderer/Renderer.h
-index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..27e34295ed2ac6e849e695b99baa547759ca6aaa 100644
+index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..093879c7a229808659569cb422085329e209f5fa 100644
 --- a/windows/renderer/Renderer.h
 +++ b/windows/renderer/Renderer.h
 @@ -267,6 +267,15 @@ namespace loom
@@ -5775,7 +5835,7 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..27e34295ed2ac6e849e695b99baa5477
          winrt::UIComposition::CompositionGeometry PathGeometry(winrt::com_ptr<ID2D1PathGeometry> const& path);
          winrt::UIComposition::CompositionPath PathOf(winrt::com_ptr<ID2D1PathGeometry> const& path);
          winrt::UIComposition::CompositionEffectBrush BlurBrush(double blur);
-+        winrt::UIComposition::CompositionEffectBrush BackdropBrush(Node& node, Backdrop const& backdrop);
++        winrt::UIComposition::CompositionBrush BackdropBrush(Node& node, Backdrop const& backdrop);
  
          winrt::UIComposition::CompositionColorBrush TakeColor(Node& node, LoomColor color);
          void ReleaseColor(LoomColor color);
@@ -5804,10 +5864,18 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..27e34295ed2ac6e849e695b99baa5477
          bool m_lost = false;
          std::vector<LoomId> m_dusty;
 diff --git a/windows/renderer/Style.cpp b/windows/renderer/Style.cpp
-index d33ff2f5624ec538104967b00d43d6e0df45ca58..d5e9a990cab3e5ba05919f2684b081f477f48367 100644
+index d33ff2f5624ec538104967b00d43d6e0df45ca58..f1df820709f22882e7944de9d1fc3f59dbe241fd 100644
 --- a/windows/renderer/Style.cpp
 +++ b/windows/renderer/Style.cpp
-@@ -99,6 +99,16 @@ namespace loom
+@@ -3,6 +3,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <numbers>
++#include <string_view>
+ 
+ namespace loom
+ {
+@@ -99,6 +100,16 @@ namespace loom
          return (extra ? *extra : Plain()).path;
      }
  
@@ -5824,13 +5892,48 @@ index d33ff2f5624ec538104967b00d43d6e0df45ca58..d5e9a990cab3e5ba05919f2684b081f4
      TextLook const& Rare::Text() const
      {
          return (extra ? *extra : Plain()).text;
-@@ -271,6 +281,14 @@ namespace loom
+@@ -271,6 +282,49 @@ namespace loom
          look.moved = look.offset.x != 0 || look.offset.y != 0;
          look.hides_back = style->hides_back;
          look.blur = style->blur > 0 ? style->blur : 0;
 +        if (auto b = style->backdrop)
 +        {
-+            rare().backdrop = { b->blur, b->saturation, b->brightness, b->tone, b->darken, b->tint };
++            auto& backdrop = rare().backdrop;
++            backdrop = { b -> blur, b->saturation, b->brightness, b->tone, b->darken, b->tint };
++
++            if(item.modifiers && item.modifiers->kind == LOOM_VALUE_ITEMS)
++            {
++                auto const& modifers = item.modifiers->as.items;
++
++                for (size_t i = 0; i < modifers.size; ++i)
++                {
++                    auto const& entry = modifers.data[i];
++
++                    if (entry.kind != LOOM_VALUE_ITEMS || entry.as.items.size != 2)
++                    {
++                        continue;
++                    }
++
++                    auto const* args = entry.as.items.data;
++
++                    if(args[0].kind != LOOM_VALUE_STRING || args[1].kind != LOOM_VALUE_STRING)
++                    {
++                        continue;
++                    }
++
++                    auto name = args[0].as.string;
++                    auto edge = args[1].as.string;
++
++                    if (!name.data || !edge.data ||
++                        std::string_view(name.data, name.size) != "backdropFade")
++                        {
++                            continue;
++                        }
++
++                    std::string_view direction(edge.data, edge.size);
++                    backdrop.fade = direction == "bottom" ? 1 : direction == "top" ? -1 : 0;
++                }
++            }
 +        }
 +        if (style->mask)
 +        {
@@ -5839,7 +5942,7 @@ index d33ff2f5624ec538104967b00d43d6e0df45ca58..d5e9a990cab3e5ba05919f2684b081f4
  
          auto m = Identity();
          if (style->matrix)
-@@ -320,7 +338,8 @@ namespace loom
+@@ -320,7 +374,8 @@ namespace loom
      {
          return item.parent == LOOM_NO_INDEX || item.kind != LOOM_ITEM_GROUP || look.box.background || look.box.Bordered() ||
              look.box.clips || look.gradient || !look.Material().empty() || look.shadow || look.opacity != 1 || look.moved ||
@@ -5850,10 +5953,10 @@ index d33ff2f5624ec538104967b00d43d6e0df45ca58..d5e9a990cab3e5ba05919f2684b081f4
      }
  
 diff --git a/windows/renderer/Style.h b/windows/renderer/Style.h
-index 4854a3c44115b232a19e6becfeae436cf4bd2a52..c9f83e9e13018c3f4490f1720f0c7148fe6d40aa 100644
+index 4854a3c44115b232a19e6becfeae436cf4bd2a52..102014c0007bf4f3d36d61371d20058ec78b4875 100644
 --- a/windows/renderer/Style.h
 +++ b/windows/renderer/Style.h
-@@ -56,6 +56,19 @@ namespace loom
+@@ -56,6 +56,20 @@ namespace loom
          bool operator==(Shadow const& other) const = default;
      };
  
@@ -5865,6 +5968,7 @@ index 4854a3c44115b232a19e6becfeae436cf4bd2a52..c9f83e9e13018c3f4490f1720f0c7148
 +        LoomColor tone = 0;
 +        LoomColor darken = 0;
 +        LoomColor tint = 0;
++        int fade = 0;
 +
 +        bool operator==(Backdrop const&) const = default;
 +        bool Active() const { return *this != Backdrop{}; }
@@ -5873,7 +5977,7 @@ index 4854a3c44115b232a19e6becfeae436cf4bd2a52..c9f83e9e13018c3f4490f1720f0c7148
      struct Extra
      {
          Matrix matrix{};
-@@ -65,6 +78,8 @@ namespace loom
+@@ -65,6 +79,8 @@ namespace loom
          Shadow cast;
          ImageLook image;
          PathLook path;
@@ -5882,7 +5986,7 @@ index 4854a3c44115b232a19e6becfeae436cf4bd2a52..c9f83e9e13018c3f4490f1720f0c7148
          TextLook text;
      };
  
-@@ -79,6 +94,8 @@ namespace loom
+@@ -79,6 +95,8 @@ namespace loom
          Shadow const& Cast() const;
          ImageLook const& Image() const;
          PathLook const& Path() const;

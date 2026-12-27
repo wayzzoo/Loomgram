@@ -8,5 +8,13 @@
                 "revision"
             ]
         }
+    ],
+    "modifiers": [
+        {
+            "name": "backdropFade",
+            "parameters": [
+                "edge"
+            ]
+        }
     ]
 }
