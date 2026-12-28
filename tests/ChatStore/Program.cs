@@ -54,7 +54,7 @@ var clock = new TestClock();
         """).AsObject());
     Check(!group.Snapshot().Chats.Single().Slow);
 }
-    var store = new ChatStore(requests.Enqueue, clock);
+var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
      "permissions":{"can_send_basic_messages":true,"can_send_photos":true,"can_send_videos":false},
