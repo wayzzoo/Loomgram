@@ -124,14 +124,14 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly RecentCalls calls = new();
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
+    private DateTimeOffset slowRefresh = DateTimeOffset.MaxValue;
     private readonly Dictionary<long, long> slowRequests = new();
-    private readonly Dictionary<long, long> slowUntil = new();
+    private readonly Dictionary<long, DateTimeOffset> slowUntil = new();
 
     private bool Slow(ChatRow row)
     {
-        long until = slowUntil.GetValueOrDefault(row.Supergroup);
-        if (until <= timeSource.GetUtcNow().ToUnixTimeSeconds()) return false;
-        nextRefresh = Math.Min(nextRefresh, until);
+        if (!slowUntil.TryGetValue(row.Supergroup, out var until) || until <= timeSource.GetUtcNow()) return false;
+        if (until < slowRefresh) slowRefresh = until;
         return true;
     }
     private long self, contactsRequest, contactRequest, requestedUser, resolvedContact, searchRequest;
@@ -496,7 +496,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     public void Tick()
     {
         var now = timeSource.GetUtcNow();
-        if (now.ToUnixTimeSeconds() >= nextRefresh) Dirty = true;
+        if (now.ToUnixTimeSeconds() >= nextRefresh || now >= slowRefresh) Dirty = true;
         if (retryAt <= now)
         {
             retryAt = null;
@@ -953,7 +953,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             var info = response ? update : update["supergroup_full_info"];
             if (group != 0 && info?["slow_mode_delay_expires_in"] is JsonNode delay)
             {
-                slowUntil[group] = timeSource.GetUtcNow().ToUnixTimeSeconds() + (long)Math.Ceiling((double)delay);
+                slowUntil[group] = timeSource.GetUtcNow().AddSeconds((double)delay);
                 Dirty = true;
             }
             return;
@@ -1464,6 +1464,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         Dirty = false;
         var now = timeSource.GetLocalNow();
         nextRefresh = new DateTimeOffset(now.Date.AddDays(1)).ToUnixTimeSeconds();
+        slowRefresh = DateTimeOffset.MaxValue;
         foreach (var (key, action) in activities)
         {
             if (action.Until <= now.ToUnixTimeSeconds()) activities.Remove(key);
