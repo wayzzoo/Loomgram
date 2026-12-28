@@ -12,6 +12,7 @@ var clock = new TestClock();
 {
     var sent = new List<JsonObject>();
     var timer = new TestClock();
+    timer.AdvanceMilliseconds(900);
     var group = new ChatStore(sent.Add, timer);
     group.Apply(JsonNode.Parse("""
         {"@type":"updateNewChat","chat":{"id":80,"type":{"@type":"chatTypeSupergroup","supergroup_id":22,"is_channel":false},
@@ -26,15 +27,34 @@ var clock = new TestClock();
     Check(group.Snapshot().Chats.Single().Slow);
     group.SendAttachment(80, "", 0, "photo", @"C:\fixture\photo.jpg", ok => Check(!ok));
     Check(!sent.Any(x => (string)x["@type"] == "sendMessage"));
-    timer.Advance(3);
+    // 2.1 s into the 2.5 s delay: the fractional deadline has not passed yet.
+    timer.AdvanceMilliseconds(2100);
+    group.Tick();
+    Check(group.Snapshot().Chats.Single().Slow);
+    group.SendAttachment(80, "", 0, "photo", @"C:\fixture\photo.jpg", ok => Check(!ok));
+    Check(!sent.Any(x => (string)x["@type"] == "sendMessage"));
+    // First tick at the deadline refreshes the snapshot.
+    timer.AdvanceMilliseconds(400);
     group.Tick();
     Check(group.Dirty && !group.Snapshot().Chats.Single().Slow);
     group.Apply(JsonNode.Parse("""
         {"@type":"updateSupergroupFullInfo","supergroup_id":22,"supergroup_full_info":{"slow_mode_delay_expires_in":1}}
         """).AsObject());
     Check(group.Snapshot().Chats.Single().Slow);
+    timer.Advance(1);
+    group.Tick();
+    Check(group.Dirty && !group.Snapshot().Chats.Single().Slow);
+    // A zero delay and an unrelated group's delay do not slow this chat.
+    group.Apply(JsonNode.Parse("""
+        {"@type":"updateSupergroupFullInfo","supergroup_id":22,"supergroup_full_info":{"slow_mode_delay_expires_in":0}}
+        """).AsObject());
+    Check(!group.Snapshot().Chats.Single().Slow);
+    group.Apply(JsonNode.Parse("""
+        {"@type":"updateSupergroupFullInfo","supergroup_id":99,"supergroup_full_info":{"slow_mode_delay_expires_in":5}}
+        """).AsObject());
+    Check(!group.Snapshot().Chats.Single().Slow);
 }
-var store = new ChatStore(requests.Enqueue, clock);
+    var store = new ChatStore(requests.Enqueue, clock);
 store.Apply(JsonNode.Parse("""
     {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
      "permissions":{"can_send_basic_messages":true,"can_send_photos":true,"can_send_videos":false},
@@ -876,4 +896,5 @@ sealed class TestClock : TimeProvider
     private DateTimeOffset now = DateTimeOffset.FromUnixTimeSeconds(1750000000);
     public override DateTimeOffset GetUtcNow() => now;
     public void Advance(int seconds) => now = now.AddSeconds(seconds);
+    public void AdvanceMilliseconds(int milliseconds) => now = now.AddMilliseconds(milliseconds);
 }
