@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Keep attachment slow mode active until its fractional deadline instead
+  of releasing it at the preceding whole second.
 - Fix a Windows crash when switching between Chats and Settings with
   animated transitions and native avatars.
 - Keep outgoing photo previews flush with the bubble edges during upload,
