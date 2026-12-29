@@ -59,6 +59,7 @@ state historyRows = []
 state arrivingMessage = nil
 state readMotionFrom = nil
 state readyStills = []
+state readyAvatars = []
 state chatWallpaper = nil
 state activePlayback = nil
 state messaging = false
@@ -1026,14 +1027,14 @@ HStack(spacing: 0) {
                         }.onTap { ui.focus("settings-search") }
                     }
                 }
-                SettingsSections(query: settingsQuery, themeAction: themeAction, account: myAccount)
+                SettingsSections(query: settingsQuery, themeAction: themeAction, account: myAccount, avatar: peerAvatar(myAccount, readyAvatars))
             }.fillWidth().fillHeight().transition(pageTransition())
         } else if mainTab == "contacts" {
             let peers = contactsList()
             ScrollView {
                 List(spacing: 0) {
                     for peer, index in peers key peer.id {
-                        ContactListRow(peer: peer, selected: live ? currentChat()?.userId == peer.id : active(peer),
+                        ContactListRow(peer: peer, avatar: peerAvatar(peer, readyAvatars), selected: live ? currentChat()?.userId == peer.id : active(peer),
                             divider: index + 1 < count(peers), secondary: peer.status == "в сети" ? .accent : muted())
                             .onTap {
                                 if live {
@@ -1058,7 +1059,7 @@ HStack(spacing: 0) {
                             CallListStart(title: "Новый звонок", emptyText: "", width: sidebarWidth(), empty: false)
                             List(spacing: 0) {
                                 for call, i in recentCalls key call.id {
-                                    CallListRow(call: call, divider: i + 1 < count(recentCalls))
+                                    CallListRow(call: call, avatar: peerAvatar(call, readyAvatars), divider: i + 1 < count(recentCalls))
                                 }
                             }.padding(bottom: 64)
                         }.fillWidth()
@@ -1107,7 +1108,7 @@ HStack(spacing: 0) {
                     }
                     List(spacing: 0) {
                         for c, i in rows key c.id {
-                            ChatRow(chat: localRow(c, active(c)), selectedRow: active(c),
+                            ChatRow(chat: localRow(c, active(c), readyAvatars), selectedRow: active(c),
                             edge: showChat() && rows[i + 1]?.id == selected,
                             hovered: hoveredChat == c.id, reduced: reducedMotion)
                             .onHover { hoveredChat = hovering ? c.id : 0}
@@ -1190,8 +1191,10 @@ HStack(spacing: 0) {
                             if hasAuthorAvatar(m) {
                                 let metrics = historyMetrics()
                                 if showAuthorAvatar(m, neighbors) {
+                                    let photo = m.authorPhoto ?? 0
                                     Avatar(image: [
-                                        "photo": m.authorPhoto ?? 0,
+                                        "photo": photo,
+                                        "photoKey": (contains(readyAvatars, photo) ? "loaded:" : "avatar:") + str(photo),
                                         "initials": m.authorInitials ?? "",
                                         "tint": m.authorTint
                                     ], size: metrics.avatarSize)
@@ -1408,7 +1411,7 @@ HStack(spacing: 0) {
                     let status = current.status ?? ""
 
                     HeaderTitle(p: [
-                        "peer": current,
+                        "peer": peerAvatar(current, readyAvatars),
                         "avatar": 32,
                         "companions": [],
                         "title": current.name,

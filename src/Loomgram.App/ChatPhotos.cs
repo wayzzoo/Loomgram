@@ -4,9 +4,6 @@ using System.IO;
 using Loom;
 using Loomgram.Telegram;
 using Microsoft.UI.Dispatching;
-using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using System.Buffers.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,9 +25,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         Path.Combine(profile.Files, "thumbnails"),
         Path.Combine(profile.Files, "photos")
     };
-    private readonly Dictionary<ulong, (int File, ImageBrush Brush)> visible = new();
     private readonly Dictionary<ulong, MenuIconAnimation> menuIcons = new();
-    private readonly HashSet<int> pending = new();
     private readonly Dictionary<int, SKBitmap> previews = new();
     private readonly LinkedList<int> recent = new();
     private readonly HashSet<int> loading = new();
@@ -432,12 +427,6 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         loadingAvatars.Clear();
     }
 
-    private static unsafe int FileId(LoomItem* item)
-    {
-        string key = item->Content == null ? "" : item->Content->Name.ToString();
-        return key.StartsWith("photo:", StringComparison.Ordinal) &&
-            int.TryParse(key.AsSpan(6), out int file) && file > 0 ? file : 0;
-    }
 
     private nint MakePlayer(ulong item)
     {
@@ -528,30 +517,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         if (name == $"playback:{playbackRevision}")
             return MakePlayer(item->Id);
 
-        int file = FileId(item);
-        if (file == 0) return 0;
-        var brush = new ImageBrush { Stretch = Stretch.UniformToFill };
-        var image = new Ellipse { IsHitTestVisible = false, Fill = brush };
-        visible[item->Id] = (file, brush);
-        if (pending.Add(file))
-            download(file, path => queue.TryEnqueue(() => Apply(file, path)));
-        return LoomView.ToNative(image);
-    }
-
-    private void Apply(int file, string path)
-    {
-        pending.Remove(file);
-        if (string.IsNullOrEmpty(path)) return;
-        try
-        {
-            var full = Path.GetFullPath(path);
-            if (!directories.Contains(Path.GetDirectoryName(full)) || !File.Exists(full)) return;
-            BitmapImage source = null;
-            foreach (var row in visible.Values)
-                if (row.File == file)
-                    row.Brush.ImageSource = source ??= new BitmapImage { DecodePixelWidth = 128, UriSource = new Uri(full) };
-        }
-        catch (Exception) { /* Keep initials when a cached file becomes unavailable. */ }
+        return 0;
     }
 
     public unsafe bool Change(LoomView view, LoomItem* item)
@@ -574,8 +540,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
                     $"playback:{playerRevision}";
         }
 
-        return visible.TryGetValue(item->Id, out var row) &&
-            row.File == FileId(item);
+        return false;
     }
 
     public void Drop(LoomView view, ulong item)
@@ -601,7 +566,6 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
             return;
         }
 
-        visible.Remove(item);
     }
 
     public void Playable(

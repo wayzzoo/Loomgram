@@ -335,6 +335,11 @@ internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFil
         if (Contents is ChatPhotos media)
         {
             media.ImagesChanged = ids => { if (IsOpen) Set("readyStills"u8, ids.Write(Arena)); };
+            media.AvatarsChanged = ids =>
+            {
+                if (IsOpen)
+                    Set("readyAvatars"u8, ids.Write(Arena));
+            };
             media.WallpaperChanged = value => { if (IsOpen) Set("chatWallpaper"u8, value.Write(Arena)); };
             media.PlaybackChanged = value =>
             {

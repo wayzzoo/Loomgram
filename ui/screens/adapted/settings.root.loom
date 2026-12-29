@@ -16,7 +16,7 @@ component AccountCover() {
     }.frame(height: 90).fillWidth().background(.card).cornerRadius(20).margin(h: 12)
 }
 
-component AccountHeader(header) {
+component AccountHeader(header, avatar) {
     AccountCover {
         slot title(role, aligned) {
             HStack(spacing: 0, alignment: .top) {
@@ -31,7 +31,7 @@ component AccountHeader(header) {
         slot avatar(size, leading) {
             ProfileAvatarFrame(width: size, height: size, move: 0, interactive: false) {
                 ZStack {
-                    Avatar(image: header, size: size).id("info-avatar")
+                    Avatar(image: avatar, size: size).id("info-avatar")
                 }.frame(width: size, height: size)
             }.margin(leading: leading)
         }
@@ -68,14 +68,14 @@ component SettingsSectionRowFrame() {
         .background("#00000000").cornerRadius(20)
 }
 
-component SettingsSections(query, themeAction, account) {
+component SettingsSections(query, themeAction, account, avatar) {
     let rows = preferences(query)
     if count(rows) == 0 {
         Text("Ничего не найдено").font(.body).textAlign(.center).padding(h: 30, top: 1).fillWidth()
     } else {
         ScrollView {
             VStack(spacing: 0) {
-            if query == "" && account != nil { AccountHeader(header: account) }
+            if query == "" && account != nil { AccountHeader(header: account, avatar: avatar) }
             VStack(spacing: 0) {
                 for row in slice(rows, 0, 9) key row.id {
                     let enabled = row.id == "appearance" && themeAction != ""

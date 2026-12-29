@@ -15,9 +15,9 @@ component ContactListFace(avatar, title, status, statusColor, selected) {
     }.padding(leading: 10, top: selected ? 0 : 2, trailing: 10).frame(height: selected ? 50 : 49).fillWidth()
 }
 
-component ContactListRow(peer, selected, divider, secondary) {
+component ContactListRow(peer, avatar, selected, divider, secondary) {
     VStack(spacing: 0) {
-        ContactListFace(avatar: peer, title: peer.name, status: peer.status, statusColor: secondary, selected: selected)
+        ContactListFace(avatar: avatar, title: peer.name, status: peer.status, statusColor: secondary, selected: selected)
             .background(selected ? .accent : "#00000000")
         if !selected {
             ZStack(alignment: .bottom) {

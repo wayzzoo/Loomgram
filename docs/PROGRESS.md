@@ -1,3 +1,15 @@
+# Progress — 2026-12-30
+
+- Switched avatars in the chat list, header, group history, contacts, calls
+  and Settings to Loom images backed by the avatar cache. Removed the WinUI
+  ellipse overlays. All 15 chat tests passed, including the 50 DIP row and
+  32 DIP header checks. An isolated group test also verified image key
+  changes on cache updates. Native Settings and attachment checks passed.
+- The working build completed with five PRI249 warnings. Windows captures
+  showed the online dot and attachment menu above avatars. The owner also
+  confirmed mouse focus in the composer; the cause of the earlier focus
+  failure remains unconfirmed. No side-by-side macOS comparison was made.
+
 # Progress — 2026-12-27
 
 - The pending photo test reproduced a horizontal shift from 772–1092 to

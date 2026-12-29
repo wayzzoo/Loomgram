@@ -68,6 +68,7 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Keep online indicators and the attachment menu visible above avatars.
 - Correct the headless page test recipe in the development guide: it now
   builds the patched engine, passes each page its compiler libraries and
   runs the bootstrap, auth and chats suites.

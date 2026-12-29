@@ -41,10 +41,10 @@ component CallListStart(title, emptyText, width, empty = true) {
     }
 }
 
-component CallListRow(call, divider) {
+component CallListRow(call, avatar, divider) {
     ZStack(alignment: .bottomTrailing) {
         HStack(spacing: 0) {
-            Avatar(image: call)
+            Avatar(image: avatar)
             VStack(spacing: 1, alignment: .leading) {
                 Text(call.name).font(.subtitle).color(call.failed ? .danger : .text).lineLimit(1)
                 HStack(spacing: 0, alignment: .top) {

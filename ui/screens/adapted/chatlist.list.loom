@@ -18,9 +18,15 @@ component ArchiveCollapsed(title) {
 
 func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : count > 1 ? str(count)
     : mention || (count == 1 && transfer) ? "" : count == 1 ? "1" : markedUnread ? " " : ""
-
-func localRow(c, active) = [
-    "id": "chat-" + str(c.id), "title": c.name, "avatar": c,
+func peerAvatar(c, readyAvatars) = [
+    "photo" : c.photo ?? 0,
+    "photoKey": (contains(readyAvatars, c.photo ?? 0) ? "loaded:" : "avatar:") + str(c.photo ?? 0),
+    "initials": c.initials,
+    "tint": c.tint
+]
+func localRow(c, active, readyAvatars) = [
+    "id": "chat-" + str(c.id), "title": c.name,
+    "avatar": peerAvatar(c, readyAvatars),
     "inset": 70, "date": c.messages.last.at,
     "text": !active && (c.cloudDraft ?? "") != "" ? c.cloudDraft : c.messages.last.text == "" ? c.messages.last.file : c.messages.last.text,
     "sender": !active && (c.cloudDraft ?? "") != "" ? "Черновик" : c.messages.last.sender ?? "",
@@ -43,7 +49,10 @@ component Avatar(image, size = 36) {
         Text(image.initials).font(size: size == 50 ? 18 : size * 0.37, weight: .medium).color("#fffffff0").textAlign(.center)
             .frame(width: size, height: size).background(image.tint).cornerRadius(size / 2)
         if (image.photo ?? 0) > 0 {
-            Media("photo:" + str(image.photo)).frame(width: size, height: size).cornerRadius(size / 2).clip()
+                    Image(image.photoKey)
+                .frame(width: size, height: size)
+                .cornerRadius(size / 2)
+                .clip()
         }
     }.frame(width: size, height: size)
 }

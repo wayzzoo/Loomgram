@@ -308,7 +308,7 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     let rows = Value::list(vec![record(&[
         ("id", Value::Int(chat)), ("name", Value::string("Example")),
         ("initials", Value::string("E")), ("tint", Value::string("#4097c9")),
-        ("photo", Value::Int(1234)),
+        ("photo", Value::Int(1234)), ("online", Value::Bool(true)),
         ("writable", Value::Bool(true)), ("outbox", Value::Int(0)),
         ("unread", Value::Int(2)), ("status", Value::string("")),
         ("messages", Value::list(vec![record(&[("text", Value::string("Preview")), ("at", Value::string("12:00"))])])),
@@ -323,15 +323,30 @@ fn live_folders_route_by_id_and_ignore_late_history() {
     }));
     assert!(view.send("directory", &[tabs, Value::Int(42), rows, Value::Int(2)]));
     view.update(4.);
-    let has_photo = |view: &View| view.layout().unwrap().framed().iter().any(|&item| {
-        view.items().value_of(view.document(), item, PropKey::Image).as_ref().and_then(Value::as_str)
-            == Some("photo:1234")
-    });
-    assert!(has_photo(&view), "chat row");
+    let has_photo = |view: &mut View, key: &str, size: f64, time: f64| {
+        let mut stack = vec![view.items().root()];
+        while let Some(it) = stack.pop() {
+            stack.extend(view.items().children(it));
+            let image = view.items().value_of(view.document(), it, PropKey::Image);
+            if image.as_ref().and_then(Value::as_str) != Some(key) {
+                continue;
+            }
+            if let Some(c) = view.corners(view.items().id(it), time) {
+                if (c[1].0 - c[0].0 - size).abs() < 0.1 {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+    assert!(has_photo(&mut view, "avatar:1234", 50., 4.), "chat row");
+    view.set(view.slot("readyAvatars").unwrap(), Value::list(vec![Value::Int(1234)]));
+    view.update(4.5);
+    assert!(has_photo(&mut view, "loaded:1234", 50., 4.5), "loaded row");
     assert!(view.tap("chat--1001234567890"));
     view.update(5.);
     assert_eq!(state(&view, "selected"), &Value::Int(chat));
-    assert!(has_photo(&view), "conversation header");
+    assert!(has_photo(&mut view, "loaded:1234", 32., 5.), "conversation header");
     assert!(!view.tap("send"));
     check_message_stamps(&mut view, chat);
     let history = Value::list(vec![record(&[("id", Value::Int(123)), ("text", Value::string("Example")),
