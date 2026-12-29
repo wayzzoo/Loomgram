@@ -34,9 +34,14 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     private readonly Dictionary<int, SKBitmap> previews = new();
     private readonly LinkedList<int> recent = new();
     private readonly HashSet<int> loading = new();
+    private readonly Dictionary<int, SKBitmap> avatars = new();
+    private readonly LinkedList<int> recentAvatars = new();
+    private readonly HashSet<int> loadingAvatars = new();
+    private const int AvatarCacheLimit = 96;
     private readonly SemaphoreSlim decoder = new(1);
     private volatile bool closed;
     internal Action<LoomArgument> ImagesChanged;
+    internal Action<LoomArgument> AvatarsChanged;
     internal Action<LoomArgument> WallpaperChanged;
     private (long Chat, ChatWallpaper Photo) selected;
     private long revision;
@@ -127,6 +132,35 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
             };
             return true;
         }
+        if (!closed && queue.HasThreadAccess &&
+            (name.StartsWith("avatar:"u8) || name.StartsWith("loaded:"u8)) &&
+            Utf8Parser.TryParse(name[7..], out int avatarFile, out int consumed) &&
+            consumed == name.Length - 7 && avatarFile >0)
+        {
+            if (!avatars.TryGetValue(avatarFile, out var avatar))
+            {
+                if (loadingAvatars.Add(avatarFile))
+                    download(avatarFile, path => _ = LoadAvatar(avatarFile, path));
+
+                return false;
+            }
+
+            if (recentAvatars.First.Value != avatarFile)
+            {
+                recentAvatars.Remove(avatarFile);
+                recentAvatars.AddFirst(avatarFile);
+            }
+
+            pixels = new LoomPixels
+            {
+                Pixels = (void*)avatar.GetPixels(),
+                Width = (uint)avatar.Width,
+                Height = (uint)avatar.Height,
+                Stride = (uint)avatar.RowBytes
+            };
+
+            return true;
+        }
         if (closed || !queue.HasThreadAccess || !(name.StartsWith("still:"u8) || name.StartsWith("ready:"u8)) ||
             !Utf8Parser.TryParse(name[6..], out int file, out int used) || used != name.Length - 6 || file <= 0)
             return false;
@@ -176,7 +210,59 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         })) bitmap?.Dispose();
     }
 
-    private SKBitmap Decode(string path, bool background = false)
+    private async Task LoadAvatar(int file, string path)
+    {
+        SKBitmap bitmap = null;
+        try
+        {
+            await decoder.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!closed)
+                    bitmap = await Task.Run(() => Decode(path, avatar: true))
+                        .ConfigureAwait(false);
+            }
+            finally
+            {
+                decoder.Release();
+            }
+        }
+        catch (Exception)
+        {
+            // Keep initials when the avatar cannot be decoded :)
+        }
+
+
+        if (!queue.TryEnqueue(() =>
+        {
+            loadingAvatars.Remove(file);
+
+            if (closed || bitmap == null)
+            {
+                bitmap?.Dispose();
+                return;
+            }
+
+            avatars.Add(file, bitmap);
+            recentAvatars.AddFirst(file);
+
+            while (recentAvatars.Count > AvatarCacheLimit)
+            {
+                avatars.Remove(recentAvatars.Last.Value, out var old);
+                recentAvatars.RemoveLast();
+                old.Dispose();
+            }
+
+            var ids = new LoomArgument[recentAvatars.Count];
+            int i = 0;
+            foreach (int id in recentAvatars)
+                ids[i++] = (long)id;
+
+            AvatarsChanged?.Invoke(LoomArgument.List(ids));
+        })) bitmap?.Dispose();
+    }
+
+    private SKBitmap Decode(string path, bool background = false, bool avatar = false)
     {
         if (string.IsNullOrEmpty(path)) return null;
         string full = Path.GetFullPath(path);
@@ -198,7 +284,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         var source = codec.Info;
         if (background && codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png))
             return null;
-        float limit = background ? 1920f : 800f;
+        float limit = background ? 1920f : avatar ? 128f : 800f;
         int side = Math.Max(source.Width, source.Height);
         var size = codec.GetScaledDimensions(Math.Min(1f, limit / side));
         using var raw = SKBitmap.Decode(codec, new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
@@ -339,6 +425,11 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         foreach (var bitmap in previews.Values) bitmap.Dispose();
         previews.Clear();
         recent.Clear();
+        AvatarsChanged = null;
+        foreach (var bitmap in avatars.Values) bitmap.Dispose();
+        avatars.Clear();
+        recentAvatars.Clear();
+        loadingAvatars.Clear();
     }
 
     private static unsafe int FileId(LoomItem* item)
