@@ -9,17 +9,33 @@ git clone --depth 1 --revision=7422edd8182332ec33641d7ab4eb4ad5cb127de1 https://
 
 ## Compile and test without a window
 
+The pages are compiled with the patched engine, not the clean upstream
+checkout: prepare it once with `node tools/renderer.mjs prepare` (see
+"Renderer development" below; an existing `artifacts/loom-renderer` is
+reused as-is, so skip that step when it is already there). No Telegram
+session is needed. Each page takes the compiler inputs the app build
+uses: `bootstrap` and `auth` take no library, `chats` takes
+`history.json`, `macMotion.json` and `app.json`.
+
 ```powershell
 New-Item -ItemType Directory -Force artifacts | Out-Null
-cargo build --manifest-path external/loom-rs/Cargo.toml --locked -j 1 --config profile.dev.debug=0 -p loom-compile -p loom-page
-$lib = 'external/loom-rs/target/debug'
-foreach ($page in 'bootstrap','chats') {
-    & "$lib/loom-compile.exe" --library ui/screens/history.json --contract -o "artifacts/$page.loomp" "ui/screens/$page.loom"
-    if ($LASTEXITCODE) { throw 'Compilation failed' }
-    rustc --edition 2024 --test "tests/$page.rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$page-test.exe"
-    if ($LASTEXITCODE) { throw 'Test build failed' }
-    & "./artifacts/$page-test.exe"
-    if ($LASTEXITCODE) { throw 'Test failed' }
+if (-not (Test-Path artifacts/loom-renderer)) { node tools/renderer.mjs prepare }
+cargo build --manifest-path artifacts/loom-renderer/Cargo.toml --locked -j 1 --config profile.dev.debug=0 -p loom-compile -p loom-page
+if ($LASTEXITCODE) { throw 'Engine build failed' }
+$lib = 'artifacts/loom-renderer/target/debug'
+$pages = @(
+    @{ Name = 'bootstrap'; Libraries = @() },
+    @{ Name = 'auth'; Libraries = @() },
+    @{ Name = 'chats'; Libraries = @('history', 'macMotion', 'app') }
+)
+foreach ($page in $pages) {
+    $libraries = $page.Libraries | ForEach-Object { '--library'; "ui/screens/$_.json" }
+    & "$lib/loom-compile.exe" @libraries --contract -o "artifacts/$($page.Name).loomp" "ui/screens/$($page.Name).loom"
+    if ($LASTEXITCODE) { throw "Compilation failed for $($page.Name)" }
+    rustc --edition 2024 --test "tests/$($page.Name).rs" --extern "loom_page=$lib/libloom_page.rlib" -L "dependency=$lib/deps" -o "artifacts/$($page.Name)-test.exe"
+    if ($LASTEXITCODE) { throw "Test build failed for $($page.Name)" }
+    & "./artifacts/$($page.Name)-test.exe"
+    if ($LASTEXITCODE) { throw "Test failed for $($page.Name)" }
 }
 ```
 

@@ -68,6 +68,9 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Correct the headless page test recipe in the development guide: it now
+  builds the patched engine, passes each page its compiler libraries and
+  runs the bootstrap, auth and chats suites.
 - Keep attachment slow mode active until its fractional deadline instead
   of releasing it at the preceding whole second.
 - Fix a Windows crash when switching between Chats and Settings with
