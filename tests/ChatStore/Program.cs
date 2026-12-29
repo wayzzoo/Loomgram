@@ -565,6 +565,7 @@ Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
 CheckMedia();
 CheckArchive();
+CheckReactions();
 CheckMessageActions();
 CheckMemberCounts();
 CheckLocalDates();
@@ -581,6 +582,53 @@ static void OpenFixture(ChatStore store, long id)
     store.Apply(new JsonObject { ["@type"] = "updateNewChat", ["chat"] = chat });
     store.SelectChat(id);
     Check(store.Snapshot().Chat == id);
+}
+
+static void CheckReactions()
+{
+    var store = new ChatStore(_ => { });
+    store.Start();
+    OpenFixture(store, 100);
+    var message = Message(10);
+    message["interaction_info"] = JsonNode.Parse("""
+        {"reactions":{"reactions":[
+          {"type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":3,"is_chosen":true},
+          {"type":{"@type":"reactionTypeEmoji","emoji":"❤️"},"total_count":7},
+          {"type":{"@type":"reactionTypeCustomEmoji","emoji":"👍"},"total_count":12},
+          {"type":{"@type":"reactionTypePaid"},"total_count":4},
+          {"type":{"@type":"unknown","emoji":"❤️"},"total_count":1}
+        ]}}
+        """);
+    store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = message });
+    var first = store.Snapshot().History.Single();
+    Check(first.Reactions is [("👍", 3, true), ("❤️", 7, false)]);
+    void Update(long chat, string summary) => store.Apply(new JsonObject
+    {
+        ["@type"] = "updateMessageInteractionInfo", ["chat_id"] = chat, ["message_id"] = 10L,
+        ["interaction_info"] = new JsonObject { ["reactions"] = JsonNode.Parse(summary) }
+    });
+    const string changed = """
+        {"reactions":[{"type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":2,"is_chosen":false}]}
+        """;
+    Update(200, changed);
+    Check(!store.Dirty);
+    Update(100, changed);
+    Check(store.Dirty);
+    var second = store.Snapshot().History;
+    Check(second.Single().Reactions is [("👍", 2, false)]);
+    Check(first.Reactions is [("👍", 3, true), ("❤️", 7, false)]);
+    Update(100, changed);
+    Check(!store.Dirty && ReferenceEquals(second, store.Snapshot().History));
+    Update(100, """{"reactions":[]}""");
+    Check(store.Snapshot().History.Single().Reactions.Length == 0);
+    Update(100, changed);
+    Update(100, """{"are_tags":true,"reactions":[{"type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":1}]}""");
+    Check(store.Snapshot().History.Single().Reactions.Length == 0);
+    store.Apply(JsonNode.Parse("""
+        {"@type":"updateDeleteMessages","chat_id":100,"message_ids":[10],"is_permanent":true}
+        """).AsObject());
+    Update(100, changed);
+    Check(store.Snapshot().History.Length == 0);
 }
 
 static void CheckMessageActions()

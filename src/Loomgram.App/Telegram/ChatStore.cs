@@ -91,12 +91,16 @@ internal sealed record PlaybackInfo(
 {
     public override string ToString() => nameof(PlaybackInfo);
 }
+internal readonly record struct EmojiReaction(string Emoji, int Count, bool Chosen)
+{
+    public override string ToString() => nameof(EmojiReaction);
+}
 internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, bool Mine, long Sender,
     Still Media, bool Ephemeral, string Sending, long Reply, string Author = "",
     TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false,
     PlaybackInfo Playback = null,
     OutgoingPhoto Upload = null,
-    int AuthorPhoto = 0, StaticSticker Sticker = null)
+    int AuthorPhoto = 0, StaticSticker Sticker = null, EmojiReaction[] Reactions = null)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -845,6 +849,24 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             ? Candidate(thumbnail, "file") : null;
     }
 
+    private static EmojiReaction[] ReadReactions(JsonNode interaction)
+    {
+        var summary = interaction?["reactions"];
+        if ((bool?)summary?["are_tags"] == true ||
+            summary?["reactions"] is not JsonArray { Count: > 0 } entries) return [];
+
+        var result = new List<EmojiReaction>(entries.Count);
+        foreach (var entry in entries)
+        {
+            var type = entry?["type"];
+            if ((string)type?["@type"] != "reactionTypeEmoji" ||
+                (string)type["emoji"] is not { Length: > 0 } emoji ||
+                (int?)entry["total_count"] is not int count || count <= 0) continue;
+            result.Add(new EmojiReaction(emoji, count, (bool?)entry["is_chosen"] == true));
+        }
+        return result.ToArray();
+    }
+
     private MessageRow ReadMessage(JsonNode message, bool historyRow = false)
     {
         if (message == null) return null;
@@ -860,7 +882,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             null, ephemeral, (string)message["sending_state"]?["@type"] ?? "",
             (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
                 (long?)message["reply_to"]?["message_id"] ?? 0 : 0,
-            Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill), message["content"]);
+            Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill,
+            Reactions: historyRow ? ReadReactions(message["interaction_info"]) : null), message["content"]);
     }
 
     private static AttachmentPermissions ReadAttachmentPermissions(JsonNode permissions)
@@ -1449,6 +1472,14 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         Runs = null, AllowsStill = false, Upload = null };
                     historySnapshot = null;
                 }
+                break;
+            case "updateMessageInteractionInfo" when chat == id:
+                long target = (long)update["message_id"];
+                if (!history.TryGetValue(target, out var original)) return;
+                var reactions = ReadReactions(update["interaction_info"]);
+                if (original.Reactions.AsSpan().SequenceEqual(reactions)) return;
+                history[target] = original with { Reactions = reactions };
+                historySnapshot = null;
                 break;
             case "updateMessageContent" when current != null:
                 long mid = (long)update["message_id"];

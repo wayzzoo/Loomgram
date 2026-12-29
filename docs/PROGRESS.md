@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #30, the offline store checks passed initial and replaced standard
+  reactions, selection changes, duplicate updates, empty totals, old
+  snapshots, unrelated chats and removed messages. Paid, custom, unknown
+  and tag entries are excluded. Debug x64, Settings and attachment checks
+  passed. The history data has no reaction UI or mutation commands yet.
+
 - For #25, one explicit message selection requests TDLib properties.
   The offline suite passed same-ID chat switches, reselecting a row,
   out-of-order and failed replies, missing flags, dismissal, edits and
