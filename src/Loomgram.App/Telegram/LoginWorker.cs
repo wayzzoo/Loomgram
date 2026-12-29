@@ -15,6 +15,8 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
     public void OpenFolder(int id) => commands.Enqueue(store => store.SelectFolder(id));
     public void NextPage(int id) => commands.Enqueue(store => store.NextPage(id));
     public void OpenChat(long id) => commands.Enqueue(store => store.SelectChat(id));
+    public void SelectMessage(long chat, long message) =>
+        commands.Enqueue(store => store.SelectMessage(chat, message));
     public void SidebarTab(string tab) => commands.Enqueue(store =>
     {
         store.ShowContacts(tab == "contacts");

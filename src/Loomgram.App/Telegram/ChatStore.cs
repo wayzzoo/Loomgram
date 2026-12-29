@@ -104,9 +104,14 @@ internal sealed record ContactRow(long Id, string Name, int Photo, string Status
 {
     public override string ToString() => nameof(ContactRow);
 }
+internal sealed record MessageActions(long Chat, long Message, long Generation,
+    bool CanCopy, bool CanEdit, bool CanDeleteForSelf, bool CanDeleteForAll, bool CanSave, bool CanReply)
+{
+    public override string ToString() => nameof(MessageActions);
+}
 internal sealed record ChatSnapshot(FolderRow[] Folders, int Folder, ChatRow[] Chats, long Chat,
     MessageRow[] History, ContactRow[] Contacts, long ResolvedContact, string Query, long[] Matches, CallPage Calls,
-    UserRow Account, long ContactTicket, OutgoingPhoto ActiveUpload = null)
+    UserRow Account, long ContactTicket, OutgoingPhoto ActiveUpload = null, MessageActions Actions = null)
 {
     public override string ToString() => nameof(ChatSnapshot);
 }
@@ -168,6 +173,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Queue<long> finishedPhotos = new();
     // Published arrays are immutable. Presence and list changes can share them.
     private MessageRow[] historySnapshot;
+    private long propertiesRequest, selectedMessage;
+    private MessageActions actions;
     private readonly HashSet<int> complete = new();
     private int folder;
     private int visibleLimit = PageSize;
@@ -379,6 +386,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
     private void ClearHistory()
     {
+        ClearSelection();
         if (chat != 0) CloseChat(chat);
         chat = historyRequest = 0;
         historyTarget = HistoryLimit;
@@ -408,6 +416,30 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         Dirty = true;
         OpenChat(chat);
         RequestHistory(0);
+    }
+
+    private void ClearSelection()
+    {
+        if (actions != null) Dirty = true;
+        selectedMessage = propertiesRequest = 0;
+        actions = null;
+    }
+
+    public void SelectMessage(long chatId, long messageId)
+    {
+        if (chatId != chat) return;
+        ClearSelection();
+        if (!ready || chat == 0 || messageId == 0 ||
+            !history.TryGetValue(messageId, out var row) || row.Sending != "" || row.Ephemeral) return;
+
+        selectedMessage = messageId;
+        // The unique TDLib ticket also distinguishes reselecting the same row.
+        propertiesRequest = --serial;
+        send(new JsonObject
+        {
+            ["@type"] = "getMessageProperties", ["chat_id"] = chat,
+            ["message_id"] = messageId, ["@extra"] = propertiesRequest
+        });
     }
 
     public void Older(long id, long oldest)
@@ -998,6 +1030,21 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     {
         string kind = (string)update["@type"];
         long request = (long?)update["@extra"] ?? 0;
+        if (request < 0 && request == propertiesRequest)
+        {
+            propertiesRequest = 0;
+            if (kind == "messageProperties" && history.ContainsKey(selectedMessage))
+            {
+                bool Allowed(string key) => update[key] is JsonValue value &&
+                    value.TryGetValue<bool>(out var allowed) && allowed;
+                actions = new MessageActions(chat, selectedMessage, request,
+                    Allowed("can_be_copied"), Allowed("can_be_edited"),
+                    Allowed("can_be_deleted_only_for_self"), Allowed("can_be_deleted_for_all_users"),
+                    Allowed("can_be_saved"), Allowed("can_be_replied"));
+                Dirty = true;
+            }
+            return;
+        }
         if (kind is "updateBasicGroup" or "updateSupergroup")
         {
             bool super = kind == "updateSupergroup";
@@ -1075,6 +1122,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             }
             if (outgoing.Chat == chat)
             {
+                if (sent.Id == selectedMessage) ClearSelection();
                 history[sent.Id] = sent;
                 historySnapshot = null;
                 Dirty = true;
@@ -1169,6 +1217,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
         long id = (long?)update["chat_id"] ?? 0;
         chats.TryGetValue(id, out var current);
+        if (id == chat && selectedMessage != 0 &&
+            (kind == "updateChatPermissions" ||
+             (kind is "updateMessageContent" or "updateMessageEdited" or "updateMessageEphemeralContent" &&
+              (long?)update["message_id"] == selectedMessage)))
+            ClearSelection();
         switch (kind)
         {
             case "updateOption" when (string)update["name"] == "message_caption_length_max":
@@ -1362,7 +1415,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 }
                 if (chat == 0 || (long)message["chat_id"] != chat) return;
                 if (kind == "updateNewMessage" && IsLatePhoto(message, (long)message["id"])) return;
-                if ((long?)update["old_message_id"] is long old) history.Remove(old);
+                if ((long?)update["old_message_id"] is long old)
+                {
+                    if (old == selectedMessage) ClearSelection();
+                    history.Remove(old);
+                }
                 var incoming = ReadMessage(message, historyRow: true);
                 if (kind == "updateNewMessage" && incoming.Sending == "messageSendingStatePending" &&
                     SendingTo(destination) is { } sending)
@@ -1378,6 +1435,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     if (prior.Upload == null && incoming.Sending == "messageSendingStatePending") return;
                     incoming = incoming with { Upload = TrackPhoto(incoming, message["content"], prior.Upload, false) };
                 }
+                if (incoming.Id == selectedMessage) ClearSelection();
                 history[incoming.Id] = incoming;
                 historySnapshot = null;
                 break;
@@ -1419,7 +1477,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         cancelled.Done(false);
                     }
                     else InvalidateEarlyMessage(id, (long)deleted, false);
-                    if (chat == id && history.Remove((long)deleted)) historySnapshot = null;
+                    if (chat == id && history.Remove((long)deleted))
+                    {
+                        if ((long)deleted == selectedMessage) ClearSelection();
+                        historySnapshot = null;
+                    }
                     if (current.Preview?.Id == (long)deleted) chats[id] = current with { Preview = null };
                 }
                 break;
@@ -1585,6 +1647,6 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         }
         return new ChatSnapshot(tabs, folder, rows.ToArray(), chat, historySnapshot, contacts,
             resolvedContact, searchRequest == 0 ? query : "", results, calls.Snapshot(chats), users.GetValueOrDefault(self),
-            resolvedTicket, PendingPhoto()?.Upload);
+            resolvedTicket, PendingPhoto()?.Upload, actions);
     }
 }

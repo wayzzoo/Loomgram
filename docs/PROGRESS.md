@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #25, one explicit message selection requests TDLib properties.
+  The offline suite passed same-ID chat switches, reselecting a row,
+  out-of-order and failed replies, missing flags, dismissal, edits and
+  deletion. Local and shared deletion rights remain separate. Debug x64
+  built without warnings; Settings and attachment checks passed. No menu
+  calls this API yet and no account or destructive action was used.
+
 - For #39, synthetic basic group and supergroup updates passed the offline
   store checks for Russian plurals, unknown totals, activity expiry, late
   results, separate ID spaces, channels, private chats and slow mode.

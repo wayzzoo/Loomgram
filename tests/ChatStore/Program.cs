@@ -565,10 +565,98 @@ Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
 CheckMedia();
 CheckArchive();
+CheckMessageActions();
 CheckMemberCounts();
 CheckLocalDates();
 CheckLongHistory();
 Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts, media and archive passed.");
+
+static void OpenFixture(ChatStore store, long id)
+{
+    var chat = JsonNode.Parse("""
+        {"title":"Fixture","type":{"@type":"chatTypePrivate"},"unread_count":0,
+         "positions":[{"list":{"@type":"chatListMain"},"order":"12345"}]}
+        """);
+    chat["id"] = id;
+    store.Apply(new JsonObject { ["@type"] = "updateNewChat", ["chat"] = chat });
+    store.SelectChat(id);
+    Check(store.Snapshot().Chat == id);
+}
+
+static void CheckMessageActions()
+{
+    var queue = new Queue<JsonObject>();
+    var store = new ChatStore(queue.Enqueue);
+    store.Start();
+    void Open(long chat)
+    {
+        OpenFixture(store, chat);
+        queue.Clear();
+        foreach (long id in new long[] { 10, 11 })
+        {
+            var message = Message(id);
+            message["chat_id"] = chat;
+            store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = message });
+        }
+        Check(store.Snapshot().Actions == null && queue.Count == 0);
+    }
+    long Select(long chat, long id)
+    {
+        store.SelectMessage(chat, id);
+        Check(store.Snapshot().Actions == null && queue.Count == 1);
+        var request = queue.Dequeue();
+        Check((string)request["@type"] == "getMessageProperties" &&
+            (long)request["chat_id"] == chat && (long)request["message_id"] == id);
+        return (long)request["@extra"];
+    }
+    void Reply(long ticket, bool shared = false) => store.Apply(new JsonObject
+    {
+        ["@type"] = "messageProperties", ["@extra"] = ticket,
+        ["can_be_copied"] = true, ["can_be_edited"] = false,
+        ["can_be_deleted_only_for_self"] = !shared, ["can_be_deleted_for_all_users"] = shared
+    });
+
+    Open(100);
+    store.SelectMessage(100, 999);
+    Check(queue.Count == 0);
+    long first = Select(100, 10);
+    long other = Select(100, 11);
+    long latest = Select(100, 10);
+    Reply(first);
+    Check(store.Snapshot().Actions == null);
+    Reply(latest, true);
+    Check(store.Dirty);
+    var granted = store.Snapshot().Actions;
+    Check(granted is { Chat: 100, Message: 10, CanCopy: true, CanEdit: false, CanSave: false,
+        CanReply: false, CanDeleteForSelf: false, CanDeleteForAll: true } && granted.Generation == latest);
+    Reply(other);
+    Check(store.Snapshot().Actions == granted);
+    long pending = Select(100, 10);
+    Open(200);
+    long current = Select(200, 10);
+    Reply(pending, true);
+    Check(store.Snapshot().Actions == null);
+    Reply(current);
+    Check(store.Snapshot().Actions is { Chat: 200, CanDeleteForSelf: true, CanDeleteForAll: false });
+    store.SelectMessage(200, 0);
+    Check(store.Dirty && store.Snapshot().Actions == null && queue.Count == 0);
+    long failed = Select(200, 10);
+    store.Apply(new JsonObject { ["@type"] = "error", ["@extra"] = failed });
+    Reply(failed);
+    Check(store.Snapshot().Actions == null);
+    long deleted = Select(200, 10);
+    store.Apply(JsonNode.Parse("""
+        {"@type":"updateDeleteMessages","chat_id":200,"message_ids":[10],"is_permanent":true}
+        """).AsObject());
+    Reply(deleted);
+    Check(store.Snapshot().Actions == null);
+    long edited = Select(200, 11);
+    Reply(edited);
+    store.Apply(JsonNode.Parse("""
+        {"@type":"updateMessageEdited","chat_id":200,"message_id":11,"edit_date":1000}
+        """).AsObject());
+    Check(store.Snapshot().Actions == null);
+}
 
 static void CheckMemberCounts()
 {
