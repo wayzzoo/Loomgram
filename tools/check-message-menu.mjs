@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const pin = '63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63'
+const packages = `artifacts/mac-sources/${pin}/original/packages`
+const chat = 'ChatUI/Sources/ChatUI/Loom'
+const output = 'artifacts/message-menu'
+const compiler = resolve('artifacts/loom-renderer/target/debug/loom-compile.exe')
+mkdirSync(output, { recursive: true })
+
+function source(path, hash) {
+  const text = readFileSync(`${packages}/${path}`, 'utf8').replaceAll('\r\n', '\n')
+  assert.equal(createHash('sha256').update(text).digest('hex'), hash, path)
+  return text
+}
+
+function compile(name, text) {
+  const file = `${output}/${name}.loom`
+  writeFileSync(file, text)
+  const result = spawnSync(compiler, ['-o', `${output}/${name}.loomp`, file], { encoding: 'utf8' })
+  if (result.error) throw result.error
+  console.log(`${name}: exit ${result.status}`, result.stderr.trim())
+  return result
+}
+
+const menu = source(`${chat}/chat.message.menu.loom`, 'd0d65a8455250caae953d19572b11bef99bd9d1d2beb70b3d9ea201ced9db026')
+const tests = source(`${chat}/chat.message.menu.test.loom`, 'f6e46fce196cfad9327b359ee80823f2c5509610be7156655cadc5461981a60f')
+const presentation = source(`${chat}/chat.message.menu.presentation.loom`, '7580ba19feb175b643185d4ae1054bee028ef08591d813aceb0616eb48cd4f58')
+const dates = source('LoomTelegram/Sources/LoomTelegram/Resources/modules/dates.loom',
+  '46ec3948bc8547a432ec445efe01b7109be433f71d196a38b6b32f5a2f92e7b2')
+
+assert.equal(compile('presentation', presentation).status, 0)
+const original = compile('original', menu)
+assert.equal(original.status, 1)
+assert.ok(original.stderr.includes('1:8: error: telegram:dates: expected a relative .loom module path or a built-in loom: module'))
+
+// Use the original first private-chat example as input, without Windows UI.
+const input = tests.match(/handle\("menu", args: \[(.*)\]\)/)[1]
+writeFileSync(`${output}/dates.loom`, dates)
+const fixture = menu.replace('"telegram:dates"', '"./dates.loom"')
+  .replace('VStack {}', `on fixture() { items = messageMenu(${input}) }\nVStack {}`)
+const mapped = compile('fixture', fixture)
+assert.equal(mapped.status, 1)
+assert.ok(mapped.stderr.includes("dates.loom:32:61: error: `shortTime` isn't supported yet"))

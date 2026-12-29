@@ -15,6 +15,7 @@
 | pixelCenter | Supported | Missing | Pending upstream | Used by settings.about and prelude |
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
 | `StickerFrame` masks | Supported | Missing | Blocked | The patched compiler accepts path masks but stops at a nested content mask in `QuoteBar`. [Reproduction](#stickerframe-compiler-check) |
+| Message menu | Supported | Partial | Blocked | [Original menu probe](#message-menu-compiler-check): module resolution, `shortTime` and host integration |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
 | User and untrusted levels | Supported | Missing | Missing | No third-party documents |
 | `chat.history.list.loom` | Supported | Missing | Native fallback pending | Compiler rejects `.rowHeight(row.h)` on the loop at line 13 |
@@ -32,6 +33,39 @@
 Based on the pinned `docs/FEATURES.md` and local tests. Track Supported,
 Partial, Missing, Native fallback, Pending upstream and Untested separately.
 Swift `.loomb` and Rust `.loomp` interchange has not been verified.
+
+## Message menu compiler check
+
+At macOS revision `63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63`,
+[ChatMessageMenuItems.swift:331](https://github.com/TelegramMessenger/telegram-macos/blob/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63/packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift#L331)
+collects the target, selection and text layout. `buildChatMenuItems` builds
+facts and action handlers; line 619 passes them to `LoomMenuHost.items`.
+The page's `menu(m)` updates `items` via `messageMenu(m)`. The Swift host
+resolves localized strings, icon names, custom rows and action IDs.
+
+Use the patched compiler built below. Under `artifacts/mac-sources/<revision>/original/packages/`
+place the following unmodified sources at their repository paths:
+
+* `ChatUI/Sources/ChatUI/Loom/chat.message.menu.loom`
+* `ChatUI/Sources/ChatUI/Loom/chat.message.menu.test.loom`
+* `ChatUI/Sources/ChatUI/Loom/chat.message.menu.presentation.loom`
+* `LoomTelegram/Sources/LoomTelegram/Resources/modules/dates.loom`
+
+Run `node tools/check-message-menu.mjs` at the repository root. It verifies
+the four hashes and writes only to `artifacts/message-menu`. Expected results:
+
+1. The separate presentation logic (`on format`) compiles.
+2. The original menu fails at `original.loom:1:8` with
+   `telegram:dates: expected a relative .loom module path or a built-in loom: module`.
+3. Mapping that import to the original local module and adding the first
+   upstream private-chat test input fails at `dates.loom:32:61` with
+   `` `shortTime` isn't supported yet ``. The fixture cannot execute.
+
+That example expects Reply, Translate, Copy Text, Pin, Forward, Select and
+Delete in order, with separators. Windows still needs the original menu
+host and resources, selected-message permissions, right-click targeting,
+anchor placement, Escape and dismissal on row removal or scrolling.
+These interactions are unavailable and untested.
 
 ## StickerFrame compiler check
 

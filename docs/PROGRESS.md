@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #26, `node tools/check-message-menu.mjs` matched both expected
+  diagnostics: the `telegram:dates` import and then `shortTime` in the
+  original dates module. The separate presentation logic compiled.
+  [Source trace and reproduction](../COMPATIBILITY.md#message-menu-compiler-check).
+  Native selection, positioning and dismissal remain unverified.
+
 - For #30, the offline store checks passed initial and replaced standard
   reactions, selection changes, duplicate updates, empty totals, old
   snapshots, unrelated chats and removed messages. Paid, custom, unknown
