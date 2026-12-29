@@ -17,8 +17,13 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
     private readonly Dictionary<string, SKBitmap> images = new();
     private readonly ChatSnapshot snapshot;
 
-    private HistoryPreview()
+    internal string PageName { get; }
+
+    private HistoryPreview(bool requiresDrawnPage)
     {
+        const string drawn = "history-preview.loomp";
+        PageName = requiresDrawnPage || File.Exists(Path.Combine(AppContext.BaseDirectory, drawn))
+            ? drawn : "chats.loomp";
         ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
             Chat(103, "Фотографии", 3), Chat(104, "Видео", 2),
             Chat(105, "Тестовая группа", 8) with { Group = true }, Chat(106, "Аудио", 1),
@@ -29,7 +34,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
 
     internal static MainWindow Open(long chat = 101, bool check = false)
     {
-        var fixture = new HistoryPreview();
+        // The scripted events and media fixtures only exist in the generated page.
+        var fixture = new HistoryPreview(check || chat is not (101 or 105));
         var window = new MainWindow(preview: fixture);
         window.Display(fixture.snapshot);
         window.PreviewHistory(fixture.Select(chat));

@@ -290,7 +290,7 @@ internal sealed partial class MainWindow : Window
 internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFile, LoginWorker worker, ILoomContents photos) : LoomView
 {
 #if DEBUG
-    protected override LoomPage Page { get; } = LoomPage.Load(photos is HistoryPreview ? "history-preview.loomp" : "chats.loomp");
+    protected override LoomPage Page { get; } = LoomPage.Load(photos is HistoryPreview preview ? preview.PageName : "chats.loomp");
 #else
     protected override LoomPage Page { get; } = LoomPage.Load("chats.loomp");
 #endif

@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Open the offline group and history previews from a fresh Debug build
+  without manually copying a page.
 - Load group sender avatars even when the sender is outside the contact
   list and has no separate chat.
 - Keep online indicators and the attachment menu visible above avatars.

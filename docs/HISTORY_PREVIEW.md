@@ -1,4 +1,4 @@
-# Drawn history preview
+# Offline history previews
 
 The Debug preview runs in the Windows client with synthetic data. It does
 not start TDLib. Normal launches continue to load `chats.loomp`.
@@ -7,9 +7,28 @@ Build Debug x64 into `artifacts/dev-history` using the local presenter
 described in [DEVELOPMENT](DEVELOPMENT.md). From the repository root:
 
 ```powershell
-node tools/history-preview.mjs artifacts/dev-history
 .\artifacts\dev-history\Loomgram.exe --history-preview
+.\artifacts\dev-history\Loomgram.exe --group-preview
 ```
+
+In a fresh output directory these two commands use the packaged `chats.loomp`
+with synthetic text and group history. No extra page or image files are
+required. The group fixture uses initials in this mode.
+
+## Generated drawn history
+
+The scripted checks and media modes below require a separate generated
+page and its matching assets. With Node.js, the pinned macOS source tree,
+the drawing test PNG and the compiler at
+`external/loom-rs/target/debug/loom-compile.exe` available, run:
+
+```powershell
+node tools/history-preview.mjs artifacts/dev-history
+```
+
+When `history-preview.loomp` exists, both commands above prefer it. Keep
+the generated PNG, glyph paths and WAV alongside that document. Copying
+`chats.loomp` under the generated name does not supply the scripted events.
 
 Use `--history-check` to scroll to the oldest row, switch to a short chat
 with overlapping message IDs and return to the long chat at two-second

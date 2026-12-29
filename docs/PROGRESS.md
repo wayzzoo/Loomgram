@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #3, a Debug x64 build into an empty output directory produced
+  `chats.loomp` and `auth.loomp` with five PRI249 warnings. Both
+  `--group-preview` and `--history-preview` opened responsive windows
+  and exited cleanly without a generated page. Settings and attachment
+  checks passed. The optional drawn fixture generator was not tested.
+
 - Reviewed the public alpha roadmap against `7c4d65e` and 14 open issues.
   An isolated extension of the offline ChatStore group fixture confirmed
   that sender 11 exposed `AuthorPhoto == 777` but `DownloadPhoto(777, ...)`
