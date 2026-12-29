@@ -802,14 +802,16 @@ static void CheckMedia()
     foreach (int file in new[] { 4, 5, 6 }) media.DownloadPhoto(file, path => Check(path == null));
     Check(queue.Count == 0);
     Check(Preview()?.File == 2);
-    string Complete(long size, Action beforeCompletion = null)
+    string Complete(long size, Action beforeCompletion = null, int file = 2)
     {
         string result = "pending";
-        media.DownloadPhoto(2, path => result = path);
+        media.DownloadPhoto(file, path => result = path);
+        Check(queue.Count == 1 && result == "pending");
         var request = queue.Dequeue();
-        Check((int)request["file_id"] == 2 && (long)request["limit"] == 4194304);
+        Check((string)request["@type"] == "downloadFile" &&
+            (int)request["file_id"] == file && (long)request["limit"] == 4194304);
         beforeCompletion?.Invoke();
-        media.Apply(new JsonObject { ["@type"] = "file", ["id"] = 2, ["size"] = size,
+        media.Apply(new JsonObject { ["@type"] = "file", ["id"] = file, ["size"] = size,
             ["@extra"] = request["@extra"].DeepClone(),
             ["local"] = new JsonObject { ["is_downloading_completed"] = true, ["path"] = "fixture" } });
         return result;
@@ -858,6 +860,55 @@ static void CheckMedia()
         Open("chatTypePrivate", 200)) == null);
     Open("chatTypeSecret", 300);
     Check(Preview() == null && Playback() == null && queue.Count == 0);
+
+    void UserPhoto(long user, int file, bool contact = false) => media.Apply(new JsonObject
+    {
+        ["@type"] = "updateUser", ["user"] = new JsonObject
+        {
+            ["id"] = user, ["is_contact"] = contact,
+            ["profile_photo"] = new JsonObject { ["small"] = new JsonObject { ["id"] = file } }
+        }
+    });
+    void Incoming(long id)
+    {
+        var message = Message(id);
+        message["chat_id"] = -5L;
+        message["sender_id"] = new JsonObject { ["user_id"] = 11L };
+        media.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = message });
+    }
+    void Denied(int file)
+    {
+        string result = "pending";
+        media.DownloadPhoto(file, path => result = path);
+        Check(result == null && queue.Count == 0);
+    }
+
+    Open("chatTypeBasicGroup", -5);
+    UserPhoto(11, 777);
+    UserPhoto(12, 888);
+    Incoming(1);
+    Check(media.Snapshot().History.Single().AuthorPhoto == 777);
+    Denied(888);
+    Check(Complete(2048, file: 777) == "fixture");
+    Check(Complete(2048, () => UserPhoto(11, 778), 777) == null);
+    Denied(777);
+    Incoming(2);
+    void Delete(long id) => media.Apply(new JsonObject
+    {
+        ["@type"] = "updateDeleteMessages", ["chat_id"] = -5L,
+        ["message_ids"] = new JsonArray(id), ["is_permanent"] = true
+    });
+    Check(Complete(2048, () => Delete(1), 778) == "fixture");
+    Check(Complete(2048, () => Delete(2), 778) == null);
+    Denied(778);
+    Incoming(3);
+    Check(Complete(2048, () => Open("chatTypePrivate", 100), 778) == null);
+    Denied(778);
+    UserPhoto(12, 888, contact: true);
+    Check(Complete(2048, file: 888) == "fixture");
+    media.Apply(JsonNode.Parse("""{"@type":"updateOption","name":"my_id","value":{"value":"13"}}""").AsObject());
+    UserPhoto(13, 999);
+    Check(Complete(2048, file: 999) == "fixture");
 }
 
 JsonObject Take(string type)

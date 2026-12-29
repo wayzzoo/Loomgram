@@ -858,13 +858,16 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
 
         return message.Playback;
     }
+
     private bool CanLoadPhoto(int file) => ready && file > 0 &&
         (history.Values.Any(m =>
             m.Media?.File == file ||
             m.Playback?.Thumbnail == file) ||
         chats.Values.Any(c => c.Photo == file) ||
         users.Values.Any(u =>
-            (u.Contact || u.Id == self) && u.Photo == file));
+            u.Photo == file && (u.Contact || u.Id == self ||
+                (chats.GetValueOrDefault(chat)?.Group == true &&
+                 history.Values.Any(m => !m.Mine && m.Sender == u.Id)))));
 
 
     private bool CanLoadWallpaper(long chatId, int file)

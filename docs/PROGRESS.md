@@ -1,5 +1,16 @@
 # Progress — 2026-12-30
 
+- Reviewed the public alpha roadmap against `7c4d65e` and 14 open issues.
+  An isolated extension of the offline ChatStore group fixture confirmed
+  that sender 11 exposed `AuthorPhoto == 777` but `DownloadPhoto(777, ...)`
+  returned null synchronously and queued no request. The sender was neither
+  a contact nor a listed chat. Issues #1 and #2 still need their synthetic
+  scale and pointer checks.
+- The new #19 regression failed on the missing sender download before the
+  fix. The offline ChatStore suite then passed with the current photo,
+  replacement, deletion of one and all references, chat switch, unrelated
+  users, contacts and self. Native loading for this case remains unverified.
+
 - Switched avatars in the chat list, header, group history, contacts, calls
   and Settings to Loom images backed by the avatar cache. Removed the WinUI
   ellipse overlays. All 15 chat tests passed, including the 50 DIP row and

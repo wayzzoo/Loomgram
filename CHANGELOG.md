@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Load group sender avatars even when the sender is outside the contact
+  list and has no separate chat.
 - Keep online indicators and the attachment menu visible above avatars.
 - Correct the headless page test recipe in the development guide: it now
   builds the patched engine, passes each page its compiler libraries and
