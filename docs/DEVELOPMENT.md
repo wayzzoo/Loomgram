@@ -120,6 +120,12 @@ repository root. The local helper and SDK stay outside Git:
 The local helper currently uses `artifacts/dev-wheel` as the output.
 Run `dotnet run --project tests/ChatStore` to check the TDLib message
 state machine with synthetic JSON and no network client.
+Run `dotnet run --project tests/Stickers` on Windows x64 to test static
+WebP decoding with in-memory SkiaSharp samples. The store accepts only
+the full sticker file for the current message, up to 512 KiB and 512 × 512
+pixels (1 MiB of BGRA pixels). The decoder has no live UI consumer while
+the [original frame](../COMPATIBILITY.md#stickerframe-compiler-check) is blocked.
+
 F5 requests a manual reload in development windows with reload enabled.
 The development app watches `ui/screens/**/*.loom` and compiles the active
 document after edits. It uses `loom_view_reload` for compatible state changes.

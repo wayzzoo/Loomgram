@@ -96,7 +96,7 @@ internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, boo
     TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false,
     PlaybackInfo Playback = null,
     OutgoingPhoto Upload = null,
-    int AuthorPhoto = 0)
+    int AuthorPhoto = 0, StaticSticker Sticker = null)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -144,7 +144,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private string query = "";
     private long[] matches = [];
 
-    private readonly Dictionary<long, (int File, long? WallpaperChat, Action<string> Done)> downloads = new();
+    private readonly Dictionary<long, (int File, long Limit, Func<bool> Allowed, Action<string> Done)> downloads = new();
 
     private readonly Dictionary<long, PlaybackRequest> playbackDownloads = new();
 
@@ -589,7 +589,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         var media = row.AllowsStill ? ReadStill(content, body.Body) : null;
         var runs = body.Runs;
         return row with { Text = body.Body.Length > 0 ? body.Body : Description(content), Media = media,
-            Runs = runs, Playback = row.AllowsStill ? ReadPlayback(content) : null, Upload = null };
+            Runs = runs, Playback = row.AllowsStill ? ReadPlayback(content) : null, Upload = null,
+            Sticker = row.AllowsStill ? StaticSticker.Read(content) : null };
     }
 
     private SendRequest SendingTo(long destination)
@@ -772,9 +773,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         };
     }
 
-    private static bool FitsPreview(JsonNode file) =>
-        (long?)file?["size"] is not (< 0 or > PreviewLimit) &&
-        (long?)file?["expected_size"] is not (< 0 or > PreviewLimit);
+    private static bool FitsPreview(JsonNode file, long limit = PreviewLimit)
+    {
+        long size = (long?)file?["size"] ?? 0;
+        long expected = (long?)file?["expected_size"] ?? 0;
+        return size >= 0 && size <= limit && expected >= 0 && expected <= limit;
+    }
 
     private static Still ReadStill(JsonNode content, string caption)
     {
@@ -896,25 +900,29 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     }
 
     public void DownloadPhoto(int file, Action<string> done) =>
-        DownloadImage(file, null, done);
+        DownloadImage(file, () => CanLoadPhoto(file), done);
 
     public void DownloadWallpaper(long chatId, int file, Action<string> done) =>
-        DownloadImage(file, chatId, done);
+        DownloadImage(file, () => CanLoadWallpaper(chatId, file), done);
 
-    private void DownloadImage(int file, long? wallpaperChat, Action<string> done)
+    public void DownloadSticker(long chatId, long messageId, StaticSticker sticker, Action<string> done)
     {
-        bool allowed = wallpaperChat is long chatId
-            ? CanLoadWallpaper(chatId, file)
-            : CanLoadPhoto(file);
+        // A replaced message can have the same file ID, even after reopening a chat.
+        DownloadImage(sticker?.File ?? 0, () => ready && chat != 0 && chat == chatId &&
+            sticker != null && ReferenceEquals(history.GetValueOrDefault(messageId)?.Sticker, sticker), done,
+            StaticSticker.MaxBytes);
+    }
 
-        if (!allowed)
+    private void DownloadImage(int file, Func<bool> allowed, Action<string> done, long limit = PreviewLimit)
+    {
+        if (!allowed())
         {
             done(null);
             return;
         }
 
         long request = --serial;
-        downloads.Add(request, (file, wallpaperChat, done));
+        downloads.Add(request, (file, limit, allowed, done));
 
         send(new JsonObject
         {
@@ -923,7 +931,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             ["file_id"] = file,
             ["priority"] = 4,
             ["offset"] = 0,
-            ["limit"] = PreviewLimit,
+            ["limit"] = limit,
             ["synchronous"] = true
         });
     }
@@ -1038,14 +1046,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         {
             var local = update["local"];
 
-            bool allowed = download.WallpaperChat is long wallpaperChatId
-                ? CanLoadWallpaper(wallpaperChatId, download.File)
-                : CanLoadPhoto(download.File);
-
             bool valid = kind == "file" &&
                 (int?)update["id"] == download.File &&
-                FitsPreview(update) &&
-                allowed &&
+                FitsPreview(update, download.Limit) &&
+                download.Allowed() &&
                 (bool?)local?["is_downloading_completed"] == true;
 
             download.Done(valid ? (string)local["path"] : null);
@@ -1343,7 +1347,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 if (chat != id) return;
                 if (history.TryGetValue(hiddenId, out var hidden))
                 {
-                    history[hiddenId] = hidden with { Media = null, Playback = null, Runs = null, AllowsStill = false, Upload = null };
+                    history[hiddenId] = hidden with { Media = null, Playback = null, Sticker = null,
+                        Runs = null, AllowsStill = false, Upload = null };
                     historySnapshot = null;
                 }
                 break;

@@ -922,6 +922,56 @@ static void CheckMedia()
     Open("chatTypeSecret", 300);
     Check(Preview() == null && Playback() == null && queue.Count == 0);
 
+    StaticSticker Sticker(Action<JsonNode> change = null)
+    {
+        Check(Preview(m =>
+        {
+            m["content"] = JsonNode.Parse("""
+                {"@type":"messageSticker","sticker":{"width":512,"height":256,
+                 "format":{"@type":"stickerFormatWebp"},"thumbnail":{"file":{"id":71}},
+                 "sticker":{"id":70,"size":128}}}
+                """);
+            change?.Invoke(m);
+        }) == null);
+        var row = media.Snapshot().History.Single();
+        Check(row.Text == "Стикер" && row.Playback == null);
+        return row.Sticker;
+    }
+    Check(Sticker() == null);
+    Open("chatTypePrivate", 100);
+    foreach (string format in new[] { "stickerFormatWebm", "stickerFormatTgs" })
+        Check(Sticker(m => m["content"]["sticker"]["format"]["@type"] = format) == null);
+    Check(Sticker(m => m["content"]["sticker"]["sticker"] = null) == null);
+    Check(Sticker(m => m["content"]["sticker"]["height"] = 513) == null);
+    Check(Sticker(m => m["content"]["sticker"]["sticker"]["expected_size"] = 524289L) == null);
+    Check(Sticker(m => m["self_destruct_type"] = new JsonObject()) == null);
+    var sticker = Sticker();
+    Check(sticker is { File: 70, Width: 512, Height: 256 });
+    Denied(70);
+    Denied(71);
+    string DownloadSticker(Action during = null, long size = 128)
+    {
+        string result = "pending";
+        media.DownloadSticker(100, 10, sticker, path => result = path);
+        var request = queue.Dequeue();
+        Check((int)request["file_id"] == 70 && (long)request["limit"] == 524288);
+        during?.Invoke();
+        media.Apply(new JsonObject { ["@type"] = "file", ["id"] = 70, ["size"] = size,
+            ["@extra"] = request["@extra"].DeepClone(),
+            ["local"] = new JsonObject { ["is_downloading_completed"] = true, ["path"] = "fixture" } });
+        return result;
+    }
+    Check(DownloadSticker() == "fixture");
+    Check(DownloadSticker(size: 524289) == null);
+    Check(DownloadSticker(() => Sticker()) == null);
+    sticker = Sticker();
+    Check(DownloadSticker(() => media.Apply(JsonNode.Parse("""
+        {"@type":"updateMessageEphemeralContent","chat_id":100,"message_id":10,"ephemeral_content":{}}
+        """).AsObject())) == null);
+    Check(media.Snapshot().History.Single().Sticker == null);
+    sticker = Sticker();
+    Check(DownloadSticker(() => Open("chatTypePrivate", 200)) == null);
+
     void UserPhoto(long user, int file, bool contact = false) => media.Apply(new JsonObject
     {
         ["@type"] = "updateUser", ["user"] = new JsonObject

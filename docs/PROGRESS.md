@@ -1,5 +1,17 @@
 # Progress — 2026-12-30
 
+- For #35, ChatStore now retains static WebP metadata only on eligible
+  history rows. Offline tests cover the original file versus its thumbnail,
+  photo access denial, TGS/WebM exclusion, oversized replies and stale
+  completions after replacement, ephemeral content or navigation.
+  The decoder fixture targets Windows x64 like the app; the initial generic
+  .NET target requested uncached macOS native assets.
+  The Windows tests passed with transparent, translucent and opaque pixels,
+  mismatched dimensions, invalid data, an animation flag and size limits.
+  The incremental Debug x64 build had no warnings or errors. Settings and
+  attachment checks exited zero. No sticker rendering or scale comparison
+  was possible while #34 blocks the original frame.
+
 - For #34, both pinned compiler runs matched the [mask reproduction](../COMPATIBILITY.md#stickerframe-compiler-check).
   Only the patched compiler accepted the path control. The original frame
   remains blocked at compile time in `QuoteBar`; no native capture was possible.
