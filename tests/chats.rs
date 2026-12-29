@@ -994,6 +994,66 @@ fn chat_motion_respects_windows_and_does_not_restart_on_each_keystroke() {
 }
 
 #[test]
+fn group_count_stays_inside_the_narrow_header() {
+    use loom_page::drawing::{Look, Text};
+    use loom_page::host::{Format, Host};
+    use loom_page::layout::TextSize;
+
+    // NoHost reports zero width for every label. Exercise the width constraint
+    // with an intentionally long single line instead of testing font metrics.
+    struct WideText;
+    impl Host for WideText {
+        fn subscribe(&mut self, _: u64, _: u32, _: &[Value]) -> Option<Value> { None }
+        fn unsubscribe(&mut self, _: u64) {}
+        fn call(&mut self, _: u32, _: &[Value]) -> Value { Value::Null }
+        fn string(&mut self, _: &str, _: &[Value]) -> Option<std::rc::Rc<str>> { None }
+        fn format(&mut self, _: Format, _: &[Value]) -> Option<Value> { None }
+        fn locale(&mut self) {}
+        fn read_rows(&mut self, _: u64, _: u64, _: u64) -> Vec<Value> { vec![] }
+        fn measure_text(&mut self, _: &Text, width: f64) -> TextSize {
+            TextSize { width: width.min(300.), height: 16., lines: 1, ..Default::default() }
+        }
+        fn measure(&mut self, _: &Look, _: f64, _: f64) -> Option<(f64, f64)> { None }
+    }
+    let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
+    let mut view = View::with_host(Arc::new(Logic::prepare(&doc)), doc, Box::new(WideText));
+    view.set_theme(chat_theme());
+    view.resize(400., 720., 1.);
+    view.update(0.);
+    assert!(view.send("connected", &[]));
+    let rows = Value::list(vec![record(&[
+        ("id", Value::Int(-7)), ("name", Value::string("Группа")),
+        ("initials", Value::string("Г")), ("tint", Value::string("#4097c9")),
+        ("status", Value::string("199999 участников")), ("messages", Value::list(vec![])),
+    ])]);
+    assert!(view.send("directory", &[Value::list(vec![]), Value::Int(0), rows, Value::Int(0)]));
+    view.set(view.slot("selected").unwrap(), Value::Int(-7));
+    view.set(view.slot("detail").unwrap(), Value::Bool(true));
+    assert!(view.send("headerMeasure", &[Value::Int(-7), Value::Int(60), Value::Int(140)]));
+    for (i, scale) in [1., 1.25, 1.5, 2.].into_iter().enumerate() {
+        let now = i as f64 + 1.;
+        view.resize(400., 720., scale);
+        view.update(now);
+        let mut bounds = |name| {
+            let items = view.items();
+            let mut stack = vec![items.root()];
+            while let Some(it) = stack.pop() {
+                if items.value_of(view.document(), it, PropKey::Id).as_ref().and_then(Value::as_str)
+                    == Some(name) {
+                    return view.corners(items.id(it), now).unwrap();
+                }
+                stack.extend(items.children(it));
+            }
+            panic!("missing {name} at {scale}")
+        };
+        let header = bounds("chat-header");
+        let status = bounds("chat.status");
+        assert!(status[1].0 > status[0].0, "{status:?}");
+        assert!(status[0].0 >= header[0].0 && status[1].0 <= header[1].0);
+    }
+}
+
+#[test]
 fn chat_header_clears_window_buttons() {
     let doc = loom_page::file::read(include_bytes!("../artifacts/chats.loomp")).unwrap();
     let mut view = View::new(Arc::new(Logic::prepare(&doc)), doc);

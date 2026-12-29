@@ -56,7 +56,7 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
     int DraftDate = 0, bool PlainDraft = false,
     bool AllowsStills = false, long Inbox = 0,
     ChatWallpaper Wallpaper = null,
-    AttachmentPermissions Attachments = default, long Supergroup = 0, bool Slow = false)
+    AttachmentPermissions Attachments = default, long Supergroup = 0, bool Slow = false, long BasicGroup = 0)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
@@ -129,7 +129,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
     private DateTimeOffset slowRefresh = DateTimeOffset.MaxValue;
-    private readonly Dictionary<long, long> slowRequests = new();
+    private readonly Dictionary<long, long> groupRequests = new();
+    private readonly Dictionary<long, long> pendingCounts = new();
+    private readonly Dictionary<(bool Super, long Id), string> memberLabels = new();
     private readonly Dictionary<long, DateTimeOffset> slowUntil = new();
 
     private bool Slow(ChatRow row)
@@ -355,7 +357,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (chats.TryGetValue(chatId, out var row) && row.Supergroup != 0 && row.SupportsText)
         {
             long request = --serial;
-            slowRequests.Add(request, row.Supergroup);
+            groupRequests.Add(request, row.Supergroup);
+            pendingCounts[row.Supergroup] = request;
             send(new JsonObject { ["@type"] = "getSupergroupFullInfo", ["supergroup_id"] = row.Supergroup, ["@extra"] = request });
         }
         send(new JsonObject
@@ -968,15 +971,51 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         });
     }
 
+    private void UpdateCount(bool super, long id, JsonNode group)
+    {
+        if (id == 0 || group?["member_count"] is not JsonNode value) return;
+        if (super) pendingCounts.Remove(id);
+        int count = (int)value;
+        var key = (super, id);
+        if (count <= 0)
+        {
+            if (memberLabels.Remove(key)) Dirty = true;
+            return;
+        }
+        string word = count % 100 is 11 or 12 or 13 or 14 ? "участников" : (count % 10) switch
+        {
+            1 => "участник",
+            2 or 3 or 4 => "участника",
+            _ => "участников"
+        };
+        string label = $"{count} {word}";
+        if (memberLabels.GetValueOrDefault(key) == label) return;
+        memberLabels[key] = label;
+        Dirty = true;
+    }
+
     public void Apply(JsonObject update)
     {
         string kind = (string)update["@type"];
         long request = (long?)update["@extra"] ?? 0;
-        if (kind == "updateSupergroupFullInfo" || slowRequests.ContainsKey(request))
+        if (kind is "updateBasicGroup" or "updateSupergroup")
         {
-            bool response = slowRequests.Remove(request, out var group);
+            bool super = kind == "updateSupergroup";
+            var data = update[super ? "supergroup" : "basic_group"];
+            if ((bool?)data?["is_channel"] != true)
+                UpdateCount(super, (long?)data?["id"] ?? 0, data);
+            return;
+        }
+        if (kind == "updateSupergroupFullInfo" || groupRequests.ContainsKey(request))
+        {
+            bool response = groupRequests.Remove(request, out var group);
             if (!response) group = (long?)update["supergroup_id"] ?? 0;
             var info = response ? update : update["supergroup_full_info"];
+            if (!response || pendingCounts.GetValueOrDefault(group) == request)
+            {
+                if (response) pendingCounts.Remove(group);
+                if (!response || kind == "supergroupFullInfo") UpdateCount(true, group, info);
+            }
             if (group != 0 && info?["slow_mode_delay_expires_in"] is JsonNode delay)
             {
                 slowUntil[group] = timeSource.GetUtcNow().AddSeconds((double)delay);
@@ -1242,7 +1281,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     Inbox: (long?)c["last_read_inbox_message_id"] ?? 0,
                     Wallpaper: ReadWallpaper(c["background"]),
                     Attachments: ReadAttachmentPermissions(c["permissions"]),
-                    Supergroup: (long?)c["type"]?["supergroup_id"] ?? 0);
+                    Supergroup: (long?)c["type"]?["supergroup_id"] ?? 0,
+                    BasicGroup: (long?)c["type"]?["basic_group_id"] ?? 0);
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
@@ -1482,7 +1522,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         }
         return row with
         {
-            Status = activity != "" ? activity : GetUserStatus(row.UserId),
+            Status = activity != "" ? activity : !row.Group ? GetUserStatus(row.UserId) :
+                memberLabels.GetValueOrDefault((row.Supergroup != 0,
+                    row.Supergroup != 0 ? row.Supergroup : row.BasicGroup), ""),
             Activity = activity,
             Pinned = pins.Contains((folder, row.Id)),
             Muted = IsMuted(row),

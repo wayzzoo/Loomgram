@@ -7,6 +7,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Added
 
+- Show the member count in group headers when Telegram provides it.
+  Typing and other chat activity temporarily take precedence.
 - Scroll messages behind the floating chat header and multiline composer
   with a blurred background that fades toward the conversation.
 - Open the macOS attachment menu from the paperclip and navigate it

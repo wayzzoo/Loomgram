@@ -26,7 +26,8 @@ internal sealed class HistoryPreview : ILoomContents, ILoomImages, IDisposable
             ? drawn : "chats.loomp";
         ChatRow[] chats = [Chat(101, "Тестовая переписка", 80), Chat(102, "Короткий диалог", 6),
             Chat(103, "Фотографии", 3), Chat(104, "Видео", 2),
-            Chat(105, "Тестовая группа", 8) with { Group = true }, Chat(106, "Аудио", 1),
+            Chat(105, "Тестовая группа", 8) with { Group = true, Status = "1234 участника" },
+            Chat(106, "Аудио", 1),
             Chat(107, "Альбомы", 2), Chat(108, "Документы", 1)];
         snapshot = new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, chats, 0,
             [], [], 0, "", [], new CallPage([], true, false, false), null, 0);

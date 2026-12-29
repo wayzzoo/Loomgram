@@ -23,8 +23,8 @@ var clock = new TestClock();
     group.SelectChat(80);
     var info = sent.Single(x => (string)x["@type"] == "getSupergroupFullInfo");
     group.Apply(new JsonObject { ["@type"] = "supergroupFullInfo", ["@extra"] = info["@extra"].DeepClone(),
-        ["slow_mode_delay_expires_in"] = 2.5 });
-    Check(group.Snapshot().Chats.Single().Slow);
+        ["slow_mode_delay_expires_in"] = 2.5, ["member_count"] = 21 });
+    Check(group.Snapshot().Chats.Single() is { Slow: true, Status: "21 участник" });
     group.SendAttachment(80, "", 0, "photo", @"C:\fixture\photo.jpg", ok => Check(!ok));
     Check(!sent.Any(x => (string)x["@type"] == "sendMessage"));
     // 2.1 s into the 2.5 s delay: the fractional deadline has not passed yet.
@@ -565,9 +565,54 @@ Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
 CheckMedia();
 CheckArchive();
+CheckMemberCounts();
 CheckLocalDates();
 CheckLongHistory();
 Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts, media and archive passed.");
+
+static void CheckMemberCounts()
+{
+    var timer = new TestClock();
+    var sent = new List<JsonObject>();
+    var store = new ChatStore(sent.Add, timer);
+    void Apply(string json) => store.Apply(JsonNode.Parse(json).AsObject());
+    string Status(long id) => store.Snapshot().Chats.Single(c => c.Id == id).Status;
+    void Add(long id, string type)
+    {
+        var chat = JsonNode.Parse("""
+            {"title":"Fixture","unread_count":0,"positions":[{"list":{"@type":"chatListMain"},"order":"1"}]}
+            """);
+        chat["id"] = id;
+        chat["type"] = JsonNode.Parse(type);
+        store.Apply(new JsonObject { ["@type"] = "updateNewChat", ["chat"] = chat });
+    }
+    store.Start();
+    Apply("""{"@type":"updateBasicGroup","basic_group":{"id":7,"member_count":12}}""");
+    Add(-1, """{"@type":"chatTypeBasicGroup","basic_group_id":7}""");
+    Add(-2, """{"@type":"chatTypeSupergroup","supergroup_id":7,"is_channel":false}""");
+    Add(-3, """{"@type":"chatTypeSupergroup","supergroup_id":8,"is_channel":true}""");
+    Add(7, """{"@type":"chatTypePrivate","user_id":7}""");
+    Check(Status(-1) == "12 участников" && Status(-2) == "");
+    store.SelectChat(-2);
+    var request = sent.Single(x => (string)x["@type"] == "getSupergroupFullInfo");
+    Apply("""{"@type":"updateSupergroup","supergroup":{"id":7,"member_count":22}}""");
+    Check(store.Dirty && Status(-2) == "22 участника");
+    Apply("""{"@type":"updateChatAction","chat_id":-2,"sender_id":{"user_id":9},"action":{"@type":"chatActionTyping"}}""");
+    Apply("""{"@type":"updateSupergroupFullInfo","supergroup_id":7,"supergroup_full_info":{"member_count":111}}""");
+    Check(Status(-2) == "печатает…");
+    timer.Advance(6);
+    store.Tick();
+    Check(store.Dirty && Status(-2) == "111 участников");
+    store.SelectChat(-1);
+    store.Apply(new JsonObject { ["@type"] = "supergroupFullInfo", ["@extra"] = request["@extra"].DeepClone(),
+        ["member_count"] = 1 });
+    Apply("""{"@type":"updateBasicGroup","basic_group":{"id":7,"member_count":101}}""");
+    Apply("""{"@type":"updateSupergroupFullInfo","supergroup_id":8,"supergroup_full_info":{"member_count":55}}""");
+    Check(Status(-1) == "101 участник" && Status(-2) == "111 участников");
+    Check(Status(-3) == "" && Status(7) == "");
+    Apply("""{"@type":"updateBasicGroup","basic_group":{"id":7,"member_count":0}}""");
+    Check(Status(-1) == "");
+}
 
 static void CheckLocalDates()
 {

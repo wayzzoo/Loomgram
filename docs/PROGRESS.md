@@ -1,5 +1,14 @@
 # Progress — 2026-12-30
 
+- For #39, synthetic basic group and supergroup updates passed the offline
+  store checks for Russian plurals, unknown totals, activity expiry, late
+  results, separate ID spaces, channels, private chats and slow mode.
+  Debug x64, Settings and attachment checks passed. A native capture of
+  `--group-preview` in a 440-pixel window showed “1234 участника” under
+  the title. All 16 chat tests passed, including a 400 DIP header with
+  synthetic wide text at 100%, 125%, 150% and 200%. No matched macOS
+  capture or live account was used.
+
 - For #35, ChatStore now retains static WebP metadata only on eligible
   history rows. Offline tests cover the original file versus its thumbnail,
   photo access denial, TGS/WebM exclusion, oversized replies and stale
