@@ -13,7 +13,8 @@
 | Cyrillic and text transition | Supported | Supported | Untested | Compiles; pixels and motion pending |
 | Text fields and Media | Supported | Supported | Untested | Host controls required |
 | pixelCenter | Supported | Missing | Pending upstream | Used by settings.about and prelude |
-| Blur, backdrop, mask, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
+| Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
+| `StickerFrame` masks | Supported | Missing | Blocked | The patched compiler accepts path masks but stops at a nested content mask in `QuoteBar`. [Reproduction](#stickerframe-compiler-check) |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
 | User and untrusted levels | Supported | Missing | Missing | No third-party documents |
 | `chat.history.list.loom` | Supported | Missing | Native fallback pending | Compiler rejects `.rowHeight(row.h)` on the loop at line 13 |
@@ -31,3 +32,30 @@
 Based on the pinned `docs/FEATURES.md` and local tests. Track Supported,
 Partial, Missing, Native fallback, Pending upstream and Untested separately.
 Swift `.loomb` and Rust `.loomp` interchange has not been verified.
+
+## StickerFrame compiler check
+
+Use the [pinned sources](docs/UPSTREAM.md) and the prepared renderer.
+Place the unmodified macOS `packages/LoomTelegram/Sources/LoomTelegram/Resources`
+tree under `artifacts/mac-sources/63cbe4ac40c38d14965a3afe1bd8b7e9302b9f63/original/`
+with that relative path. From the repository root on Windows x64:
+
+```powershell
+node tools/renderer.mjs check
+cargo build --locked --manifest-path artifacts/loom-renderer/Cargo.toml -p loom-compile -j 1
+cargo build --locked --manifest-path external/loom-rs/Cargo.toml --target-dir artifacts/sticker-frame/upstream --config profile.dev.debug=0 -p loom-compile -j 1
+node tools/check-sticker-frame.mjs
+```
+
+The script checks both source hashes, prints the source map for `StickerFrame`
+(`families/chat.loom:914`) and 21 dependencies, and keeps generated files
+under `artifacts/sticker-frame`. Exit zero means the following results match:
+
+* Upstream rejects the path control at `control.loom:1:42` and `SelectionMarks`
+  (`families/chat.loom:860`) at `frame.loom:58:66`: `` `mask` isn't supported yet ``.
+* The patched compiler accepts the control. It stops in
+  `StickerFrame` → `StickerDrawnStickerBox` → `QuoteBar` (`prelude.loom:999`)
+  at `frame.loom:201:50`: `content masks aren't supported yet; use .mask(path:)`.
+
+The frame also uses image masks and glass. Neither runtime nor presentation
+was reached. The original frame remains unavailable.

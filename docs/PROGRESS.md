@@ -1,5 +1,9 @@
 # Progress — 2026-12-30
 
+- For #34, both pinned compiler runs matched the [mask reproduction](../COMPATIBILITY.md#stickerframe-compiler-check).
+  Only the patched compiler accepted the path control. The original frame
+  remains blocked at compile time in `QuoteBar`; no native capture was possible.
+
 - For #8, offline ChatStore checks passed with a synthetic time zone on
   23-, 24- and 25-hour days. They check message and call timestamps one
   second before midnight, the refresh deadline and the last-seen label
