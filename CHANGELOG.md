@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Keep message and call dates, last-seen labels and midnight refreshes in
+  the same time zone across daylight-saving changes.
 - Apply Telegram's current attachment caption limit and count supplementary
   characters such as 📷 once.
 - Open the offline group and history previews from a fresh Debug build

@@ -565,8 +565,50 @@ Check(Draft(19, "latest").ComposerDraft == "latest");
 Check(requests.Count == 0);
 CheckMedia();
 CheckArchive();
+CheckLocalDates();
 CheckLongHistory();
 Console.WriteLine("History, sending, activity, contacts, search, markers, calls, drafts, media and archive passed.");
+
+static void CheckLocalDates()
+{
+    static TimeZoneInfo.TransitionTime Transition(int month) =>
+        TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 2, 0, 0), month, 1);
+    var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2026, 1, 1),
+        new DateTime(2026, 12, 31), TimeSpan.FromHours(1), Transition(3), Transition(10));
+    var zone = TimeZoneInfo.CreateCustomTimeZone("Fixture", TimeSpan.FromHours(-5),
+        "Fixture", "Standard", "Summer", [rule]);
+    foreach (var (month, offset, hours) in new[] { (1, -5, 24), (3, -5, 23), (10, -4, 25) })
+    {
+        var start = new DateTimeOffset(2026, month, 1, 0, 0, 0, TimeSpan.FromHours(offset));
+        var timer = new TestClock(start.ToUniversalTime(), zone);
+        var store = new ChatStore(_ => { }, timer);
+        store.Start();
+        store.Apply(JsonNode.Parse("""
+            {"@type":"updateNewChat","chat":{"id":100,"type":{"@type":"chatTypePrivate","user_id":100},
+             "title":"Time","unread_count":0,"positions":[{"list":{"@type":"chatListMain"},"order":"1"}]}}
+            """).AsObject());
+        store.SelectChat(100);
+        store.ShowCalls(true);
+        var message = Message(10);
+        message["date"] = start.AddSeconds(-1).ToUnixTimeSeconds();
+        message["content"] = new JsonObject { ["@type"] = "messageCall" };
+        store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = message });
+        var user = JsonNode.Parse("""{"@type":"updateUser","user":{"id":100,"status":{"@type":"userStatusOffline"}}}""");
+        user["user"]["status"]["was_online"] = checked((int)start.ToUnixTimeSeconds());
+        store.Apply(user.AsObject());
+        timer.Advance(3600);
+        var snapshot = store.Snapshot();
+        Check(snapshot.History.Single().Time.EqualsExact(start.AddSeconds(-1)));
+        Check(snapshot.Calls.Rows.Single().Time.EqualsExact(start.AddSeconds(-1)));
+        Check(snapshot.Chats.Single().Status.Contains("сегодня"));
+        timer.Advance((hours - 1) * 3600 - 1);
+        store.Tick();
+        Check(!store.Dirty);
+        timer.Advance(1);
+        store.Tick();
+        Check(store.Dirty && store.Snapshot().Chats.Single().Status.Contains("вчера"));
+    }
+}
 
 static void CheckLongHistory()
 {
@@ -961,9 +1003,10 @@ static void Check(bool condition)
     if (!condition) throw new InvalidOperationException("Unexpected chat store state.");
 }
 
-sealed class TestClock : TimeProvider
+sealed class TestClock(DateTimeOffset? start = null, TimeZoneInfo zone = null) : TimeProvider
 {
-    private DateTimeOffset now = DateTimeOffset.FromUnixTimeSeconds(1750000000);
+    private DateTimeOffset now = start ?? DateTimeOffset.FromUnixTimeSeconds(1750000000);
+    public override TimeZoneInfo LocalTimeZone => zone ?? base.LocalTimeZone;
     public override DateTimeOffset GetUtcNow() => now;
     public void Advance(int seconds) => now = now.AddSeconds(seconds);
     public void AdvanceMilliseconds(int milliseconds) => now = now.AddMilliseconds(milliseconds);

@@ -125,7 +125,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, ChatRow> chats = new();
 
     private readonly Dictionary<long, UserRow> users = new();
-    private readonly RecentCalls calls = new();
+    private readonly RecentCalls calls = new(clock ?? TimeProvider.System);
     private readonly Dictionary<long, (long Sender, string Text, long Until)> activities = new();
     private long nextRefresh = long.MaxValue;
     private DateTimeOffset slowRefresh = DateTimeOffset.MaxValue;
@@ -814,7 +814,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         bool allowsStill = historyRow && !ephemeral && message["ephemeral_content"] == null &&
             ((double?)message["auto_delete_in"] ?? 0) == 0 &&
             chats.GetValueOrDefault((long)message["chat_id"])?.AllowsStills == true;
-        var time = DateTimeOffset.FromUnixTimeSeconds((long)message["date"]).ToLocalTime();
+        var time = LocalTime((long)message["date"]);
         return WithContent(new MessageRow((long)message["id"], "",
             time,
             (bool)message["is_outgoing"], (long?)sender?["user_id"] ?? (long?)sender?["chat_id"] ?? 0,
@@ -1399,9 +1399,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         return $"был(а) {minutes} {word} назад";
     }
 
+    private DateTimeOffset LocalTime(long timestamp) =>
+        TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(timestamp), timeSource.LocalTimeZone);
+
     private string FormatLastSeen(long timestamp)
     {
-        var last = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToLocalTime();
+        var last = LocalTime(timestamp);
         var now = timeSource.GetLocalNow();
         var diff = now - last;
         if (diff.TotalMinutes < 60)
@@ -1487,7 +1490,13 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     {
         Dirty = false;
         var now = timeSource.GetLocalNow();
-        nextRefresh = new DateTimeOffset(now.Date.AddDays(1)).ToUnixTimeSeconds();
+        var zone = timeSource.LocalTimeZone;
+        var midnight = now.Date.AddDays(1);
+        // A clock change can skip midnight or repeat it. Refresh at the first valid occurrence.
+        while (zone.IsInvalidTime(midnight)) midnight = midnight.AddMinutes(1);
+        var offset = zone.IsAmbiguousTime(midnight)
+            ? zone.GetAmbiguousTimeOffsets(midnight).Max() : zone.GetUtcOffset(midnight);
+        nextRefresh = new DateTimeOffset(midnight, offset).ToUnixTimeSeconds();
         slowRefresh = DateTimeOffset.MaxValue;
         foreach (var (key, action) in activities)
         {

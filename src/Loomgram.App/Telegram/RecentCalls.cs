@@ -13,7 +13,7 @@ internal sealed record CallRow(long Chat, long Id, DateTimeOffset Time, bool Out
 
 internal sealed record CallPage(CallRow[] Rows, bool Ready, bool More, bool Failed);
 
-internal sealed class RecentCalls
+internal sealed class RecentCalls(TimeProvider clock)
 {
     private readonly Dictionary<(long Chat, long Message), CallRow> calls = new();
     private string offset;
@@ -78,7 +78,7 @@ internal sealed class RecentCalls
         bool missed = (bool?)content["was_missed"] == true ||
             (string)content["discard_reason"]?["@type"] is "callDiscardReasonMissed" or "callDiscardReasonDeclined";
         calls[(chat, id)] = new CallRow(chat, id,
-            DateTimeOffset.FromUnixTimeSeconds((long)message["date"]).ToLocalTime(),
+            TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds((long)message["date"]), clock.LocalTimeZone),
             outgoing, !outgoing && missed, kind == "messageGroupCall", (int?)content["duration"] ?? 0);
         return true;
     }

@@ -1,5 +1,10 @@
 # Progress — 2026-12-30
 
+- For #8, offline ChatStore checks passed with a synthetic time zone on
+  23-, 24- and 25-hour days. They check message and call timestamps one
+  second before midnight, the refresh deadline and the last-seen label
+  across a date change. Windows time settings were unchanged.
+
 - For #7, the old validator rejected 1,023 ASCII characters plus one
   supplementary character. The offline store suite now passes the 1,024
   fallback, numeric and string option updates, reset and overflow checks.
