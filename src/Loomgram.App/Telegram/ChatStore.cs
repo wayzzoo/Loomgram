@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Loomgram.Telegram;
@@ -117,6 +118,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     internal const int Archive = -2;
     private int archiveCount;
     private const long PreviewLimit = 4 * 1024 * 1024;
+    // TDLib's default before the account option arrives (OptionManager.cpp).
+    private const int DefaultCaptionLimit = 1024;
+    private int captionLimit = DefaultCaptionLimit;
     private readonly TimeProvider timeSource = clock ?? TimeProvider.System;
     private readonly Dictionary<long, ChatRow> chats = new();
 
@@ -437,11 +441,22 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         SendContent(id, body, reply, kind, path, done, width, height, upload);
     }
 
+    private bool FitsCaption(string text)
+    {
+        if (text == null) return false;
+        if (text.Length <= captionLimit) return true;
+        // TDLib counts Unicode code points, unlike UTF-16 entity offsets.
+        int remaining = captionLimit;
+        foreach (var rune in text.EnumerateRunes())
+            if (--remaining < 0) return false;
+        return true;
+    }
+
     private void SendContent(long id, string body, long reply, string kind, string path, Action<bool> done, int width = 0, int height = 0, OutgoingPhoto upload = null)
     {
         if (!ready || id == 0 || id != chat || !chats.TryGetValue(id, out var row) ||
             !row.SupportsText || (kind == null ? !row.Allowed || string.IsNullOrWhiteSpace(body)
-                : !row.Attachments.Allows(kind) || Slow(row) || body == null || body.Length > 1024) ||
+                : !row.Attachments.Allows(kind) || Slow(row) || !FitsCaption(body)) ||
             (reply != 0 && (!history.TryGetValue(reply, out var target) || target.Sending != "" || target.Ephemeral)) ||
             sends.Values.Any(s => s.Chat == id) || pending.Keys.Any(s => s.Chat == id))
         {
@@ -1113,6 +1128,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         chats.TryGetValue(id, out var current);
         switch (kind)
         {
+            case "updateOption" when (string)update["name"] == "message_caption_length_max":
+                var option = update["value"];
+                captionLimit = (string)option?["@type"] == "optionValueInteger" &&
+                    int.TryParse(option["value"]?.ToString(), CultureInfo.InvariantCulture, out int limit) && limit > 0
+                    ? limit : DefaultCaptionLimit;
+                return;
             case "updateOption" when (string)update["name"] == "my_id":
                 long.TryParse(update["value"]?["value"]?.ToString(), CultureInfo.InvariantCulture, out self);
                 break;

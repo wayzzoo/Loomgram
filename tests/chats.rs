@@ -756,8 +756,17 @@ fn live_attachment_menu_and_explicit_send() {
     assert!(v.send("sent",&[Value::Int(123),Value::Int(1),Value::Bool(false)]));
     v.update(6.);
     assert_ne!(state(&v,"staged"), &Value::Null);
+    let caption = Value::string("Caption 📷");
+    v.set(v.slot("draft").unwrap(), caption.clone());
+    v.update(6.1);
     assert!(v.tap("send"));
-    assert!(v.send("sent",&[Value::Int(123),Value::Int(2),Value::Bool(true)]));
+    assert!(v.send("sent",&[Value::Int(123),Value::Int(2),Value::Bool(false)]));
+    v.update(6.2);
+    assert_eq!(state(&v,"draft"), &caption);
+    assert_ne!(state(&v,"staged"), &Value::Null);
+    assert!(v.tap("send"));
+    assert!(v.send("sent",&[Value::Int(123),Value::Int(3),Value::Bool(true)]));
+    assert_eq!(state(&v,"draft"), &Value::string(""));
     assert_eq!(state(&v,"staged"), &Value::Null);
     v.update(7.);
     assert!(v.tap("attach"));

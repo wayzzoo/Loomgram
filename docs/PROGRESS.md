@@ -1,5 +1,13 @@
 # Progress — 2026-12-30
 
+- For #7, the old validator rejected 1,023 ASCII characters plus one
+  supplementary character. The offline store suite now passes the 1,024
+  fallback, numeric and string option updates, reset and overflow checks.
+  The pinned TDLib `OptionManager.cpp:113` sets the default and
+  `MessageContent.cpp:5820` uses `utf8_length` in its bot check. All 15
+  chat page tests passed, including retention of a rejected caption and
+  staged file followed by a successful retry. No live send was attempted.
+
 - For #3, a Debug x64 build into an empty output directory produced
   `chats.loomp` and `auth.loomp` with five PRI249 warnings. Both
   `--group-preview` and `--history-preview` opened responsive windows

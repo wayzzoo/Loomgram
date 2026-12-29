@@ -171,6 +171,25 @@ void TestAttachment(string kind, string type, string mediaType, string caption =
 TestAttachment("photo", "inputMessagePhoto", "inputPhoto", "");
 TestAttachment("photo", "inputMessagePhoto", "inputPhoto");
 TestAttachment("photo", "inputMessagePhoto", "inputPhoto", width: 0);
+void RejectCaption(string caption)
+{
+    bool? accepted = null;
+    store.SendAttachment(100, caption, 0, "photo", @"C:\fixture\sample", ok => accepted = ok);
+    Check(accepted == false && requests.Count == 0);
+}
+string defaultCaption = new string('a', 1023) + "📷";
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto", defaultCaption);
+RejectCaption(defaultCaption + "a");
+Apply("""{"@type":"updateOption","name":"message_caption_length_max","value":{"@type":"optionValueInteger","value":"3"}}""");
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto", "abc");
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto", "a📷b");
+RejectCaption("abcd");
+RejectCaption("a📷bc");
+Apply("""{"@type":"updateOption","name":"message_caption_length_max","value":{"@type":"optionValueInteger","value":2048}}""");
+TestAttachment("photo", "inputMessagePhoto", "inputPhoto", new string('a', 2048));
+RejectCaption(new string('a', 2049));
+Apply("""{"@type":"updateOption","name":"message_caption_length_max","value":{"@type":"optionValueEmpty"}}""");
+RejectCaption(new string('a', 1025));
 var upload = new OutgoingPhoto(7, 1280, 720, 4096);
 Check(upload.Progress == 0 && (upload with { Uploaded = 1024 }).Progress == 0.25);
 Check((upload with { Size = 0 }).Progress == 0 && (upload with { Uploaded = 5000 }).Progress == 1);

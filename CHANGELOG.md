@@ -68,6 +68,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Apply Telegram's current attachment caption limit and count supplementary
+  characters such as 📷 once.
 - Open the offline group and history previews from a fresh Debug build
   without manually copying a page.
 - Load group sender avatars even when the sender is outside the contact
