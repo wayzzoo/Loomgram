@@ -1,5 +1,13 @@
 # Progress — 2026-12-30
 
+- For #26, `node tools/check-message-menu.mjs` compiled the original
+  action logic with test-only Windows date bindings. The first offscreen
+  run checked too early. Draining Loom events synchronously passed all
+  eleven structural comparisons and the UTC date check in Debug x64
+  (`--message-menu-check`, exit 0, no build warnings). Localized titles,
+  nested menus, pointer targeting and presentation remain unverified.
+  [Reproduction and scope](../COMPATIBILITY.md#message-menu-compiler-check).
+
 - For #30, a delayed first history page reproduced a deleted message
   returning after a reaction update. The store now retains deletions and
   early reaction changes for the outstanding page only, including explicit

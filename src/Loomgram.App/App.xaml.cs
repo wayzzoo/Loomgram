@@ -13,6 +13,11 @@ public partial class App : Application
     {
         LoomPages.UseFonts("Fonts/OpenSans.ttc", "Fonts/Inter.ttf");
 #if DEBUG
+        if (System.Environment.GetCommandLineArgs() is [_, "--message-menu-check"])
+        {
+            window = MessageMenuCheck.Run();
+            return;
+        }
         if (System.Environment.GetCommandLineArgs() is [_, "--playback-check"])
         {
             window = ChatPhotos.CheckPlayback();

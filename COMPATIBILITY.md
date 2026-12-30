@@ -19,7 +19,7 @@ Loomgram uses that engine plus `renderer/loom.patch`. See the
 | pixelCenter | Supported | Missing | Compiled | [Zero arguments or one mode](#compiler-comparison) |
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
 | `StickerFrame` masks | Supported | Missing | Blocked | The original `QuoteBar` compiles. The shimmer in `StickerDrawnStickerBox` requires an image mask. [Reproduction](#stickerframe-compiler-check) |
-| Message menu | Supported | Partial | Blocked | [Original menu probe](#message-menu-compiler-check): module resolution, `shortTime` and host integration |
+| Message menu | Supported | Partial | Blocked | [Windows logic probe](#message-menu-compiler-check): eleven examples passed with test date bindings. Native menu presentation is unavailable. |
 | `VoiceMessage` | Supported | Partial | Blocked | `families/chat.loom:2381` requires `.flightTarget`. [Offline Windows audio check](docs/DEVELOPMENT.md) |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
 | User and untrusted levels | Supported | Missing | Missing | No third-party documents |
@@ -84,9 +84,24 @@ the four hashes and writes only to `artifacts/message-menu`. Expected results:
    `telegram:dates: expected a relative .loom module path or a built-in loom: module`.
 3. Mapping that import to the original local module and adding the first
    upstream private-chat test input fails at `dates.loom:32:61` with
-   `` `shortTime` isn't supported yet ``. The fixture cannot execute.
+   `` `shortTime` isn't supported yet ``.
+4. The `hosted` fixture additionally qualifies `shortTime` and `formatDate`
+   calls in a temporary copy of the dates module with the
+   [menuDates library](tests/MessageMenu/menuDates.json). This preserves the
+   original action logic and compiles eleven single-input examples from
+   the original test file. The unmodified module remains unsupported.
 
-That example expects Reply, Translate, Copy Text, Pin, Forward, Select and
+Copy `artifacts/message-menu/hosted.loomp` to `message-menu-check.loomp`
+beside a Debug `Loomgram.exe` and run `Loomgram.exe --message-menu-check`.
+The offline Windows host compares the original expected IDs, icon names,
+shortcuts, separators, custom markers and destructive flags in order. It excludes localized
+titles and nested submenu contents. Date checks use `ru-RU` and UTC. The
+test bindings support integer hours/minutes and Unix seconds with the
+`dateTimeSeconds` style. They do not establish macOS locale parity.
+The exit code is a bit mask: bits 0–10 identify mismatched examples,
+bit 11 flags the date check and bit 12 flags an unexpected event count.
+
+The first example expects Reply, Translate, Copy Text, Pin, Forward, Select and
 Delete in order, with separators. Windows still needs the original menu
 host and resources, selected-message permissions, right-click targeting,
 anchor placement, Escape and dismissal on row removal or scrolling.

@@ -17,10 +17,10 @@ function source(path, hash) {
   return text
 }
 
-function compile(name, text) {
+function compile(name, text, flags = []) {
   const file = `${output}/${name}.loom`
   writeFileSync(file, text)
-  const result = spawnSync(compiler, ['-o', `${output}/${name}.loomp`, file], { encoding: 'utf8' })
+  const result = spawnSync(compiler, [...flags, '-o', `${output}/${name}.loomp`, file], { encoding: 'utf8' })
   if (result.error) throw result.error
   console.log(`${name}: exit ${result.status}`, result.stderr.trim())
   return result
@@ -45,3 +45,19 @@ const fixture = menu.replace('"telegram:dates"', '"./dates.loom"')
 const mapped = compile('fixture', fixture)
 assert.equal(mapped.status, 1)
 assert.ok(mapped.stderr.includes("dates.loom:32:61: error: `shortTime` isn't supported yet"))
+
+const adapted = dates.replace(/\b(shortTime|formatDate)\(/g, 'menuDates.$1(')
+writeFileSync(`${output}/host-dates.loom`, `import menuDates\n${adapted}`)
+const cases = [...tests.matchAll(/^test .*{\n    handle\("menu", args: \[(.*)\]\)\n    expect\(state\("items"\) == (.*)\)\n}/gm)]
+assert.equal(cases.length, 11)
+const checks = cases.map(([,args,expected], index) =>
+  `    emit("check", ${index}, menuShape(messageMenu(${args})) == menuShape(${expected}))`)
+const hosted = menu.replace('"telegram:dates"', '"./host-dates.loom"\nimport menuDates')
+  .replace('VStack {}', `
+func menuShape(rows) = map(rows, row => [row.id, row.icon, row.key, row.separator, row.destructive, row.custom])
+on fixture() {
+${checks.join('\n')}
+    emit("dates", menuDates.shortTime(13, 2), dates.relativeTimestamp(46923, 90000))
+}
+VStack {}`)
+assert.equal(compile('hosted', hosted, ['--library', 'tests/MessageMenu/menuDates.json']).status, 0)
