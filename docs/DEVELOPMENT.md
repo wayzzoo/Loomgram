@@ -140,10 +140,19 @@ TDLib stores ordinary voice notes under `files/voice` (`FileType.cpp:169–171`
 at the [TDLib pin](UPSTREAM.md)). Video and round video retain their own
 directory checks. The original `VoiceMessage` control is still unavailable.
 
+The offline store test also checks the five-bit `voiceNote.waveform` field.
+`VoiceWaveform` follows the Swift [bitstream reader](https://github.com/TelegramMessenger/Telegram-iOS/blob/4180b348f16d76f639d690a9ca828af393ff2088/submodules/AudioWaveform/Sources/AudioWaveform.swift).
+The pinned macOS `ChatDrawnRows` sources pass samples and their maximum
+as `wp` and `wm` (`ChatLoomDrawnAudio.swift:265–270`,
+`ChatLoomDrawnAudioLive.swift:819–825`). Loomgram caps the packed data at
+1 KiB per note. Larger or invalid inputs leave the waveform absent and
+preserve the playback metadata. Silence retains a zero maximum.
+
 Run `Loomgram.exe --playback-check` from the Debug output to exercise the
 Windows playback host. It generates silent Opus and a three-second solid
 color MP4 in a disposable profile. Windows must support MP4 encoding.
-The check simulates a late download, message deletion, chat changes,
+The check covers silent waveform metadata, end-of-stream cleanup,
+replay, a late download, message deletion, chat changes,
 switching between audio and video, video pause/resume and disposal.
 It checks player states without inspecting video pixels or opening a
 Telegram session.

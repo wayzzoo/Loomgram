@@ -88,7 +88,8 @@ internal sealed record PlaybackInfo(
     int Duration,
     int Width,
     int Height,
-    int Thumbnail = 0)
+    int Thumbnail = 0,
+    VoiceWaveform Waveform = null)
 {
     public override string ToString() => nameof(PlaybackInfo);
 }
@@ -792,7 +793,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         }
 
         return new PlaybackInfo(
-            kind, file, duration, width, height, thumbnail
+            kind, file, duration, width, height, thumbnail,
+            kind == PlaybackKind.Voice ? VoiceWaveform.Read(item["waveform"]) : null
         );
     }
 

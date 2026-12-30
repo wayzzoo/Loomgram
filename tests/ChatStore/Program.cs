@@ -1220,7 +1220,7 @@ static void CheckMedia()
     Check(CompletePlayback(beforeCompletion: () =>
         Open("chatTypePrivate", 200)) == null);
     Open("chatTypePrivate", 100);
-    PlaybackInfo Voice(bool canSave = true)
+    PlaybackInfo Voice(bool canSave = true, JsonNode waveform = null)
     {
         Preview(m =>
         {
@@ -1228,6 +1228,7 @@ static void CheckMedia()
             m["content"] = JsonNode.Parse("""
                 {"@type":"messageVoiceNote","voice_note":{"duration":2,"voice":{"id":17}}}
                 """);
+            m["content"]["voice_note"]["waveform"] = waveform;
         });
         return Playback();
     }
@@ -1250,6 +1251,15 @@ static void CheckMedia()
         return value;
     }
     DenyPlayback(Voice(false));
+    var levels = Voice(waveform: "wcfzUx0=").Waveform;
+    Check(levels.Maximum == 31 && levels.Samples is [1, 30, 17, 7, 31, 9, 21, 3]);
+    var quiet = Voice(waveform: "AAA=").Waveform;
+    Check(quiet.Maximum == 0 && quiet.Samples is [0, 0, 0]);
+    Check(Voice(waveform: "4Q==").Waveform.Samples is [1]);
+    Check(Voice(waveform: Convert.ToBase64String(new byte[1024])).Waveform.Samples.Length == 1638);
+    foreach (var invalid in new JsonNode[] { null, "", "!!!", 5, Convert.ToBase64String(new byte[1025]) })
+        Check(Voice(waveform: invalid) is { File: 17, Waveform: null });
+    Check(levels.Samples is [1, 30, 17, 7, 31, 9, 21, 3] && queue.Count == 0);
     var voice = Voice();
     Check(DownloadVoice(voice) == "fixture.oga");
     Check(DownloadVoice(voice, () => Voice()) == null);

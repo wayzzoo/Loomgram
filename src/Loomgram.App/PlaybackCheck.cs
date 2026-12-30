@@ -48,7 +48,8 @@ internal sealed partial class ChatPhotos
         using var host = new ChatPhotos((_, _) => { }, fixture, (_, _, _) => { },
             (_, _, _, done) => complete = done);
         var chat = new ChatRow(1, "Fixture", 0, null, 0, true, true, 0);
-        var note = new PlaybackInfo(PlaybackKind.Voice, 11, 2, 0, 0);
+        var note = new PlaybackInfo(PlaybackKind.Voice, 11, 2, 0, 0, Waveform: VoiceWaveform.Read("AAA="));
+        Check(note.Waveform is { Maximum: 0 });
         var video = new PlaybackInfo(PlaybackKind.Video, 12, 3, 320, 240);
         host.SelectWallpaper(chat);
         Check(!host.IsPlaybackFile(silence, false) && !host.IsPlaybackFile(silence, true));
@@ -69,6 +70,8 @@ internal sealed partial class ChatPhotos
             await Until(() => host.voice?.State == MediaPlaybackState.Playing);
             Check(host.player == null);
         }
+        await StartVoice();
+        await Until(() => host.voice == null && host.playbackSource == null);
         await StartVoice();
         host.ReconcilePlayback(chat, [], true);
         Check(host.voice == null && host.playbackSource == null);

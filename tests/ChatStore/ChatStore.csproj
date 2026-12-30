@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../src/Loomgram.App/Telegram/ChatStore.cs" />
     <Compile Include="../../src/Loomgram.App/Telegram/StaticSticker.cs" />
+    <Compile Include="../../src/Loomgram.App/Telegram/VoiceWaveform.cs" />
     <Compile Include="../../src/Loomgram.App/Telegram/HistoryDate.cs" />
     <Compile Include="../../src/Loomgram.App/Telegram/RecentCalls.cs" />
     <Compile Include="../../src/Loomgram.App/Telegram/MessageText.cs" />

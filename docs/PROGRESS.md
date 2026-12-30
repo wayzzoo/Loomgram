@@ -1,5 +1,13 @@
 # Progress — 2026-12-30
 
+- For #37, the store decodes bounded five-bit voice waveforms for the
+  original `wp` and `wm` fields. The offline store and 16 chat tests
+  passed, including byte crossings, padding, silence, old snapshots,
+  malformed data and the 1 KiB packed limit. Debug x64 built without
+  warnings. `--playback-check` exited 0 after silent Opus completion,
+  player cleanup, replay and video transitions. The original controls remain
+  unavailable pending `.flightTarget` and subsequent dependencies.
+
 - For #26, the Windows probe now covers all 29 pinned menu inputs.
   Eleven structural comparisons and eighteen additional cases passed,
   including distinct HLS quality keys, compact actions, scheduled albums
