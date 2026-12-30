@@ -52,9 +52,23 @@ const cases = [...tests.matchAll(/^test .*{\n    handle\("menu", args: \[(.*)\]\
 assert.equal(cases.length, 11)
 const checks = cases.map(([,args,expected], index) =>
   `    emit("check", ${index}, menuShape(messageMenu(${args})) == menuShape(${expected}))`)
+// The remaining action tests can send several inputs and inspect individual rows.
+const tail = tests.slice(tests.indexOf('test "HLS downloads'))
+const predicates = []
+for (const [,args,body] of tail.matchAll(/^    handle\("menu", args: \[([\s\S]*?)\]\)\n([\s\S]*?)(?=^    handle|^})/gm)) {
+  const index = checks.length
+  const expectations = [...body.matchAll(/^    expect\(([\s\S]*?)\)\n(?=    expect|$)/gm)]
+  assert.equal(expectations.map(match => match[0]).join(''), body)
+  const condition = expectations.map(([,expr]) => `(${expr.replaceAll('state("items")', 'items')})`).join(' && ')
+  predicates.push(`func verify${index}(items) = ${condition}`)
+  checks.push(`    emit("check", ${index}, verify${index}(messageMenu(${args})))`)
+}
+assert.equal(checks.length, 29)
+assert.equal(checks.length, tests.match(/^    handle\("menu"/gm).length)
 const hosted = menu.replace('"telegram:dates"', '"./host-dates.loom"\nimport menuDates')
   .replace('VStack {}', `
 func menuShape(rows) = map(rows, row => [row.id, row.icon, row.key, row.separator, row.destructive, row.custom])
+${predicates.join('\n')}
 on fixture() {
 ${checks.join('\n')}
     emit("dates", menuDates.shortTime(13, 2), dates.relativeTimestamp(46923, 90000))

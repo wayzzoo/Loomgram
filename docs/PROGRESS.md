@@ -1,5 +1,13 @@
 # Progress — 2026-12-30
 
+- For #26, the Windows probe now covers all 29 pinned menu inputs.
+  Eleven structural comparisons and eighteen additional cases passed,
+  including distinct HLS quality keys, compact actions, scheduled albums
+  and the twenty-message rescheduling limit. Debug x64 built without
+  warnings and `--message-menu-check` exited 0. English strings are
+  test fixtures. The original date-title assertions and native menu
+  presentation remain unverified.
+
 - For #35, `tests/Stickers` passed with temporary WebP files in both
   TDLib sticker directories. The decoder preserved partial alpha and
   rejected photo, thumbnail, nested, alternate-stream, other-profile,

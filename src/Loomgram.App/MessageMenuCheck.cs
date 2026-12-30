@@ -24,6 +24,7 @@ public abstract unsafe partial class LoomView
 
 internal sealed class MessageMenuCheck : LoomView
 {
+    private const int Cases = 29;
     protected override LoomPage Page { get; } = LoomPage.Load("message-menu-check.loomp");
     private int passed;
     private int received;
@@ -38,6 +39,24 @@ internal sealed class MessageMenuCheck : LoomView
         window.Closed += (_, _) => presenter.Dispose();
         TimeZone = TimeZoneInfo.Utc;
         Culture = CultureInfo.GetCultureInfo("ru-RU");
+        Localize = (key, count) => key switch
+        {
+            "Chat.Context.Selection.Copy" => "Copy Selected as Text",
+            "Chat.Context.Selection.SendNow" => "Send selected now",
+            "Chat.Context.Selection.Delete" => "Delete Selected",
+            "Chat.Context.Selection.Clear" => "Clear Selection",
+            "Chat.Context.Selection.Forward" => "Forward Selected",
+            "Chat.Context.Selection.Reschedule" => "Reschedule Selected",
+            "Chat.Scheduled.ConfirmNow" => "Send message now?",
+            "Chat.Scheduled.ConfirmManyNow" => $"Send {count} messages now?",
+            "Modal.Send" => "Send",
+            "UnknownError" => "An error occurred, please try again later.",
+            "Message.Context.Reply1" => "Reply",
+            "Message.Context.Forward" => "Forward",
+            "Navigation.Done" => "Done",
+            "Housekeeping.Actions.Reschedule" => "Reschedule",
+            _ => key
+        };
         var view = new MessageMenuCheck { Libraries = new LoomLibraries() };
         view.Libraries.Implement("menuDates.shortTime", args => ShortTime(args));
         view.Libraries.Implement("menuDates.formatDate", FormatDate);
@@ -46,8 +65,8 @@ internal sealed class MessageMenuCheck : LoomView
         {
             view.Replay();
             view.DrainMenuChecks();
-            Environment.ExitCode = (0x7ff ^ view.passed) | (view.dates ? 0 : 2048) |
-                (view.received == 11 ? 0 : 4096);
+            Environment.ExitCode = (((1 << Cases) - 1) ^ view.passed) | (view.dates ? 0 : 1 << Cases) |
+                (view.received == Cases ? 0 : 1 << (Cases + 1));
             window.Close();
         });
         return window;
@@ -89,7 +108,7 @@ internal sealed class MessageMenuCheck : LoomView
     protected override unsafe void OnEvent(in LoomEvent e)
     {
         if (e.Kind != LoomEventKind.Named || e.ArgumentCount != 2) return;
-        if (e.Name.Is("check"u8) && e.Arguments[0].ToInt64() is >= 0 and < 11)
+        if (e.Name.Is("check"u8) && e.Arguments[0].ToInt64() is >= 0 and < Cases)
         {
             received++;
             if (e.Arguments[1].ToBoolean()) passed |= 1 << (int)e.Arguments[0].ToInt64();
