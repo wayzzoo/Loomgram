@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #9, the native Debug `--image-cache-check` counted one decode for
+  the initial corrupt still, 100 repeated requests and an unchanged file
+  completion. A replacement PNG decoded on the next completion. The test
+  also verified 64 failed entries and independent 16-image LRU eviction.
+  ChatStore, Settings and attachment checks passed; no paths were logged.
+
 - For #37, the dedicated Windows voice player passed `tests/Voice` with
   silent synthetic Ogg Opus, pause, resume, end of stream, a corrupt header
   and a file outside `voice`. The eight-component `VoiceMessage` closure

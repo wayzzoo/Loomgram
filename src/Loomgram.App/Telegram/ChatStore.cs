@@ -159,6 +159,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private readonly Dictionary<long, (int File, long Limit, Func<bool> Allowed, Action<string> Done)> downloads = new();
 
     private readonly Dictionary<long, PlaybackRequest> playbackDownloads = new();
+    internal Action<int> FileCompleted { get; set; }
 
     private sealed record PlaybackRequest(
         long ChatId,
@@ -1425,6 +1426,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 break;
             case "updateFile":
                 UpdateUpload(update["file"]);
+                if ((bool?)update["file"]?["local"]?["is_downloading_completed"] == true &&
+                    (int?)update["file"]["id"] is int fileId && fileId > 0)
+                    FileCompleted?.Invoke(fileId);
                 return;
             case "updateNewMessage" or "updateMessageSendSucceeded" or "updateMessageSendFailed":
                 var message = update["message"];

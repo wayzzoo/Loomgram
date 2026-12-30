@@ -13,6 +13,11 @@ public partial class App : Application
     {
         LoomPages.UseFonts("Fonts/OpenSans.ttc", "Fonts/Inter.ttf");
 #if DEBUG
+        if (System.Environment.GetCommandLineArgs() is [_, "--image-cache-check"])
+        {
+            window = ChatPhotos.CheckImageCache();
+            return;
+        }
         if (System.Environment.GetCommandLineArgs() is [_, "--settings-check"])
         {
             window = MainWindow.CheckSettingsTransitions();

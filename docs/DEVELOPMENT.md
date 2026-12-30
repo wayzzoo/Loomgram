@@ -135,6 +135,16 @@ TDLib stores ordinary voice notes under `files/voice` (`FileType.cpp:169–171`
 at the [TDLib pin](UPSTREAM.md)). Video and round video retain their own
 directory checks. The original `VoiceMessage` control is still unavailable.
 
+Run `Loomgram.exe --image-cache-check` in an unpackaged Debug output
+directory. It uses a temporary synthetic profile, requests a corrupt
+thumbnail repeatedly, replaces it with a small PNG and delivers a TDLib
+file completion. The check covers retry suppression and the separate
+limits for cached stills (16) and failed IDs (64). Exit zero means the
+checks passed. The fixture never launches a TDLib client.
+Failed stills retry on demand after 30 seconds. A completed file update
+can bypass the delay if its size or modification time changed. A same-size
+replacement with an unchanged timestamp waits for the next retry.
+
 F5 requests a manual reload in development windows with reload enabled.
 The development app watches `ui/screens/**/*.loom` and compiles the active
 document after edits. It uses `loom_view_reload` for compatible state changes.

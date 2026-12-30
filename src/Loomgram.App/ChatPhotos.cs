@@ -11,7 +11,7 @@ using SkiaSharp;
 
 namespace Loomgram;
 
-internal sealed class ChatPhotos(Action<int, Action<string>> download,
+internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
     TelegramProfile profile,
     Action<long, int, Action<string>> downloadWallpaper = null,
     Action<long, long, PlaybackInfo, Action<string>> downloadPlayback = null) : ILoomContents, ILoomImages, IDisposable
@@ -29,6 +29,10 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     private readonly Dictionary<int, SKBitmap> previews = new();
     private readonly LinkedList<int> recent = new();
     private readonly HashSet<int> loading = new();
+    private readonly record struct StillFailure(long Retry, long Length, long Modified);
+    private readonly Dictionary<int, StillFailure> failedStills = new();
+    private const int FailureLimit = 64;
+    private const long RetryDelayMs = 30_000;
     private readonly Dictionary<int, SKBitmap> avatars = new();
     private readonly LinkedList<int> recentAvatars = new();
     private readonly HashSet<int> loadingAvatars = new();
@@ -162,6 +166,9 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
             return false;
         if (!previews.TryGetValue(file, out var bitmap))
         {
+            if (failedStills.TryGetValue(file, out var failure) && Environment.TickCount64 < failure.Retry)
+                return false;
+            failedStills.Remove(file);
             if (loading.Add(file))
                 download(file, path => _ = LoadStill(file, path));
             return false;
@@ -177,20 +184,63 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         return true;
     }
 
-    private async Task LoadStill(int file, string path)
+    internal void FileCompleted(int file)
+    {
+        if (closed) return;
+        queue.TryEnqueue(() =>
+        {
+            if (closed || !failedStills.Remove(file, out var previous) || !loading.Add(file)) return;
+            // Revalidate eligibility on the store thread before reading the replacement.
+            download(file, path => _ = LoadStill(file, path, previous));
+        });
+    }
+
+    private async Task LoadStill(int file, string path, StillFailure previous = default)
     {
         SKBitmap bitmap = null;
+        long length = 0, modified = 0;
         try
         {
             await decoder.WaitAsync().ConfigureAwait(false);
-            try { if (!closed) bitmap = await Task.Run(() => Decode(path)).ConfigureAwait(false); }
+            try
+            {
+                if (!closed && !string.IsNullOrEmpty(path))
+                    bitmap = await Task.Run(() =>
+                    {
+                        var info = new FileInfo(path);
+                        if (!directories.Contains(info.DirectoryName) || !info.Exists) return null;
+                        length = info.Length;
+                        modified = info.LastWriteTimeUtc.Ticks;
+                        if (previous.Retry > Environment.TickCount64 && previous.Length == length &&
+                            previous.Modified == modified) return null;
+#if DEBUG
+                        stillDecodeAttempts++;
+#endif
+                        return Decode(path);
+                    }).ConfigureAwait(false);
+            }
             finally { decoder.Release(); }
         }
         catch (Exception) { /* Missing or invalid previews stay unavailable. */ }
         if (!queue.TryEnqueue(() =>
         {
             loading.Remove(file);
-            if (closed || bitmap == null) { bitmap?.Dispose(); return; }
+            if (closed) { bitmap?.Dispose(); return; }
+            if (bitmap == null)
+            {
+                if (failedStills.Count >= FailureLimit)
+                {
+                    int oldest = 0;
+                    long earliest = long.MaxValue;
+                    foreach (var pair in failedStills)
+                        if (pair.Value.Retry < earliest) (oldest, earliest) = (pair.Key, pair.Value.Retry);
+                    failedStills.Remove(oldest);
+                }
+                failedStills[file] = previous.Retry > Environment.TickCount64 &&
+                    previous.Length == length && previous.Modified == modified
+                    ? previous : new StillFailure(Environment.TickCount64 + RetryDelayMs, length, modified);
+                return;
+            }
             previews.Add(file, bitmap);
             recent.AddFirst(file);
             while (recent.Count > 16)
@@ -440,6 +490,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         wallpaper = null;
         foreach (var bitmap in previews.Values) bitmap.Dispose();
         previews.Clear();
+        failedStills.Clear();
         recent.Clear();
         AvatarsChanged = null;
         foreach (var bitmap in avatars.Values) bitmap.Dispose();

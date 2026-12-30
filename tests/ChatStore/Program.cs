@@ -921,6 +921,14 @@ static void CheckMedia()
 {
     var queue = new Queue<JsonObject>();
     var media = new ChatStore(queue.Enqueue);
+    var completedFiles = new List<int>();
+    media.FileCompleted = completedFiles.Add;
+    foreach (var (id, complete) in new[] { (1, false), (0, true), (2, true) })
+        media.Apply(new JsonObject { ["@type"] = "updateFile", ["file"] = new JsonObject
+        {
+            ["id"] = id, ["local"] = new JsonObject { ["is_downloading_completed"] = complete }
+        } });
+    Check(completedFiles is [2]);
     media.Start();
     void Open(string type, long id)
     {

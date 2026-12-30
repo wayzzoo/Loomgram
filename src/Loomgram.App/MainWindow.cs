@@ -334,6 +334,7 @@ internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFil
     {
         if (Contents is ChatPhotos media)
         {
+            if (worker != null) worker.FileCompleted += media.FileCompleted;
             media.ImagesChanged = ids => { if (IsOpen) Set("readyStills"u8, ids.Write(Arena)); };
             media.AvatarsChanged = ids =>
             {
@@ -355,6 +356,7 @@ internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFil
 
     protected override void OnClosing()
     {
+        if (worker != null && Contents is ChatPhotos media) worker.FileCompleted -= media.FileCompleted;
         ReleaseAttachment();
         (Contents as IDisposable)?.Dispose();
     }

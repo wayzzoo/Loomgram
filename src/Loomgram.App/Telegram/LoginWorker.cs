@@ -12,6 +12,7 @@ namespace Loomgram.Telegram;
 internal sealed class LoginWorker(string credentialFile, Action<LoginState> publish, Action<ChatSnapshot> display)
 {
     private readonly ConcurrentQueue<Action<ChatStore>> commands = new();
+    internal event Action<int> FileCompleted;
     public void OpenFolder(int id) => commands.Enqueue(store => store.SelectFolder(id));
     public void NextPage(int id) => commands.Enqueue(store => store.NextPage(id));
     public void OpenChat(long id) => commands.Enqueue(store => store.SelectChat(id));
@@ -101,6 +102,7 @@ internal sealed class LoginWorker(string credentialFile, Action<LoginState> publ
                 if (!ready)
                 {
                     ready = true;
+                    client.Chats.FileCompleted = id => FileCompleted?.Invoke(id);
                     client.Chats.Start();
                     publish(new LoginState("ready"));
                 }

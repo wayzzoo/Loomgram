@@ -70,6 +70,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Limit repeated decoding of unreadable message previews and retry when
+  Telegram supplies a replacement file.
 - Stop playback when its message is removed or replaced, and discard
   downloads from an earlier version of the message.
 - Keep message and call dates, last-seen labels and midnight refreshes in
