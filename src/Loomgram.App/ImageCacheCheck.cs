@@ -14,6 +14,7 @@ namespace Loomgram;
 internal sealed partial class ChatPhotos
 {
     private int stillDecodeAttempts;
+    private int avatarDecodeAttempts;
 
     internal static MainWindow CheckImageCache()
     {
@@ -45,9 +46,14 @@ internal sealed partial class ChatPhotos
                 await Until(() => cache.failedStills.ContainsKey(1));
                 for (int i = 0; i < 100; i++) Check(!Still(1));
                 Check(requests == 1 && cache.stillDecodeAttempts == 1);
-                void Complete() => store.Apply(JsonNode.Parse("""
-                    {"@type":"updateFile","file":{"id":1,"local":{"is_downloading_completed":true}}}
-                    """).AsObject());
+                void Complete(int id = 1) => store.Apply(new JsonObject
+                {
+                    ["@type"] = "updateFile",
+                    ["file"] = new JsonObject
+                    {
+                        ["id"] = id, ["local"] = new JsonObject { ["is_downloading_completed"] = true }
+                    }
+                });
                 Complete();
                 await Until(() => requests == 2 && cache.failedStills.ContainsKey(1));
                 Check(cache.stillDecodeAttempts == 1);
@@ -86,16 +92,33 @@ internal sealed partial class ChatPhotos
                 for (int id = 18; id < 18 + FailureLimit + 1; id++) Check(!Still(id));
                 await Until(() => cache.loading.Count == 0);
                 Check(cache.failedStills.Count == FailureLimit && cache.previews.Count == 16);
+                for (int id = 200; id <= 200 + FailureLimit; id++) Check(!Avatar(id));
+                await Until(() => cache.loadingAvatars.Count == 0);
+                Check(cache.failedAvatars.Count == FailureLimit && cache.failedStills.Count == FailureLimit);
+                int failed = 0;
+                foreach (int id in cache.failedAvatars.Keys) { failed = id; break; }
+                int attempts = cache.avatarDecodeAttempts;
                 int before = requests;
-                Check(!Avatar(999) && !Avatar(999) && requests == before + 1 && delayed != null);
+                for (int i = 0; i < 100; i++) Check(!Avatar(failed));
+                Check(requests == before);
+                Complete(failed);
+                await Until(() => requests == before + 1 && cache.failedAvatars.ContainsKey(failed));
+                Check(cache.avatarDecodeAttempts == attempts);
                 File.WriteAllBytes(path, data.ToArray());
+                Complete(failed);
+                await Until(() => ready.Contains(failed));
+                Check(Avatar(failed) && cache.avatarDecodeAttempts == attempts + 1 && notifications == 98);
+                Check(cache.failedAvatars.Count == FailureLimit - 1 && cache.failedStills.Count == FailureLimit);
+                Check(Still(1) && Still(17) && cache.avatars.Count == 96);
+                before = requests;
+                Check(!Avatar(999) && !Avatar(999) && requests == before + 1 && delayed != null);
                 cache.Dispose();
                 delayed(path);
-                // LoadAvatar queues its completion synchronously when the cache is closed.
+                // LoadImage queues its completion synchronously when the cache is closed.
                 var drained = new TaskCompletionSource();
                 Check(window.DispatcherQueue.TryEnqueue(() => drained.SetResult()));
                 await drained.Task;
-                Check(notifications == 97 && cache.avatars.Count == 0 && !Avatar(999));
+                Check(notifications == 98 && cache.avatars.Count == 0 && !Avatar(999));
             }
             finally { Directory.Delete(root, true); }
             window.Close();

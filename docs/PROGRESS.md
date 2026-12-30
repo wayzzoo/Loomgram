@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #20, Debug x64 built without warnings and `--image-cache-check`
+  passed. Unreadable avatars and stills have separate 64-entry failure
+  caches. After 65 corrupt avatars, 100 repeated reads caused no extra
+  request. An unchanged completion skipped decoding; a replacement PNG
+  restored the avatar without disturbing the still cache. The group
+  `--avatar-check` also passed; pixel order remains unverified.
+
 - For #39, a zero count in `updateSupergroup` reproduced a disappearing
   header count. A brief record with an unknown count now leaves cached
   and pending full information intact. A zero in full information still

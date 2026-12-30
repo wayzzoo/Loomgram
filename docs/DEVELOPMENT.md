@@ -182,10 +182,13 @@ thumbnail repeatedly, replaces it with a small PNG and delivers a TDLib
 file completion. The check covers retry suppression and the separate
 limits for cached stills (16) and failed IDs (64). Exit zero means the
 checks passed. The same check reads the published avatar IDs after loading
-97 images, verifies the 96-entry LRU, coalesces duplicate requests and
-delivers a delayed callback after disposal. The fixture never launches a
-TDLib client.
-Failed stills retry on demand after 30 seconds. A completed file update
+97 images, verifies the 96-entry LRU, coalesces duplicate requests,
+replaces a corrupt avatar and delivers a delayed callback after disposal.
+Avatar failures have their own 64-entry limit. An empty avatar path
+does not delay a later request when the sender becomes eligible again.
+The fixture never launches a TDLib client.
+Failed stills and unreadable avatars retry on demand after 30 seconds.
+A completed file update
 can bypass the delay if its size or modification time changed. A same-size
 replacement with an unchanged timestamp waits for the next retry.
 

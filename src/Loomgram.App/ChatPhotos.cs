@@ -29,8 +29,9 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
     private readonly Dictionary<int, SKBitmap> previews = new();
     private readonly LinkedList<int> recent = new();
     private readonly HashSet<int> loading = new();
-    private readonly record struct StillFailure(long Retry, long Length, long Modified);
-    private readonly Dictionary<int, StillFailure> failedStills = new();
+    private readonly record struct ImageFailure(long Retry, long Length, long Modified);
+    private readonly Dictionary<int, ImageFailure> failedStills = new();
+    private readonly Dictionary<int, ImageFailure> failedAvatars = new();
     private const int FailureLimit = 64;
     private const long RetryDelayMs = 30_000;
     private readonly Dictionary<int, SKBitmap> avatars = new();
@@ -139,9 +140,7 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
         {
             if (!avatars.TryGetValue(avatarFile, out var avatar))
             {
-                if (loadingAvatars.Add(avatarFile))
-                    download(avatarFile, path => _ = LoadAvatar(avatarFile, path));
-
+                RequestImage(avatarFile, avatar: true);
                 return false;
             }
 
@@ -166,11 +165,7 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
             return false;
         if (!previews.TryGetValue(file, out var bitmap))
         {
-            if (failedStills.TryGetValue(file, out var failure) && Environment.TickCount64 < failure.Retry)
-                return false;
-            failedStills.Remove(file);
-            if (loading.Add(file))
-                download(file, path => _ = LoadStill(file, path));
+            RequestImage(file, avatar: false);
             return false;
         }
         if (recent.First.Value != file)
@@ -189,13 +184,24 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
         if (closed) return;
         queue.TryEnqueue(() =>
         {
-            if (closed || !failedStills.Remove(file, out var previous) || !loading.Add(file)) return;
-            // Revalidate eligibility on the store thread before reading the replacement.
-            download(file, path => _ = LoadStill(file, path, previous));
+            if (closed) return;
+            if (failedStills.ContainsKey(file)) RequestImage(file, avatar: false, completed: true);
+            if (failedAvatars.ContainsKey(file)) RequestImage(file, avatar: true, completed: true);
         });
     }
 
-    private async Task LoadStill(int file, string path, StillFailure previous = default)
+    private void RequestImage(int file, bool avatar, bool completed = false)
+    {
+        var failures = avatar ? failedAvatars : failedStills;
+        if (failures.TryGetValue(file, out var previous) && !completed && Environment.TickCount64 < previous.Retry)
+            return;
+        if (!(avatar ? loadingAvatars : loading).Add(file)) return;
+        failures.Remove(file);
+        // Revalidate eligibility on the store thread before reading a replacement.
+        download(file, path => _ = LoadImage(file, path, avatar, previous));
+    }
+
+    private async Task LoadImage(int file, string path, bool avatar, ImageFailure previous)
     {
         SKBitmap bitmap = null;
         long length = 0, modified = 0;
@@ -214,9 +220,10 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
                         if (previous.Retry > Environment.TickCount64 && previous.Length == length &&
                             previous.Modified == modified) return null;
 #if DEBUG
-                        stillDecodeAttempts++;
+                        if (avatar) avatarDecodeAttempts++;
+                        else stillDecodeAttempts++;
 #endif
-                        return Decode(path);
+                        return Decode(path, avatar: avatar);
                     }).ConfigureAwait(false);
             }
             finally { decoder.Release(); }
@@ -224,87 +231,40 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
         catch (Exception) { /* Missing or invalid previews stay unavailable. */ }
         if (!queue.TryEnqueue(() =>
         {
-            loading.Remove(file);
+            (avatar ? loadingAvatars : loading).Remove(file);
             if (closed) { bitmap?.Dispose(); return; }
             if (bitmap == null)
             {
-                if (failedStills.Count >= FailureLimit)
+                // A missing avatar path can reflect a temporary change in sender eligibility.
+                if (avatar && string.IsNullOrEmpty(path)) return;
+                var failures = avatar ? failedAvatars : failedStills;
+                if (failures.Count >= FailureLimit)
                 {
                     int oldest = 0;
                     long earliest = long.MaxValue;
-                    foreach (var pair in failedStills)
+                    foreach (var pair in failures)
                         if (pair.Value.Retry < earliest) (oldest, earliest) = (pair.Key, pair.Value.Retry);
-                    failedStills.Remove(oldest);
+                    failures.Remove(oldest);
                 }
-                failedStills[file] = previous.Retry > Environment.TickCount64 &&
+                failures[file] = previous.Retry > Environment.TickCount64 &&
                     previous.Length == length && previous.Modified == modified
-                    ? previous : new StillFailure(Environment.TickCount64 + RetryDelayMs, length, modified);
+                    ? previous : new ImageFailure(Environment.TickCount64 + RetryDelayMs, length, modified);
                 return;
             }
-            previews.Add(file, bitmap);
-            recent.AddFirst(file);
-            while (recent.Count > 16)
+            var cache = avatar ? avatars : previews;
+            var order = avatar ? recentAvatars : recent;
+            cache.Add(file, bitmap);
+            order.AddFirst(file);
+            while (order.Count > (avatar ? AvatarCacheLimit : 16))
             {
-                previews.Remove(recent.Last.Value, out var old);
-                recent.RemoveLast();
+                cache.Remove(order.Last.Value, out var old);
+                order.RemoveLast();
                 old.Dispose();
             }
-            var ids = new LoomArgument[recent.Count];
+            var ids = new LoomArgument[order.Count];
             int i = 0;
-            foreach (int id in recent) ids[i++] = (long)id;
-            ImagesChanged?.Invoke(LoomArgument.List(ids));
-        })) bitmap?.Dispose();
-    }
-
-    private async Task LoadAvatar(int file, string path)
-    {
-        SKBitmap bitmap = null;
-        try
-        {
-            await decoder.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                if (!closed)
-                    bitmap = await Task.Run(() => Decode(path, avatar: true))
-                        .ConfigureAwait(false);
-            }
-            finally
-            {
-                decoder.Release();
-            }
-        }
-        catch (Exception)
-        {
-            // Keep initials when the avatar cannot be decoded :)
-        }
-
-
-        if (!queue.TryEnqueue(() =>
-        {
-            loadingAvatars.Remove(file);
-
-            if (closed || bitmap == null)
-            {
-                bitmap?.Dispose();
-                return;
-            }
-
-            avatars.Add(file, bitmap);
-            recentAvatars.AddFirst(file);
-
-            while (recentAvatars.Count > AvatarCacheLimit)
-            {
-                avatars.Remove(recentAvatars.Last.Value, out var old);
-                recentAvatars.RemoveLast();
-                old.Dispose();
-            }
-
-            var ids = new LoomArgument[recentAvatars.Count];
-            int i = 0;
-            foreach (int id in recentAvatars)
-                ids[i++] = (long)id;
-
-            AvatarsChanged?.Invoke(LoomArgument.List(ids));
+            foreach (int id in order) ids[i++] = (long)id;
+            (avatar ? AvatarsChanged : ImagesChanged)?.Invoke(LoomArgument.List(ids));
         })) bitmap?.Dispose();
     }
 
@@ -491,6 +451,7 @@ internal sealed partial class ChatPhotos(Action<int, Action<string>> download,
         foreach (var bitmap in previews.Values) bitmap.Dispose();
         previews.Clear();
         failedStills.Clear();
+        failedAvatars.Clear();
         recent.Clear();
         AvatarsChanged = null;
         foreach (var bitmap in avatars.Values) bitmap.Dispose();
