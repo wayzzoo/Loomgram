@@ -18,7 +18,7 @@ Loomgram uses that engine plus `renderer/loom.patch`. See the
 | Text fields and Media | Supported | Supported | Untested | Host controls required |
 | pixelCenter | Supported | Missing | Compiled | [Zero arguments or one mode](#compiler-comparison) |
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
-| `StickerFrame` masks | Supported | Missing | Blocked | The original `QuoteBar` compiles. The shimmer in `StickerDrawnStickerBox` requires an image mask. [Reproduction](#stickerframe-compiler-check) |
+| `StickerFrame` masks | Supported | Partial | Blocked | Gradient image masks and the original `QuoteBar` work. `StickerDrawnStickerPill` requires `zIndex`. [Reproduction](#stickerframe-compiler-check) |
 | Message menu | Supported | Partial | Blocked | [Windows logic probes](#message-menu-compiler-check): 29 action inputs and 40 presentation inputs passed with test bindings. Native menu presentation is unavailable. |
 | `VoiceMessage` | Supported | Partial | Blocked | `families/chat.loom:2381` requires `.flightTarget`. [Offline Windows audio check](docs/DEVELOPMENT.md) |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
@@ -148,9 +148,11 @@ under `artifacts/sticker-frame`. Exit zero means the following results match:
   a mask containing just `Path(edge).fill("white")` with the same frame,
   it emits the existing path mask. The host test compares the drawing
   mask at two heights and checks six unsupported variants.
-* The patched compiler stops in `StickerDrawnStickerBox` at
-  `frame.loom:87:18` (`families/chat.loom:904`): `.mask(image: g.n)`
-  requires image alpha for the shimmer gradient.
+* The patched compiler accepts `.mask(image:)` on gradient rectangles.
+  Windows Composition applies the image alpha through a mask brush.
+  Native tests cover replacement, missing images and four DPI scales.
+* Compilation now stops in `StickerDrawnStickerPill` at
+  `frame.loom:112:40` (`families/chat.loom:877`): `.zIndex(1)` is unsupported.
 
 General content masks and glass remain unresolved. The complete original
 frame has not reached runtime or native visual comparison.

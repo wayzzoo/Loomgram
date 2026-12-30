@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #34, added gradient image masks through the existing application
+  modifier interface and Windows Composition. All 27 compiler checks
+  and four native mask tests passed, including 16 image and DPI
+  combinations. The original StickerFrame now reaches zIndex.
+  Animated shimmer and complete sticker rendering remain unavailable.
+
 - For #26, `--message-presentation-check` passed 83 assertions across
   40 inputs from the pinned macOS presentation tests. They cover forward
   destinations, pin options, media actions, HLS ordering, ringtone

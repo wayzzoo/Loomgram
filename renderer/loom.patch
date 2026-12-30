@@ -194,7 +194,7 @@ index 93b4bd539e36dadc3e58540e0b05e41eb12eb127..86ce6198710f5e994d709f79aaf43558
              "geometry" => {
                  let usage = ".geometry takes one state binding: .geometry($size)";
 diff --git a/compiler/src/codegen/views.rs b/compiler/src/codegen/views.rs
-index 9667922b85accaffa11a9e92fe36163ef054e8f1..ec4074237c94505a6aac3d3476d06e7a43b08af1 100644
+index 9667922b85accaffa11a9e92fe36163ef054e8f1..cd0ee5cd5b9f030c2d646d5df521c81084d22afe 100644
 --- a/compiler/src/codegen/views.rs
 +++ b/compiler/src/codegen/views.rs
 @@ -27,6 +27,49 @@ pub(super) enum LoopIdentity {
@@ -347,7 +347,7 @@ index 9667922b85accaffa11a9e92fe36163ef054e8f1..ec4074237c94505a6aac3d3476d06e7a
          let split = modifiers.iter().position(|m| m.views.is_some()).unwrap_or(modifiers.len());
          self.lint_frame_padding(&modifiers[..split]);
          let titled = kind == NodeKind::Button && plain.iter().any(|a| a.label.is_none());
-@@ -658,6 +780,21 @@ impl Codegen<'_> {
+@@ -658,6 +780,32 @@ impl Codegen<'_> {
              self.lint_titled_button_ink(&modifiers[..split], loc, scope);
          }
          for m in &modifiers[..split] {
@@ -356,6 +356,17 @@ index 9667922b85accaffa11a9e92fe36163ef054e8f1..ec4074237c94505a6aac3d3476d06e7a
 +                    return Err(error(".counter() requires plain Text and takes no arguments", Some(m.loc)));
 +                }
 +                props.push(Prop::new(PropKey::Counter, PropValue::Constant(Value::Bool(true))));
++                continue;
++            }
++            if name == "Rect"
++                && m.name == "mask"
++                && props.iter().any(|p| p.key == PropKey::Gradient)
++                && modifiers.iter().filter(|item| item.name == "mask").count() == 1
++                && let [Arg { label: Some(label), value: ArgValue::Expr(value) }] = m.args.as_slice()
++                && label == "image"
++            {
++                let payload = Ast::List(vec![Ast::Literal(Value::string("imageMask")), value.clone()]);
++                props.push(Prop::new(PropKey::AppModifier, self.prop_value(&payload, scope)?));
 +                continue;
 +            }
 +            if kind == NodeKind::Media && m.name == "playback" {
@@ -369,7 +380,7 @@ index 9667922b85accaffa11a9e92fe36163ef054e8f1..ec4074237c94505a6aac3d3476d06e7a
              self.modifier(m, &mut props, scope)?;
          }
          self.lint_text_transition(&modifiers[..split], kind, name, titled, scope);
-@@ -908,6 +1045,9 @@ impl Codegen<'_> {
+@@ -908,6 +1056,9 @@ impl Codegen<'_> {
  
      fn masked(&mut self, index: i32, modifiers: &[Modifier], scope: &Scope) -> Result<i32> {
          let Some(first) = modifiers.first() else { return Ok(index) };
@@ -575,7 +586,7 @@ index 9490f483696a7af888042bbf177a67f17c7c47f4..d4f68cbac40754a1ea93d52538c598dd
  fn a_page_says_what_it_needs() {
      let page = r#"import ui
 diff --git a/compiler/tests/host.rs b/compiler/tests/host.rs
-index f85382a61ed67c62bbccef2d3979ddfabffc8236..9646b5236ee9b17881e614bec245114c70487292 100644
+index f85382a61ed67c62bbccef2d3979ddfabffc8236..dea9df6eae107743aced026fc6e3e44959c2a8b4 100644
 --- a/compiler/tests/host.rs
 +++ b/compiler/tests/host.rs
 @@ -7,13 +7,15 @@ use std::sync::Arc;
@@ -637,7 +648,7 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..9646b5236ee9b17881e614bec245114c
      }
  }
  
-@@ -134,6 +161,264 @@ fn the_app_s_own_modifiers_reach_the_look() {
+@@ -134,6 +161,290 @@ fn the_app_s_own_modifiers_reach_the_look() {
      assert_eq!(apps, [vec![list(&["sheen", "windowBgOver"]), list(&["sheen"])]]);
  }
  
@@ -661,6 +672,32 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..9646b5236ee9b17881e614bec245114c
 +    let app = drawing.look(&drawing.entries()[0]).app.as_deref().unwrap();
 +    let list = |names: &[&str]| Value::List(Rc::new(names.iter().map(|n| Value::string(n)).collect()));
 +    assert_eq!(app, &[list(&["sheen"]), list(&["playback", "test"]), list(&["sheen", "accent"])]);
++}
++#[test]
++fn gradient_image_mask_tracks_the_image_name() {
++    let source = r#"state image = "first"
++on next() { image = "second" }
++Rect().frame(width: 80, height: 80)
++    .gradient(type: "shimmer", colors: ["red", "blue"], within: [80, 80], at: [0, 0])
++    .mask(image: image).offset(x: 2, y: 3)"#;
++
++    let (mut page, _) = view(source);
++    page.set_theme(loom_page::look::Theme::default());
++    page.resize(100., 100., 1.);
++
++    for (time, name) in [(0., "first"), (1., "second")] {
++        page.update(time);
++        let drawing = page.drawing().unwrap();
++        let app = drawing.look(&drawing.entries()[0]).app.as_deref().unwrap();
++
++        let expected = Value::List(Rc::new(vec![Value::string("imageMask"), Value::string(name)]));
++
++        assert_eq!(app, &[expected]);
++        page.send("next", &[]);
++    }
++
++    assert!(with_look(r#"Rect().mask(image: "icon")"#).is_err());
++    assert!(with_look(r#"Image("photo").mask(image: "icon")"#).is_err());
 +}
 +
 +#[test]
@@ -902,7 +939,7 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..9646b5236ee9b17881e614bec245114c
  #[test]
  fn the_view_calls_the_app() {
      let (mut view, asked) = view("state n = 1\non bump() { n += 1 }\nVStack {\n    Text(\"\\(api.lookup(n))\")\n}");
-@@ -207,6 +492,119 @@ fn formats_reach_the_app_checked() {
+@@ -207,6 +518,119 @@ fn formats_reach_the_app_checked() {
      assert_eq!(shown[19..], ["", ""]);
  }
  
@@ -1022,7 +1059,7 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..9646b5236ee9b17881e614bec245114c
  #[test]
  fn text_reads_digits_in_every_script() {
      let (view, _) = view(
-@@ -232,6 +630,157 @@ fn the_old_formatters_name_their_replacements() {
+@@ -232,6 +656,157 @@ fn the_old_formatters_name_their_replacements() {
      assert!(refused("Text(format.dateTime(0))").contains("\"relative\""));
  }
  
@@ -5356,7 +5393,7 @@ index dbc7263bcfed7a3489184cbccb7201be6842fec8..e9205bfe2cad522e76edf9ed5927b135
                          Drive(node, geometry, sides[axis], uses[ch], 1, size, size);
                      }
 diff --git a/windows/renderer/Renderer.cpp b/windows/renderer/Renderer.cpp
-index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f0704a2be 100644
+index 0dedf7270c86f908020222371e212901f6e51b06..35069090b7fd657e1290ba60c50ea9610b250e38 100644
 --- a/windows/renderer/Renderer.cpp
 +++ b/windows/renderer/Renderer.cpp
 @@ -9,8 +9,10 @@
@@ -5583,6 +5620,15 @@ index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f
          Unpaint(node);
          node.plan = std::move(plan);
          node.painted = true;
+@@ -1571,7 +1656,7 @@ namespace loom
+             }
+             if (p.fill)
+             {
+-                AddSprite(node, TakeFill(node, p));
++                AddSprite(node, TakeGradient(node, p));
+             }
+         }
+         if (p.holds == Holds::Image)
 @@ -1591,7 +1676,7 @@ namespace loom
          }
          else if (p.holds == Holds::Text)
@@ -5687,6 +5733,23 @@ index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f
          bool lines = moves(LOOM_PROPERTY_BORDER_COLOR) && !box.shaded;
          bool filled = box.background || moves(LOOM_PROPERTY_BACKGROUND);
          bool stroked = uniform && box.UniformBorder() && (box.Bordered() || widths);
+@@ -1849,14 +1990,14 @@ namespace loom
+         }
+         if (p.fill == 1)
+         {
+-            if (auto brush = TakeFill(node, p))
++            if (auto brush = TakeGradient(node, p))
+             {
+                 shape(area()).FillBrush(brush);
+             }
+         }
+         else if (p.fill == 2)
+         {
+-            if (auto brush = TakeFill(node, p))
++            if (auto brush = TakeGradient(node, p))
+             {
+                 cover(brush);
+             }
 @@ -1978,16 +2119,151 @@ namespace loom
          return CompositionPath{ winrt::make<GeometrySource>(path) };
      }
@@ -5844,7 +5907,55 @@ index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f
      }
  
      void Renderer::Name(Node& node, winrt::Windows::Foundation::IInspectable const& object, std::string name)
-@@ -2498,7 +2774,105 @@ namespace loom
+@@ -2089,6 +2365,47 @@ namespace loom
+         }
+     }
+ 
++    CompositionBrush Renderer::TakeGradient(Node& node, Plan const& plan)
++    {
++        auto const& mask = plan.Fill().imageMask;
++
++        if (!mask)
++        {
++            return TakeFill(node, plan);
++        }
++
++        if (mask->empty())
++        {
++            return nullptr;
++        }
++
++        ImageLook image;
++        image.name = *mask;
++        image.fit = LOOM_FIT_STRETCH;
++
++        auto alpha = TakeImage(node, image);
++
++        if (!alpha)
++        {
++            return nullptr;
++        }
++
++        auto source = TakeFill(node, plan);
++        if (!source)
++        {
++            return nullptr;
++        }
++
++        auto masked = m_compositor.CreateMaskBrush();
++        ++m_created;
++
++        masked.Source(source);
++        masked.Mask(alpha);
++        Name(node, masked, "gradient mask " + *mask);
++
++        return masked;
++    }
++
+     CompositionBrush Renderer::TakeFill(Node& node, Plan const& plan)
+     {
+         auto const& gradient = plan.Fill();
+@@ -2498,7 +2815,105 @@ namespace loom
          m_text_way = way;
      }
  
@@ -5951,7 +6062,7 @@ index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f
      {
          if (!m_texts || m_lost)
          {
-@@ -2540,6 +2914,27 @@ namespace loom
+@@ -2540,6 +2955,27 @@ namespace loom
              sprite.RelativeSizeAdjustment({ 0, 0 });
              sprite.Size({ float(inked.width), float(inked.height) });
              sprite.Offset({ float(inked.x), float(inked.y), 0 });
@@ -5980,7 +6091,7 @@ index 0dedf7270c86f908020222371e212901f6e51b06..fe6a9bc78e0abbb64f2d5f9daa63761f
          Sprinkle(node, text, size, m_scale * ScaleOf(node.look.Transform()).x);
      }
 diff --git a/windows/renderer/Renderer.h b/windows/renderer/Renderer.h
-index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..093879c7a229808659569cb422085329e209f5fa 100644
+index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..6d181a79efdbc56e98a8d8ad63cc2e8199bedb02 100644
 --- a/windows/renderer/Renderer.h
 +++ b/windows/renderer/Renderer.h
 @@ -267,6 +267,15 @@ namespace loom
@@ -5999,7 +6110,7 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..093879c7a229808659569cb422085329
          struct Inked
          {
              winrt::UIComposition::CompositionDrawingSurface surface{ nullptr };
-@@ -342,6 +351,7 @@ namespace loom
+@@ -342,15 +351,18 @@ namespace loom
          winrt::UIComposition::CompositionGeometry PathGeometry(winrt::com_ptr<ID2D1PathGeometry> const& path);
          winrt::UIComposition::CompositionPath PathOf(winrt::com_ptr<ID2D1PathGeometry> const& path);
          winrt::UIComposition::CompositionEffectBrush BlurBrush(double blur);
@@ -6007,7 +6118,9 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..093879c7a229808659569cb422085329
  
          winrt::UIComposition::CompositionColorBrush TakeColor(Node& node, LoomColor color);
          void ReleaseColor(LoomColor color);
-@@ -350,7 +360,8 @@ namespace loom
+         winrt::UIComposition::CompositionBrush TakeFill(Node& node, Plan const& plan);
++        winrt::UIComposition::CompositionBrush TakeGradient(Node& node, Plan const& plan);
+         winrt::UIComposition::CompositionBrush TakeShade(Node& node, Plan const& plan);
          winrt::UIComposition::CompositionBrush TakeImage(Node& node, ImageLook const& image);
          winrt::UIComposition::ShapeVisual MakePath(Node& node, PathLook const& path, double width, double height, double& pad);
          winrt::UIComposition::SpriteVisual DrawPath(Node& node, PathLook const& path, double width, double height, double& pad);
@@ -6017,7 +6130,7 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..093879c7a229808659569cb422085329
          void Sprinkle(Node& node, LoomText const& text, LoomPoint size, double scale);
          bool Shows(Node const& node, LoomRect at) const;
          bool Ink(LoomText const& text, LoomPoint size, LoomPoint stretch, bool coverage, Inked& inked);
-@@ -389,10 +400,12 @@ namespace loom
+@@ -389,10 +401,12 @@ namespace loom
          size_t m_visuals = 0;
          size_t m_surfaces = 0;
          std::unordered_map<LoomId, Node> m_nodes;
@@ -6032,7 +6145,7 @@ index 7d4807bfb59bb784f9a4e9ae0b0b15f4aa3edb28..093879c7a229808659569cb422085329
          bool m_lost = false;
          std::vector<LoomId> m_dusty;
 diff --git a/windows/renderer/Style.cpp b/windows/renderer/Style.cpp
-index d33ff2f5624ec538104967b00d43d6e0df45ca58..f1df820709f22882e7944de9d1fc3f59dbe241fd 100644
+index d33ff2f5624ec538104967b00d43d6e0df45ca58..dd6ac3eac988d7eeab061cbf9350aaf6457f5eb7 100644
 --- a/windows/renderer/Style.cpp
 +++ b/windows/renderer/Style.cpp
 @@ -3,6 +3,7 @@
@@ -6060,7 +6173,65 @@ index d33ff2f5624ec538104967b00d43d6e0df45ca58..f1df820709f22882e7944de9d1fc3f59
      TextLook const& Rare::Text() const
      {
          return (extra ? *extra : Plain()).text;
-@@ -271,6 +282,49 @@ namespace loom
+@@ -107,7 +118,8 @@ namespace loom
+     bool Gradient::operator==(Gradient const& other) const
+     {
+         return kind == other.kind && start.x == other.start.x && start.y == other.start.y && end.x == other.end.x &&
+-            end.y == other.end.y && stops.size() == other.stops.size() &&
++            end.y == other.end.y && imageMask == other.imageMask &&
++            stops.size() == other.stops.size() &&
+             std::equal(stops.begin(), stops.end(), other.stops.begin(),
+                 [](LoomStop const& a, LoomStop const& b) { return a.at == b.at && a.color == b.color; });
+     }
+@@ -246,6 +258,47 @@ namespace loom
+             fill.kind = gradient->kind;
+             fill.start = gradient->start;
+             fill.end = gradient->end;
++            if (item.modifiers && item.modifiers->kind == LOOM_VALUE_ITEMS)
++            {
++                auto const& modifiers = item.modifiers->as.items;
++
++                for(size_t i = 0; i < modifiers.size; ++i)
++                {
++                    auto const& entry = modifiers.data[i];
++
++                    if (entry.kind != LOOM_VALUE_ITEMS || entry.as.items.size != 2)
++                    {
++                        continue;
++                    }
++
++                    auto const* args = entry.as.items.data;
++
++                    if (args[0].kind != LOOM_VALUE_STRING)
++                    {
++                        continue;
++                    }
++
++                    auto const& name = args[0].as.string;
++
++                    if (!name.data || std::string_view(name.data, name.size) != "imageMask")
++                    {
++                        continue;
++                    }
++                    fill.imageMask.emplace();
++
++                    if (args[1].kind == LOOM_VALUE_STRING)
++                    {
++                        auto const& image = args[1].as.string;
++
++                        if (image.data)
++                        {
++                            fill.imageMask->assign(image.data, image.size);
++                        }
++                    }
++
++                    break;
++                }
++            }
+             fill.stops.assign(gradient->stops, gradient->stops + gradient->stop_count);
+         }
+         if (look.box.shaded)
+@@ -271,6 +324,49 @@ namespace loom
          look.moved = look.offset.x != 0 || look.offset.y != 0;
          look.hides_back = style->hides_back;
          look.blur = style->blur > 0 ? style->blur : 0;
@@ -6110,7 +6281,7 @@ index d33ff2f5624ec538104967b00d43d6e0df45ca58..f1df820709f22882e7944de9d1fc3f59
  
          auto m = Identity();
          if (style->matrix)
-@@ -320,7 +374,8 @@ namespace loom
+@@ -320,7 +416,8 @@ namespace loom
      {
          return item.parent == LOOM_NO_INDEX || item.kind != LOOM_ITEM_GROUP || look.box.background || look.box.Bordered() ||
              look.box.clips || look.gradient || !look.Material().empty() || look.shadow || look.opacity != 1 || look.moved ||
@@ -6121,10 +6292,26 @@ index d33ff2f5624ec538104967b00d43d6e0df45ca58..f1df820709f22882e7944de9d1fc3f59
      }
  
 diff --git a/windows/renderer/Style.h b/windows/renderer/Style.h
-index 4854a3c44115b232a19e6becfeae436cf4bd2a52..102014c0007bf4f3d36d61371d20058ec78b4875 100644
+index 4854a3c44115b232a19e6becfeae436cf4bd2a52..573a17444b81f165142d87116332a857c0dc705a 100644
 --- a/windows/renderer/Style.h
 +++ b/windows/renderer/Style.h
-@@ -56,6 +56,20 @@ namespace loom
+@@ -2,6 +2,7 @@
+ 
+ #include <array>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+@@ -19,6 +20,7 @@ namespace loom
+         LoomGradientKind kind = LOOM_GRADIENT_LINEAR;
+         LoomPoint start{};
+         LoomPoint end{};
++        std::optional<std::string> imageMask;
+         std::vector<LoomStop> stops;
+ 
+         bool operator==(Gradient const& other) const;
+@@ -56,6 +58,20 @@ namespace loom
          bool operator==(Shadow const& other) const = default;
      };
  
@@ -6145,7 +6332,7 @@ index 4854a3c44115b232a19e6becfeae436cf4bd2a52..102014c0007bf4f3d36d61371d20058e
      struct Extra
      {
          Matrix matrix{};
-@@ -65,6 +79,8 @@ namespace loom
+@@ -65,6 +81,8 @@ namespace loom
          Shadow cast;
          ImageLook image;
          PathLook path;
@@ -6154,7 +6341,7 @@ index 4854a3c44115b232a19e6becfeae436cf4bd2a52..102014c0007bf4f3d36d61371d20058e
          TextLook text;
      };
  
-@@ -79,6 +95,8 @@ namespace loom
+@@ -79,6 +97,8 @@ namespace loom
          Shadow const& Cast() const;
          ImageLook const& Image() const;
          PathLook const& Path() const;
@@ -6837,10 +7024,10 @@ index 0000000000000000000000000000000000000000..983e043a818d34ca18d44ae374752a5b
 +}
 diff --git a/windows/tests/loomgram_masks.rs b/windows/tests/loomgram_masks.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4cd5568616ab65519f78e59eda1935d9a06d4f1
+index 0000000000000000000000000000000000000000..cba8d5cf3f177ce7ec7143005052ded374efb736
 --- /dev/null
 +++ b/windows/tests/loomgram_masks.rs
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,176 @@
 +#![cfg(windows)]
 +
 +use loom_engine::ffi::{LOOM_VALUE_INT, LoomValue, LoomValueAs};
@@ -6956,6 +7143,63 @@ index 0000000000000000000000000000000000000000..c4cd5568616ab65519f78e59eda1935d
 +                let i = (50. * scale) as usize * image.width() as usize + (x * scale) as usize;
 +                let pixel = image.pixels()[i];
 +                assert_eq!(pixel, expected, "scale {scale}, radius {radius}, x {x}: {pixel:08x}");
++            }
++        }
++    }
++}
++#[test]
++fn gradient_image_mask_tracks_alpha_and_replacement() {
++    let source = r##"
++state phase = 0
++
++ZStack {
++    Rect().frame(width: 80, height: 80).fill("#ffffff")
++    Rect().frame(width: 80, height: 80)
++        .gradient(type: "shimmer", colors: ["#ff0000", "#ff0000"],
++                  within: [80, 80], at: [0, 0])
++        .mask(image: phase == 0 ? "icon" :
++              phase == 1 ? "photo" :
++              phase == 2 ? "missing-mask" : "icon")
++}
++"##;
++
++    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
++    loom_windows::image_folder(&root.join("tests/drawing/images"));
++
++    for scale in [1., 1.25, 1.5, 2.] {
++        let mut session = Session::open(source, 80., 80., scale).unwrap();
++
++        for phase in 0..4 {
++            let value = LoomValue { kind: LOOM_VALUE_INT, as_: LoomValueAs { integer: phase } };
++
++            session.set("phase", &value).unwrap();
++            session.update(1750000000. + phase as f64).unwrap();
++
++            let image = session.capture().unwrap();
++            session.check_against_fresh().unwrap();
++
++            let sample = |x: f64, y: f64| {
++                let i = (y * scale) as usize * image.width() as usize + (x * scale) as usize;
++                image.pixels()[i]
++            };
++
++            let corner = sample(6., 6.);
++            let center = sample(40., 40.);
++
++            match phase {
++                0 | 3 => {
++                    assert_eq!(corner, 0xffffffff, "scale {scale}, phase {phase}");
++                    assert!(center & 0xff <= 8, "center: {center:08x}");
++                }
++                1 => {
++                    assert_eq!(corner, 0xffff0000);
++                    assert_eq!(center, 0xffff0000);
++                }
++                2 => {
++                    assert_eq!(corner, 0xffffffff);
++                    assert_eq!(center, 0xffffffff);
++                }
++                _ => unreachable!(),
 +            }
 +        }
 +    }

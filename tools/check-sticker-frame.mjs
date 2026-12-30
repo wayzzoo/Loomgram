@@ -49,7 +49,7 @@ for (const [label,compiler] of [
     console.log(`${label} ${name}: exit ${result.status}`, result.stderr.trim())
     const expected = label === 'upstream'
       ? `${name}.loom:${({control:'1:42',quote:'16:50',frame:'58:66'})[name]}: error: \`mask\` isn't supported yet`
-      : name === 'frame' ? 'frame.loom:87:18: error: .mask takes path: and an optional fillRule:' : null
+      : name === 'frame' ? "frame.loom:112:40: error: `zIndex` isn't supported" : null
     if (expected ? result.status !== 1 || !result.stderr.includes(expected) : result.status !== 0) {
       process.exitCode = 1
     }
