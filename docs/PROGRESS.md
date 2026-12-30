@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #30, a delayed first history page reproduced a deleted message
+  returning after a reaction update. The store now retains deletions and
+  early reaction changes for the outstanding page only, including explicit
+  empty reactions. Switching chats discards pending changes. The offline
+  store suite and all 16 chat tests passed after the fix.
+
 - For #39, a delayed full group response cleared a newer slow-mode
   restriction in the offline store test. Independent request tracking
   now preserves count-only and delay-only updates across both reply

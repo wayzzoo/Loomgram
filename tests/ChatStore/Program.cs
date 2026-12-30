@@ -586,7 +586,11 @@ static void OpenFixture(ChatStore store, long id)
 
 static void CheckReactions()
 {
-    var store = new ChatStore(_ => { });
+    long ticket = 0;
+    var store = new ChatStore(request =>
+    {
+        if ((string)request["@type"] == "getChatHistory") ticket = (long)request["@extra"];
+    });
     store.Start();
     OpenFixture(store, 100);
     var message = Message(10);
@@ -629,6 +633,37 @@ static void CheckReactions()
         """).AsObject());
     Update(100, changed);
     Check(store.Snapshot().History.Length == 0);
+
+    void Page(params long[] ids)
+    {
+        var rows = new JsonArray();
+        foreach (long id in ids)
+        {
+            var old = Message(id);
+            old["interaction_info"] = message["interaction_info"].DeepClone();
+            rows.Add(old);
+        }
+        store.Apply(new JsonObject { ["@type"] = "messages", ["@extra"] = ticket, ["messages"] = rows });
+    }
+    Page(10, 9);
+    Check(store.Snapshot().History is [{ Id: 9 }]);
+    void Early(long id, string summary) => store.Apply(new JsonObject
+    {
+        ["@type"] = "updateMessageInteractionInfo", ["chat_id"] = 100L, ["message_id"] = id,
+        ["interaction_info"] = new JsonObject { ["reactions"] = JsonNode.Parse(summary) }
+    });
+    Early(8, changed);
+    Early(7, changed);
+    Early(7, """{"reactions":[]}""");
+    Page(9, 8, 7);
+    var loaded = store.Snapshot().History;
+    Check(loaded.Single(m => m.Id == 8).Reactions is [("👍", 2, false)]);
+    Check(loaded.Single(m => m.Id == 7).Reactions.Length == 0);
+    Early(6, changed);
+    OpenFixture(store, 200);
+    OpenFixture(store, 100);
+    Page(10, 6);
+    Check(store.Snapshot().History.All(m => m.Reactions.Length == 2) && store.Snapshot().History.Length == 2);
 }
 
 static void CheckMessageActions()

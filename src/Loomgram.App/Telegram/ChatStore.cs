@@ -188,6 +188,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private long chat, serial, listRequest, historyRequest;
     private int historyTarget;
     private long historyCursor;
+    // Only the outstanding page can predate these updates. Null means deleted; [] clears reactions.
+    private Dictionary<long, EmojiReaction[]> pageChanges;
     private int retryCount;
     private DateTimeOffset? retryAt;
     private bool exhausted;
@@ -397,6 +399,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         ClearSelection();
         if (chat != 0) CloseChat(chat);
         chat = historyRequest = 0;
+        pageChanges = null;
         historyTarget = HistoryLimit;
         retryCount = 0;
         retryAt = null;
@@ -1224,6 +1227,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (request < 0 && request == historyRequest)
         {
             historyRequest = 0;
+            var changes = pageChanges;
+            pageChanges = null;
             if (update["messages"] is JsonArray rows)
             {
                 retryCount = 0;
@@ -1232,8 +1237,13 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 {
                     if ((long)row["chat_id"] != chat) continue;
                     long key = (long)row["id"];
-                    if (!IsLatePhoto(row, key) && history.TryAdd(key, ReadMessage(row, historyRow: true))) historySnapshot = null;
                     if (next == 0 || key < next) next = key;
+                    if (history.ContainsKey(key) || IsLatePhoto(row, key)) continue;
+                    EmojiReaction[] latest = null;
+                    if (changes != null && changes.TryGetValue(key, out latest) && latest == null) continue;
+                    var loaded = ReadMessage(row, historyRow: true);
+                    history.Add(key, latest == null ? loaded : loaded with { Reactions = latest });
+                    historySnapshot = null;
                 }
                 // A live update can arrive before the first history page.
                 if (next == historyCursor)
@@ -1498,7 +1508,16 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 break;
             case "updateMessageInteractionInfo" when chat == id:
                 long target = (long)update["message_id"];
-                if (!history.TryGetValue(target, out var original)) return;
+                if (!history.TryGetValue(target, out var original))
+                {
+                    if (historyRequest != 0 && (historyCursor == 0 || target <= historyCursor))
+                    {
+                        pageChanges ??= new();
+                        if (!pageChanges.TryGetValue(target, out var priorReactions) || priorReactions != null)
+                            pageChanges[target] = ReadReactions(update["interaction_info"]);
+                    }
+                    return;
+                }
                 var reactions = ReadReactions(update["interaction_info"]);
                 if (original.Reactions.AsSpan().SequenceEqual(reactions)) return;
                 history[target] = original with { Reactions = reactions };
@@ -1525,6 +1544,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             case "updateDeleteMessages" when current != null:
                 foreach (var deleted in update["message_ids"].AsArray())
                 {
+                    if (id == chat && historyRequest != 0 && (historyCursor == 0 || (long)deleted <= historyCursor))
+                        (pageChanges ??= new())[(long)deleted] = null;
                     if (pending.Remove((id, (long)deleted), out var cancelled))
                     {
                         if (cancelled.Photo) RememberFinishedPhoto(id, (long)deleted);
