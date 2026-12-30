@@ -54,6 +54,7 @@ try
     await ExpectChange(() => File.WriteAllText(page, ""));
     await ExpectChange(() => File.Move(page, page + ".bak"));
     Console.WriteLine("Manifest writes, atomic recovery, nested Loom edits and ignored outputs passed.");
+    await OutputChecks.Run(directory.FullName, inputs, compiler, Path.Combine(sources, "chats.loom"));
 }
 finally
 {

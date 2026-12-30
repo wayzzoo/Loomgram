@@ -1,6 +1,5 @@
 #if DEBUG && LOOMGRAM_RELOAD
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -36,7 +35,7 @@ internal static class DevelopmentReload
         if (!File.Exists(Path.Combine(root, "src", "Loomgram.App", "Loomgram.csproj"))) return;
         var sources = Path.Combine(root, "ui", "screens");
         var compiler = Path.Combine(AppContext.BaseDirectory, "loom-compile.exe");
-        var output = Path.Combine(root, "artifacts", $"{name}-{Environment.ProcessId}.loomp");
+        var output = new ReloadOutput(Path.Combine(root, "artifacts"), name);
         var queue = window.DispatcherQueue;
         var timer = queue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(200);
@@ -65,17 +64,14 @@ internal static class DevelopmentReload
             int current = Volatile.Read(ref revision);
             try
             {
-                var start = inputs.Compiler(compiler, output, Path.Combine(sources, name + ".loom"));
-                using var process = Process.Start(start);
-                var errors = process.StandardError.ReadToEndAsync();
-                await process.WaitForExitAsync();
-                var diagnostics = await errors;
+                var start = inputs.Compiler(compiler, output.FileName, Path.Combine(sources, name + ".loom"));
+                var (exitCode, diagnostics) = await output.Start(start);
                 if (closed || current != Volatile.Read(ref revision)) return;
-                if (process.ExitCode != 0)
+                if (exitCode != 0)
                     view.Presenter?.Tell(string.IsNullOrWhiteSpace(diagnostics) ? "Loom compilation failed." : diagnostics);
                 else
                 {
-                    view.ReplaceDocument(output);
+                    view.ReplaceDocument(output.FileName);
                     view.Presenter?.Tell(null);
                 }
             }
@@ -95,6 +91,7 @@ internal static class DevelopmentReload
             closed = true;
             timer.Stop();
             watcher.Dispose();
+            output.Dispose();
         };
         timer.Start();
     }

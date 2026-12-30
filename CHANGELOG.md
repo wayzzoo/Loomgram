@@ -70,6 +70,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Clean up temporary hot reload pages when development windows close,
+  including while the compiler is still running.
 - Reload the active development page when a compiler library manifest
   changes, including saves that replace the file atomically.
 - Limit repeated decoding of unreadable message previews and retry when

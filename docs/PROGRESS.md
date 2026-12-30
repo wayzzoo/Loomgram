@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #11, `tests/Reload` disposed two reload sessions in sequence, one
+  during compilation. Both temporary outputs disappeared. A second
+  window's output, a packaged page and an unrelated file survived.
+  Debug x64, Settings and attachment checks passed. The cleanup test
+  exercised the actual compiler and output owner outside WinUI.
+
 - For #10, `tests/Reload` passed invalid writes and atomic replacement
   for all three manifests, nested Loom changes and unrelated file checks.
   The compiler returned 2 for invalid JSON and preserved the last binary.

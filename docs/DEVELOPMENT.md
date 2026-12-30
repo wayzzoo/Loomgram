@@ -155,6 +155,10 @@ and `app.json`. Edits and atomic replacements compile the active document
 using the same inputs as F5. Run `dotnet run --project tests/Reload` from
 the repository root with the patched Debug compiler to check the watcher
 and compiler against temporary copies of the manifests.
+Each window writes a unique `artifacts/<page>-<pid>-<guid>.loomp`.
+Closing the window removes only its own file after the compiler exits.
+A reload compiler running longer than one minute is stopped. The same
+test covers ordinary close and closing during a real compilation.
 The app uses `loom_view_reload` for compatible state changes.
 Compiler errors leave the last working page open. Restart after changing
 state types or host contracts. Reload is disabled during real authentication.

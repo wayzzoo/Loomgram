@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Loomgram.App/ReloadInputs.cs" />
+    <Compile Include="../../src/Loomgram.App/ReloadOutput.cs" />
   </ItemGroup>
 </Project>
