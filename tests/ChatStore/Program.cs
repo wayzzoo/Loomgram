@@ -739,6 +739,46 @@ static void CheckMessageActions()
         {"@type":"updateMessageEdited","chat_id":200,"message_id":11,"edit_date":1000}
         """).AsObject());
     Check(store.Snapshot().Actions == null);
+
+    void Protect(long chat, bool enabled) => store.Apply(new JsonObject
+    {
+        ["@type"] = "updateChatHasProtectedContent", ["chat_id"] = chat,
+        ["has_protected_content"] = enabled
+    });
+    void Grant(long ticket, string protection = null)
+    {
+        var properties = new JsonObject
+        {
+            ["@type"] = "messageProperties", ["@extra"] = ticket,
+            ["can_be_copied"] = true, ["can_be_saved"] = true, ["can_be_replied"] = true
+        };
+        if (protection != null) properties[protection] = true;
+        store.Apply(properties);
+    }
+    long beforeProtection = Select(200, 11);
+    Protect(200, true);
+    Grant(beforeProtection);
+    Check(store.Snapshot().Actions == null);
+    Grant(Select(200, 11));
+    Check(store.Snapshot().Actions is { CanCopy: false, CanSave: false, CanReply: true });
+    Protect(200, false);
+    Check(store.Snapshot().Actions == null);
+    Grant(Select(200, 11));
+    Protect(100, true);
+    Check(store.Snapshot().Actions is { CanCopy: true, CanSave: true });
+    foreach (string flag in new[] { "has_protected_content_by_current_user", "has_protected_content_by_other_user" })
+    {
+        Grant(Select(200, 11), flag);
+        Check(store.Snapshot().Actions is { CanSave: false, CanReply: true });
+    }
+    var restricted = Message(12);
+    restricted["chat_id"] = 200L;
+    restricted["can_be_saved"] = false;
+    store.Apply(new JsonObject { ["@type"] = "updateNewMessage", ["message"] = restricted });
+    Grant(Select(200, 12));
+    Check(store.Snapshot().Actions is { CanSave: false, CanReply: true });
+    OpenFixture(store, 200);
+    Check(store.Snapshot().Actions == null);
 }
 
 static void CheckMemberCounts()

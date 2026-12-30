@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #25, reselecting a protected chat message reproduced a conflicting
+  properties reply granting copy and save. Chat protection now vetoes
+  both; message-level save restrictions veto local saving independently.
+  TDLib `can_be_copied` covers forwarding with copy options. Clipboard
+  access and menu actions remain unavailable. The offline store and all
+  16 chat tests passed, including stale grants and chat replacement.
+
 - For #26, `node tools/check-message-menu.mjs` compiled the original
   action logic with test-only Windows date bindings. The first offscreen
   run checked too early. Draining Loom events synchronously passed all

@@ -109,6 +109,7 @@ internal sealed record ContactRow(long Id, string Name, int Photo, string Status
 {
     public override string ToString() => nameof(ContactRow);
 }
+// CanCopy refers to TDLib forwarding with copy options, not clipboard access.
 internal sealed record MessageActions(long Chat, long Message, long Generation,
     bool CanCopy, bool CanEdit, bool CanDeleteForSelf, bool CanDeleteForAll, bool CanSave, bool CanReply)
 {
@@ -1066,14 +1067,17 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (request < 0 && request == propertiesRequest)
         {
             propertiesRequest = 0;
-            if (kind == "messageProperties" && history.ContainsKey(selectedMessage))
+            if (kind == "messageProperties" && history.TryGetValue(selectedMessage, out var selected) &&
+                chats.TryGetValue(chat, out var selectedChat))
             {
-                bool Allowed(string key) => update[key] is JsonValue value &&
-                    value.TryGetValue<bool>(out var allowed) && allowed;
+                bool Flag(string key) => update[key] is JsonValue value &&
+                    value.TryGetValue<bool>(out var enabled) && enabled;
+                bool canSave = !selectedChat.Protected && !selected.Protected && Flag("can_be_saved") &&
+                    !Flag("has_protected_content_by_current_user") && !Flag("has_protected_content_by_other_user");
                 actions = new MessageActions(chat, selectedMessage, request,
-                    Allowed("can_be_copied"), Allowed("can_be_edited"),
-                    Allowed("can_be_deleted_only_for_self"), Allowed("can_be_deleted_for_all_users"),
-                    Allowed("can_be_saved"), Allowed("can_be_replied"));
+                    !selectedChat.Protected && Flag("can_be_copied"), Flag("can_be_edited"),
+                    Flag("can_be_deleted_only_for_self"), Flag("can_be_deleted_for_all_users"),
+                    canSave, Flag("can_be_replied"));
                 Dirty = true;
             }
             return;
@@ -1385,6 +1389,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     Supergroup: (long?)c["type"]?["supergroup_id"] ?? 0,
                     BasicGroup: (long?)c["type"]?["basic_group_id"] ?? 0,
                     Protected: (bool?)c["has_protected_content"] == true);
+                if (id == chat) ClearSelection();
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
