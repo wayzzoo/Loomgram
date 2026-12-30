@@ -121,7 +121,12 @@ The local helper currently uses `artifacts/dev-wheel` as the output.
 Run `dotnet run --project tests/ChatStore` to check the TDLib message
 state machine with synthetic JSON and no network client.
 Run `dotnet run --project tests/Stickers` on Windows x64 to test static
-WebP decoding with in-memory SkiaSharp samples. The store accepts only
+WebP decoding with synthetic SkiaSharp samples in memory and on disk.
+`StickerDecoder.DecodeFile` accepts direct children of `database/stickers`
+or `files/stickers` for the supplied profile. TDLib classifies stickers as
+[secure files](https://github.com/tdlib/td/blob/efc8bd090f5e26358dab9019714202c79ce5723e/td/telegram/files/FileType.cpp)
+and [selects the root](https://github.com/tdlib/td/blob/efc8bd090f5e26358dab9019714202c79ce5723e/td/telegram/Global.h)
+using `store_all_files_in_files_directory`. The store accepts only
 the full sticker file for the current message, up to 512 KiB and 512 × 512
 pixels (1 MiB of BGRA pixels). The decoder has no live UI consumer while
 the [original frame](../COMPATIBILITY.md#stickerframe-compiler-check) is blocked.

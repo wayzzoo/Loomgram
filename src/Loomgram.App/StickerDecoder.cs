@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.IO;
 using Loomgram.Telegram;
 using SkiaSharp;
 
@@ -7,7 +8,35 @@ namespace Loomgram;
 
 internal static class StickerDecoder
 {
-    // The caller owns the returned bitmap. No path or photo cache access here.
+    // TDLib stores stickers in its secure directory, which can be either profile root.
+    internal static SKBitmap DecodeFile(string database, string files, StaticSticker sticker, string path)
+    {
+        if (sticker == null || string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path)) return null;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            string directory = Path.GetDirectoryName(full);
+            if (!string.Equals(directory, Path.Combine(database, "stickers"), StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(directory, Path.Combine(files, "stickers"), StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (Path.GetFileName(full).Contains(':') ||
+                ((File.GetAttributes(Path.GetDirectoryName(directory)) | File.GetAttributes(directory) |
+                  File.GetAttributes(full)) & FileAttributes.ReparsePoint) != 0) return null;
+
+            using var input = File.OpenRead(full);
+            long length = input.Length;
+            if (length is < 21 or > StaticSticker.MaxBytes) return null;
+            var bytes = new byte[(int)length];
+            input.ReadExactly(bytes);
+            return Decode(sticker, bytes);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    // The caller owns the returned bitmap.
     internal static SKBitmap Decode(StaticSticker sticker, ReadOnlySpan<byte> bytes)
     {
         if (sticker == null || bytes.Length is < 21 or > StaticSticker.MaxBytes ||

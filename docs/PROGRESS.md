@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #35, `tests/Stickers` passed with temporary WebP files in both
+  TDLib sticker directories. The decoder preserved partial alpha and
+  rejected photo, thumbnail, nested, alternate-stream, other-profile,
+  relative, locked, missing, short and oversized inputs. Reparse-point
+  rejection was not exercised. No live sticker rendering was enabled.
+
 - For #25, reselecting a protected chat message reproduced a conflicting
   properties reply granting copy and save. Chat protection now vetoes
   both; message-level save restrictions veto local saving independently.
