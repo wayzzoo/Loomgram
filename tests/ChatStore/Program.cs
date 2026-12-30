@@ -748,6 +748,41 @@ static void CheckMemberCounts()
     Check(Status(-3) == "" && Status(7) == "");
     Apply("""{"@type":"updateBasicGroup","basic_group":{"id":7,"member_count":0}}""");
     Check(Status(-1) == "");
+
+    long Reopen()
+    {
+        store.SelectChat(-1);
+        store.SelectChat(-2);
+        return (long)sent.Last(x => (string)x["@type"] == "getSupergroupFullInfo")["@extra"];
+    }
+    void Full(long ticket, int count, double seconds) => store.Apply(new JsonObject
+    {
+        ["@type"] = "supergroupFullInfo", ["@extra"] = ticket,
+        ["member_count"] = count, ["slow_mode_delay_expires_in"] = seconds
+    });
+    bool Slow() => store.Snapshot().Chats.Single(c => c.Id == -2).Slow;
+    long older = Reopen();
+    Apply("""{"@type":"updateSupergroupFullInfo","supergroup_id":7,"supergroup_full_info":{"slow_mode_delay_expires_in":8}}""");
+    Full(older, 45, 0);
+    Check(Slow() && Status(-2) == "45 участников");
+    older = Reopen();
+    Apply("""{"@type":"updateSupergroup","supergroup":{"id":7,"member_count":52}}""");
+    Full(older, 46, 0);
+    Check(!Slow() && Status(-2) == "52 участника");
+    older = Reopen();
+    long newer = Reopen();
+    Full(newer, 61, 0);
+    Full(older, 60, 30);
+    Check(!Slow() && Status(-2) == "61 участник");
+    older = Reopen();
+    newer = Reopen();
+    Full(older, 70, 20);
+    Check(!Slow() && Status(-2) == "61 участник");
+    Full(newer, 71, 2);
+    Check(Slow() && Status(-2) == "71 участник");
+    timer.Advance(3);
+    store.Tick();
+    Check(store.Dirty && !Slow());
 }
 
 static void CheckLocalDates()

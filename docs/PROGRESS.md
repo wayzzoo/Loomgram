@@ -1,5 +1,10 @@
 # Progress — 2026-12-30
 
+- For #39, a delayed full group response cleared a newer slow-mode
+  restriction in the offline store test. Independent request tracking
+  now preserves count-only and delay-only updates across both reply
+  orders. The store suite and 16 chat tests passed, including expiry.
+
 - For #37, `tests/Voice` and Debug `--playback-check` passed with a
   locally generated silent Ogg Opus and MP4. The Windows host dropped
   a delayed callback after navigation, stopped on deletion, navigation

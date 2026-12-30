@@ -141,6 +141,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private DateTimeOffset slowRefresh = DateTimeOffset.MaxValue;
     private readonly Dictionary<long, long> groupRequests = new();
     private readonly Dictionary<long, long> pendingCounts = new();
+    private readonly Dictionary<long, long> pendingSlowMode = new();
     private readonly Dictionary<(bool Super, long Id), string> memberLabels = new();
     private readonly Dictionary<long, DateTimeOffset> slowUntil = new();
 
@@ -372,6 +373,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             long request = --serial;
             groupRequests.Add(request, row.Supergroup);
             pendingCounts[row.Supergroup] = request;
+            pendingSlowMode[row.Supergroup] = request;
             send(new JsonObject { ["@type"] = "getSupergroupFullInfo", ["supergroup_id"] = row.Supergroup, ["@extra"] = request });
         }
         send(new JsonObject
@@ -1091,8 +1093,16 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                 if (response) pendingCounts.Remove(group);
                 if (!response || kind == "supergroupFullInfo") UpdateCount(true, group, info);
             }
+            // TDLib can refresh either field independently while a full request is pending.
+            if (response)
+            {
+                if (pendingSlowMode.GetValueOrDefault(group) != request) return;
+                pendingSlowMode.Remove(group);
+                if (kind != "supergroupFullInfo") return;
+            }
             if (group != 0 && info?["slow_mode_delay_expires_in"] is JsonNode delay)
             {
+                if (!response) pendingSlowMode.Remove(group);
                 slowUntil[group] = timeSource.GetUtcNow().AddSeconds((double)delay);
                 Dirty = true;
             }

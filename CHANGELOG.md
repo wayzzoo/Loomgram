@@ -70,6 +70,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Keep the latest slow-mode restriction on attachments when group details
+  arrive out of order.
 - Clean up temporary hot reload pages when development windows close,
   including while the compiler is still running.
 - Reload the active development page when a compiler library manifest
