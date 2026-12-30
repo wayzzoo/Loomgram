@@ -194,10 +194,60 @@ index 93b4bd539e36dadc3e58540e0b05e41eb12eb127..86ce6198710f5e994d709f79aaf43558
              "geometry" => {
                  let usage = ".geometry takes one state binding: .geometry($size)";
 diff --git a/compiler/src/codegen/views.rs b/compiler/src/codegen/views.rs
-index 9667922b85accaffa11a9e92fe36163ef054e8f1..71b85955b434717918b9462faf05b0885e26f3da 100644
+index 9667922b85accaffa11a9e92fe36163ef054e8f1..ec4074237c94505a6aac3d3476d06e7a43b08af1 100644
 --- a/compiler/src/codegen/views.rs
 +++ b/compiler/src/codegen/views.rs
-@@ -529,6 +529,44 @@ impl Codegen<'_> {
+@@ -27,6 +27,49 @@ pub(super) enum LoopIdentity {
+     Value,
+ }
+ 
++fn same_dimension(a: &Ast, b: &Ast) -> bool {
++    match (a, b) {
++        (Ast::Literal(x), Ast::Literal(y)) => x == y,
++        (Ast::Ident(x, _), Ast::Ident(y, _)) => x == y,
++        (Ast::Field(x, k, _), Ast::Field(y, l, _)) => k == l && same_dimension(x, y),
++        _ => false,
++    }
++}
++
++fn opaque_path_mask(modifiers: &[Modifier]) -> Option<Modifier> {
++    let [frame, mask] = modifiers else { return None };
++    if frame.name != "frame" || mask.name != "mask" || !mask.args.is_empty() {
++        return None;
++    }
++    let [View::Call { name, args, children: None, trailing_action: None, modifiers, .. }] = mask.views.as_deref()?
++    else {
++        return None;
++    };
++    let [Arg { label: None, value: ArgValue::Expr(path @ Ast::Ident(..)) }] = args.as_slice() else { return None };
++    let [fill, size] = modifiers.as_slice() else { return None };
++    if name != "Path" || fill.name != "fill" || size.name != "frame" || fill.views.is_some() || size.views.is_some() {
++        return None;
++    }
++    let [Arg { label: None, value: ArgValue::Expr(Ast::Literal(Value::String(color))) }] = fill.args.as_slice() else {
++        return None;
++    };
++    if &**color != "white" || frame.args.len() != 2 || size.args.len() != 2 {
++        return None;
++    }
++    for ((a, b), key) in frame.args.iter().zip(&size.args).zip(["width", "height"]) {
++        let (ArgValue::Expr(x), ArgValue::Expr(y)) = (&a.value, &b.value) else { return None };
++        if a.label.as_deref() != Some(key) || b.label != a.label || !same_dimension(x, y) {
++            return None;
++        }
++    }
++    Some(Modifier {
++        name: "mask".into(),
++        args: vec![Arg { label: Some("path".into()), value: ArgValue::Expr(path.clone()) }],
++        loc: mask.loc,
++        views: None,
++    })
++}
++
+ pub(super) fn dedupe(props: Vec<Prop>) -> Vec<Prop> {
+     let mut seen = HashSet::new();
+     let mut out: Vec<Prop> =
+@@ -529,6 +572,44 @@ impl Codegen<'_> {
              return Err(error(format!("unknown view {name}"), Some(loc)));
          };
          let mut args = args.to_vec();
@@ -242,7 +292,7 @@ index 9667922b85accaffa11a9e92fe36163ef054e8f1..71b85955b434717918b9462faf05b088
          if kind == NodeKind::List {
              kind = axis_of(&mut args, NodeKind::List, NodeKind::Hlist, "List", loc)?;
          }
-@@ -573,6 +611,42 @@ impl Codegen<'_> {
+@@ -573,6 +654,42 @@ impl Codegen<'_> {
          let mut props: Vec<Prop> = Vec::new();
          let mut child_indices: Vec<i32> = Vec::new();
          let mut plain = args.clone();
@@ -285,7 +335,19 @@ index 9667922b85accaffa11a9e92fe36163ef054e8f1..71b85955b434717918b9462faf05b088
          if name == "Pager" {
              props.push(Prop::new(PropKey::Pager, PropValue::Constant(Value::Bool(true))));
              plain.clear();
-@@ -658,6 +732,21 @@ impl Codegen<'_> {
+@@ -648,6 +765,11 @@ impl Codegen<'_> {
+                 }
+             }
+         }
++        if kind == NodeKind::Zstack
++            && let Some(mask) = opaque_path_mask(&modifiers)
++        {
++            modifiers[1] = mask;
++        }
+         let split = modifiers.iter().position(|m| m.views.is_some()).unwrap_or(modifiers.len());
+         self.lint_frame_padding(&modifiers[..split]);
+         let titled = kind == NodeKind::Button && plain.iter().any(|a| a.label.is_none());
+@@ -658,6 +780,21 @@ impl Codegen<'_> {
              self.lint_titled_button_ink(&modifiers[..split], loc, scope);
          }
          for m in &modifiers[..split] {
@@ -307,7 +369,7 @@ index 9667922b85accaffa11a9e92fe36163ef054e8f1..71b85955b434717918b9462faf05b088
              self.modifier(m, &mut props, scope)?;
          }
          self.lint_text_transition(&modifiers[..split], kind, name, titled, scope);
-@@ -908,6 +997,9 @@ impl Codegen<'_> {
+@@ -908,6 +1045,9 @@ impl Codegen<'_> {
  
      fn masked(&mut self, index: i32, modifiers: &[Modifier], scope: &Scope) -> Result<i32> {
          let Some(first) = modifiers.first() else { return Ok(index) };
@@ -513,7 +575,7 @@ index 9490f483696a7af888042bbf177a67f17c7c47f4..d4f68cbac40754a1ea93d52538c598dd
  fn a_page_says_what_it_needs() {
      let page = r#"import ui
 diff --git a/compiler/tests/host.rs b/compiler/tests/host.rs
-index f85382a61ed67c62bbccef2d3979ddfabffc8236..b83ecdc9aa1779c59408f85f178f5d9c4c2ce178 100644
+index f85382a61ed67c62bbccef2d3979ddfabffc8236..9646b5236ee9b17881e614bec245114c70487292 100644
 --- a/compiler/tests/host.rs
 +++ b/compiler/tests/host.rs
 @@ -7,13 +7,15 @@ use std::sync::Arc;
@@ -575,7 +637,7 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..b83ecdc9aa1779c59408f85f178f5d9c
      }
  }
  
-@@ -134,6 +161,218 @@ fn the_app_s_own_modifiers_reach_the_look() {
+@@ -134,6 +161,264 @@ fn the_app_s_own_modifiers_reach_the_look() {
      assert_eq!(apps, [vec![list(&["sheen", "windowBgOver"]), list(&["sheen"])]]);
  }
  
@@ -599,6 +661,52 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..b83ecdc9aa1779c59408f85f178f5d9c
 +    let app = drawing.look(&drawing.entries()[0]).app.as_deref().unwrap();
 +    let list = |names: &[&str]| Value::List(Rc::new(names.iter().map(|n| Value::string(n)).collect()));
 +    assert_eq!(app, &[list(&["sheen"]), list(&["playback", "test"]), list(&["sheen", "accent"])]);
++}
++
++#[test]
++fn matching_opaque_path_content_uses_the_dynamic_path_mask() {
++    let source = r#"state bar = ["h": 12]
++on next() { bar = ["h": 24] }
++ZStack {
++    let edge = "M0 0 L3 0 L3 " + str(bar.h) + " Z"
++    ZStack { Rect().background("red") }.frame(width: 3, height: bar.h).mask {
++        Path(edge).fill("white").frame(width: 3, height: bar.h)
++    }
++}"#;
++    let direct = source.replace(
++        ".mask {\n        Path(edge).fill(\"white\").frame(width: 3, height: bar.h)\n    }",
++        ".mask(path: edge)",
++    );
++    assert_ne!(source, direct);
++    let masks = |text: &str| {
++        let (mut page, _) = view(text);
++        page.set_theme(loom_page::look::Theme::default());
++        page.resize(100., 100., 1.);
++        [0., 1.].map(|time| {
++            page.update(time);
++            let drawing = page.drawing().unwrap();
++            let mut found =
++                drawing.entries().iter().filter_map(|entry| drawing.look(entry).style.as_ref()?.mask.clone());
++            let mask = found.next().unwrap();
++            assert!(found.next().is_none());
++            page.send("next", &[]);
++            mask
++        })
++    };
++    let actual = masks(source);
++    assert_ne!(actual[0], actual[1]);
++    assert_eq!(actual, masks(&direct));
++    for replacement in [
++        r#"Path(edge).fill("white").opacity(0.5).frame(width: 3, height: bar.h)"#,
++        r#"Path(edge).fill("clear").frame(width: 3, height: bar.h)"#,
++        r#"Path(edge).fill("white").frame(width: 2, height: bar.h)"#,
++        r#"Path(edge).fill("white").frame(width: 3, height: 12)"#,
++        r#"Path(edge).fill("white").frame(width: 3, height: bar.h).offset(x: 1)"#,
++        r#"Rect().background("white")"#,
++    ] {
++        let unsupported = source.replace(r#"Path(edge).fill("white").frame(width: 3, height: bar.h)"#, replacement);
++        assert!(with_look(&unsupported).err().unwrap().contains("content masks aren't supported yet"), "{replacement}");
++    }
 +}
 +
 +#[test]
@@ -794,7 +902,7 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..b83ecdc9aa1779c59408f85f178f5d9c
  #[test]
  fn the_view_calls_the_app() {
      let (mut view, asked) = view("state n = 1\non bump() { n += 1 }\nVStack {\n    Text(\"\\(api.lookup(n))\")\n}");
-@@ -207,6 +446,119 @@ fn formats_reach_the_app_checked() {
+@@ -207,6 +492,119 @@ fn formats_reach_the_app_checked() {
      assert_eq!(shown[19..], ["", ""]);
  }
  
@@ -914,7 +1022,7 @@ index f85382a61ed67c62bbccef2d3979ddfabffc8236..b83ecdc9aa1779c59408f85f178f5d9c
  #[test]
  fn text_reads_digits_in_every_script() {
      let (view, _) = view(
-@@ -232,6 +584,157 @@ fn the_old_formatters_name_their_replacements() {
+@@ -232,6 +630,157 @@ fn the_old_formatters_name_their_replacements() {
      assert!(refused("Text(format.dateTime(0))").contains("\"relative\""));
  }
  

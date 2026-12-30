@@ -1,5 +1,13 @@
 # Progress — 2026-12-30
 
+- For #34, the patched compiler now accepts the unmodified `QuoteBar`.
+  The original `StickerFrame` reaches the shimmer image mask at
+  `families/chat.loom:904` (`frame.loom:87:18`). The upstream compiler
+  still rejects the path control and `QuoteBar`. A runtime test compared
+  dynamic path masks at heights 12 and 24. The compiler corpus and all
+  25 host tests passed, including six rejected variants. No native sticker rendering
+  or macOS visual comparison was performed. See the [probe](../COMPATIBILITY.md#stickerframe-compiler-check).
+
 - For #2, the native Debug `--composer-check` found the writable WinUI
   TextBox at all twelve sample points before and after history scrolling
   with and without sender photos. Pointer and keyboard focus requests,

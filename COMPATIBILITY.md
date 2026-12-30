@@ -18,7 +18,7 @@ Loomgram uses that engine plus `renderer/loom.patch`. See the
 | Text fields and Media | Supported | Supported | Untested | Host controls required |
 | pixelCenter | Supported | Missing | Compiled | [Zero arguments or one mode](#compiler-comparison) |
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
-| `StickerFrame` masks | Supported | Missing | Blocked | The patched compiler accepts path masks but stops at a nested content mask in `QuoteBar`. [Reproduction](#stickerframe-compiler-check) |
+| `StickerFrame` masks | Supported | Missing | Blocked | The original `QuoteBar` compiles. The shimmer in `StickerDrawnStickerBox` requires an image mask. [Reproduction](#stickerframe-compiler-check) |
 | Message menu | Supported | Partial | Blocked | [Original menu probe](#message-menu-compiler-check): module resolution, `shortTime` and host integration |
 | `VoiceMessage` | Supported | Partial | Blocked | `families/chat.loom:2381` requires `.flightTarget`. [Offline Windows audio check](docs/DEVELOPMENT.md) |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
@@ -104,6 +104,7 @@ node tools/renderer.mjs check
 cargo build --locked --manifest-path artifacts/loom-renderer/Cargo.toml -p loom-compile -j 1
 cargo build --locked --manifest-path external/loom-rs/Cargo.toml --target-dir artifacts/sticker-frame/upstream --config profile.dev.debug=0 -p loom-compile -j 1
 node tools/check-sticker-frame.mjs
+cargo test --locked --manifest-path artifacts/loom-renderer/Cargo.toml -j 1 -p loom-compiler --test host matching_opaque_path_content
 ```
 
 The script checks both source hashes, prints the source map for `StickerFrame`
@@ -112,9 +113,15 @@ under `artifacts/sticker-frame`. Exit zero means the following results match:
 
 * Upstream rejects the path control at `control.loom:1:42` and `SelectionMarks`
   (`families/chat.loom:860`) at `frame.loom:58:66`: `` `mask` isn't supported yet ``.
-* The patched compiler accepts the control. It stops in
-  `StickerFrame` → `StickerDrawnStickerBox` → `QuoteBar` (`prelude.loom:999`)
-  at `frame.loom:201:50`: `content masks aren't supported yet; use .mask(path:)`.
+* Upstream also rejects the original `QuoteBar` at `quote.loom:16:50`
+  (`prelude.loom:999`). The patched compiler accepts both the control
+  and `QuoteBar`. For a `ZStack` with a width/height frame followed by
+  a mask containing just `Path(edge).fill("white")` with the same frame,
+  it emits the existing path mask. The host test compares the drawing
+  mask at two heights and checks six unsupported variants.
+* The patched compiler stops in `StickerDrawnStickerBox` at
+  `frame.loom:87:18` (`families/chat.loom:904`): `.mask(image: g.n)`
+  requires image alpha for the shimmer gradient.
 
-The frame also uses image masks and glass. Neither runtime nor presentation
-was reached. The original frame remains unavailable.
+General content masks and glass remain unresolved. The complete original
+frame has not reached runtime or native visual comparison.

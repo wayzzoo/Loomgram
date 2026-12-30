@@ -35,20 +35,21 @@ for (const name of reached) {
 }
 page += 'StickerFrame(b: nil, x: nil, ins: false)\n'
 const control = 'Image("test").frame(width: 8, height: 8).mask(path: "M0 0 L8 0 L8 8 Z")\n'
-for (const [name,text] of [['control',control], ['frame',page]]) {
+const quote = components.get('QuoteBar').text + '\nQuoteBar(bar: nil)\n'
+for (const [name,text] of [['control',control], ['quote',quote], ['frame',page]]) {
   writeFileSync(`${out}/${name}.loom`, text)
 }
 for (const [label,compiler] of [
   ['patched','artifacts/loom-renderer/target/debug/loom-compile.exe'],
   ['upstream',`${out}/upstream/debug/loom-compile.exe`]
 ]) {
-  for (const name of ['control','frame']) {
+  for (const name of ['control','quote','frame']) {
     const result = spawnSync(resolve(compiler), ['-o',`${out}/${label}-${name}.loomp`,`${out}/${name}.loom`], {encoding:'utf8'})
     if (result.error) throw result.error
     console.log(`${label} ${name}: exit ${result.status}`, result.stderr.trim())
     const expected = label === 'upstream'
-      ? `${name}.loom:${name === 'control' ? '1:42' : '58:66'}: error: \`mask\` isn't supported yet`
-      : name === 'frame' ? "frame.loom:201:50: error: content masks aren't supported yet; use .mask(path:)" : null
+      ? `${name}.loom:${({control:'1:42',quote:'16:50',frame:'58:66'})[name]}: error: \`mask\` isn't supported yet`
+      : name === 'frame' ? 'frame.loom:87:18: error: .mask takes path: and an optional fillRule:' : null
     if (expected ? result.status !== 1 || !result.stderr.includes(expected) : result.status !== 0) {
       process.exitCode = 1
     }
