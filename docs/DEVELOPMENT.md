@@ -135,6 +135,15 @@ TDLib stores ordinary voice notes under `files/voice` (`FileType.cpp:169–171`
 at the [TDLib pin](UPSTREAM.md)). Video and round video retain their own
 directory checks. The original `VoiceMessage` control is still unavailable.
 
+Run `Loomgram.exe --avatar-preview` in Debug at a width that shows both
+panes. The synthetic group has 60 messages. At three seconds the fixture
+opens the attachment menu. At six seconds it releases a pending magenta
+avatar for the sender and an online chat. At nine seconds it replaces
+both with cyan. At twelve seconds the menu closes. Scroll the history
+and check that the replacement persists and the online dot stays visible.
+`--avatar-check` runs a shorter offscreen sequence and exits after checking
+the menu bounds and avatar cache. This does not verify pixel order.
+
 Run `Loomgram.exe --image-cache-check` in an unpackaged Debug output
 directory. It uses a temporary synthetic profile, requests a corrupt
 thumbnail repeatedly, replaces it with a small PNG and delivers a TDLib

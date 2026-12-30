@@ -1,5 +1,14 @@
 # Progress — 2026-12-30
 
+- For #1, `--avatar-preview` uses 60 synthetic rows, delayed and replaced
+  PNGs, an online contact and the attachment menu. The first Debug build,
+  Settings and attachment checks passed. Two `PrintWindow` attempts at
+  96 DPI returned a black client area. A subsequent Settings run timed
+  out. With a dispatcher queue timer, the rebuilt `--avatar-check` exited
+  zero: the menu stayed open during both loads, both IDs reached the cache
+  and dismissal succeeded. Menu layering, the online dot, scrolling and
+  144 DPI remain unverified.
+
 - For #42, compared [Windows update options](WINDOWS_UPDATES.md) against
   the unpackaged x64 project and DPAPI profile paths. Velopack's default
   install root would overlap both profiles with a `Loomgram` package ID.
