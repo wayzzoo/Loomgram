@@ -1,5 +1,10 @@
 # Progress — 2026-12-30
 
+- For #20, `--image-cache-check` inspected the serialized Loom ready IDs.
+  Touching ID 1 before loading ID 97 evicted ID 2. Two pending requests
+  shared one download and a post-disposal reply published no new IDs.
+  The separate 16-still budget, Settings and attachment checks passed.
+
 - For #9, the native Debug `--image-cache-check` counted one decode for
   the initial corrupt still, 100 repeated requests and an unchanged file
   completion. A replacement PNG decoded on the next completion. The test

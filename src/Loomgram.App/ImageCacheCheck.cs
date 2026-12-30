@@ -1,9 +1,11 @@
 #if DEBUG
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Loom;
 using Loomgram.Telegram;
 using SkiaSharp;
 
@@ -30,7 +32,13 @@ internal sealed partial class ChatPhotos
                 string path = Path.Combine(folder.FullName, "fixture.png");
                 File.WriteAllBytes(path, new byte[32]);
                 int requests = 0;
-                using var cache = new ChatPhotos((_, done) => { requests++; done(path); }, profile);
+                Action<string> delayed = null;
+                using var cache = new ChatPhotos((id, done) =>
+                {
+                    requests++;
+                    if (id == 999) delayed = done;
+                    else done(path);
+                }, profile);
                 var store = new ChatStore(_ => { }) { FileCompleted = cache.FileCompleted };
                 bool Still(int id) => cache.TryImage(Encoding.UTF8.GetBytes($"still:{id}"), out _);
                 Check(!Still(1));
@@ -56,15 +64,53 @@ internal sealed partial class ChatPhotos
                 Check(Still(1) && !Still(17));
                 await Until(() => cache.loading.Count == 0);
                 Check(cache.previews.Count == 16 && Still(1) && !cache.previews.ContainsKey(2));
+                var ready = new HashSet<long>();
+                int notifications = 0;
+                cache.AvatarsChanged = ids =>
+                {
+                    notifications++;
+                    ReadReadyIds(ids, ready);
+                };
+                bool Avatar(int id) => cache.TryImage(Encoding.UTF8.GetBytes($"avatar:{id}"), out _);
+                for (int id = 1; id <= 96; id++)
+                {
+                    Check(!Avatar(id));
+                    await Until(() => ready.Contains(id));
+                }
+                Check(ready.Count == 96 && Avatar(1) && !Avatar(97));
+                await Until(() => ready.Contains(97));
+                Check(ready.Count == 96 && ready.Contains(1) && !ready.Contains(2));
+                Check(cache.avatars.Count == 96 && !cache.avatars.ContainsKey(2));
+                Check(cache.previews.Count == 16 && Still(1) && Still(17));
                 File.WriteAllBytes(path, new byte[32]);
                 for (int id = 18; id < 18 + FailureLimit + 1; id++) Check(!Still(id));
                 await Until(() => cache.loading.Count == 0);
                 Check(cache.failedStills.Count == FailureLimit && cache.previews.Count == 16);
+                int before = requests;
+                Check(!Avatar(999) && !Avatar(999) && requests == before + 1 && delayed != null);
+                File.WriteAllBytes(path, data.ToArray());
+                cache.Dispose();
+                delayed(path);
+                // LoadAvatar queues its completion synchronously when the cache is closed.
+                var drained = new TaskCompletionSource();
+                Check(window.DispatcherQueue.TryEnqueue(() => drained.SetResult()));
+                await drained.Task;
+                Check(notifications == 97 && cache.avatars.Count == 0 && !Avatar(999));
             }
             finally { Directory.Delete(root, true); }
             window.Close();
         });
         return window;
+    }
+
+    private static unsafe void ReadReadyIds(LoomArgument ids, HashSet<long> ready)
+    {
+        using var arena = new LoomArena();
+        var value = ids.Write(arena);
+        Check(value.Kind == LoomValueKind.Items && value.Items.Size <= 96);
+        ready.Clear();
+        for (nuint i = 0; i < value.Items.Size; i++)
+            Check(ready.Add(value.Items.Data[i].ToInt64()));
     }
 
     private static void Check(bool success)
