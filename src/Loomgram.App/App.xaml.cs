@@ -18,6 +18,11 @@ public partial class App : Application
             window = MessageMenuCheck.Run();
             return;
         }
+        if (System.Environment.GetCommandLineArgs() is [_, "--message-presentation-check"])
+        {
+            window = MessageMenuCheck.Run(presentation: true);
+            return;
+        }
         if (System.Environment.GetCommandLineArgs() is [_, "--playback-check"])
         {
             window = ChatPhotos.CheckPlayback();

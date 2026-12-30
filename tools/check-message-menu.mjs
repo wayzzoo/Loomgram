@@ -29,10 +29,32 @@ function compile(name, text, flags = []) {
 const menu = source(`${chat}/chat.message.menu.loom`, 'd0d65a8455250caae953d19572b11bef99bd9d1d2beb70b3d9ea201ced9db026')
 const tests = source(`${chat}/chat.message.menu.test.loom`, 'f6e46fce196cfad9327b359ee80823f2c5509610be7156655cadc5461981a60f')
 const presentation = source(`${chat}/chat.message.menu.presentation.loom`, '7580ba19feb175b643185d4ae1054bee028ef08591d813aceb0616eb48cd4f58')
+const formatTests = source(`${chat}/chat.message.menu.presentation.test.loom`,
+  '462119e3566251d9be55df09a3d480c9636722f7d97a512bfe7c3cfc60f2a09e')
 const dates = source('LoomTelegram/Sources/LoomTelegram/Resources/modules/dates.loom',
   '46ec3948bc8547a432ec445efe01b7109be433f71d196a38b6b32f5a2f92e7b2')
 
 assert.equal(compile('presentation', presentation).status, 0)
+const inputs = []
+const assertions = []
+for (const [,input,body] of formatTests.matchAll(/^    handle\("format", args: \[([\s\S]*?)\]\)\n([\s\S]*?)(?=^    handle|^})/gm)) {
+  const index = inputs.length
+  inputs.push(input)
+  const checks = [...body.matchAll(/^    expect\((.*)\)$/gm)]
+  assert.ok(checks.length)
+  for (const [,expr] of checks) {
+    assertions.push(`    if sample == ${index} { emit("result", ${assertions.length}, ${expr.replaceAll('state("output")', 'output')}) }`)
+  }
+}
+assert.equal(inputs.length, 40)
+assert.equal(inputs.length, formatTests.match(/^    handle\(/gm).length)
+assert.equal(assertions.length, 83)
+assert.equal(assertions.length, formatTests.match(/^    expect\(/gm).length)
+const formatted = 'import menuDates\n' + presentation
+  .replace(/\bl10n\((?="Chat\.Confirm\.PinFor"|gif \? "Chat\.Context\.FavoriteGifs\.Limit\.Info"|f\.user \? "Chat\.Context\.BlockUser\.Info")/g, 'menuDates.title(')
+  .replace('on format(input) {', `on format(sample) {\n    let input = [${inputs.join(',\n')}][sample]`)
+  .replace('\n}\n\nSpacer()', `\n${assertions.join('\n')}\n}\n\nSpacer()`)
+assert.equal(compile('formatted', formatted, ['--library', 'tests/MessageMenu/menuDates.json']).status, 0)
 const original = compile('original', menu)
 assert.equal(original.status, 1)
 assert.ok(original.stderr.includes('1:8: error: telegram:dates: expected a relative .loom module path or a built-in loom: module'))

@@ -22,16 +22,18 @@ public abstract unsafe partial class LoomView
     }
 }
 
-internal sealed class MessageMenuCheck : LoomView
+internal sealed class MessageMenuCheck(bool presentation) : LoomView
 {
     private const int Cases = 29;
-    protected override LoomPage Page { get; } = LoomPage.Load("message-menu-check.loomp");
+    protected override LoomPage Page { get; } = LoomPage.Load(
+        presentation ? "message-presentation-check.loomp" : "message-menu-check.loomp");
+    private int firstFailure;
     private int passed;
     private int received;
     private bool dates;
     private bool titles;
 
-    internal static Window Run()
+    internal static Window Run(bool presentation = false)
     {
         var presenter = new LoomPresenter();
         var window = new Window { Content = presenter.Element, Title = "Loomgram" };
@@ -42,6 +44,31 @@ internal sealed class MessageMenuCheck : LoomView
         Culture = CultureInfo.GetCultureInfo("ru-RU");
         Localize = (key, count) => key switch
         {
+            "Peer.SavedMessages" => "Saved Messages",
+            "Message.Context.RemoveGif" => "Remove GIF",
+            "Context.ViewStickerSet" => "View Sticker Set",
+            "Chat.Context.SaveRingtone.Add" => "Save for Notifications",
+            "Chat.Context.SaveRingtone.AddSuccess" => "Tone saved to your sound library",
+            "Chat.Context.SaveRingtone.RemoveSuccess" => "Tone successfully removed",
+            "Chat.Context.CopyMedia" => "Copy Media",
+            "Chat.Context.SaveMedia" => "Save As...",
+            "Chat.Context.FavoriteGifs.Limit.Title" => "The Limit of Saved GIFs Reached",
+            "Chat.Context.Sticker.AddedToFavorites" => "Sticker Added to Favorites",
+            "Chat.Context.Sticker.RemovedFromFavorites" => "Sticker Removed from Favorites",
+            "Gallery.Context.Original" => "Original",
+            "Gallery.Context.SaveVideo" => "Save Video",
+            "Chat.Context.BlockUser.Header" => "Block User",
+            "Chat.Context.BlockGroup.Header" => "Block Group",
+            "Chat.Context.BlockUser.Third" or "Chat.Context.BlockGroup.Third" => "Report Spam",
+            "Chat.Context.BlockUser.OK" or "Chat.Context.BlockGroup.OK" => "Block",
+            "Chat.Context.BlockUser.Cancel" or "Chat.Context.BlockGroup.Cancel" => "Cancel",
+            "Chat.Quiz.Stop.Confirm.Header" => "Stop Quiz?",
+            "Chat.Poll.Stop.Confirm.Header" => "Stop Poll?",
+            "Chat.Quiz.Stop.Confirm.Text" => "If you stop this quiz now, nobody will be able to answer in it anymore. This action cannot be undone.",
+            "Chat.Poll.Stop.Confirm.Text" => "If you stop this poll now, nobody will be able to vote in it anymore. This action cannot be undone.",
+            "Alert.Confirm.Stop" => "Stop",
+            "Gallery.Context.Alert.Downloaded" => "Downloaded. [Show in Finder](finder)",
+            "Gallery.Context.Alert.Downloading" => "Downloading. [Show in Downloads](manager)",
             "Chat.Context.Translate" => "Translate",
             "Chat.Context.CopyText" => "Copy Text",
             "MessageContext.CopyMessageLink1" => "Copy Message Link",
@@ -77,17 +104,14 @@ internal sealed class MessageMenuCheck : LoomView
             "Housekeeping.Actions.Reschedule" => "Reschedule",
             _ => key
         };
-        var view = new MessageMenuCheck { Libraries = new LoomLibraries() };
+        var view = new MessageMenuCheck(presentation) { Libraries = new LoomLibraries() };
         view.Libraries.Implement("menuDates.shortTime", args => ShortTime(args));
         view.Libraries.Implement("menuDates.formatDate", FormatDate);
         view.Libraries.Implement("menuDates.title", Title);
         presenter.Open(view);
         window.DispatcherQueue.TryEnqueue(() =>
         {
-            view.Replay();
-            view.DrainMenuChecks();
-            Environment.ExitCode = (((1 << Cases) - 1) ^ view.passed) | (view.dates && view.titles ? 0 : 1 << Cases) |
-                (view.received == Cases ? 0 : 1 << (Cases + 1));
+            Environment.ExitCode = presentation ? view.CheckPresentation() : view.CheckMenu();
             window.Close();
         });
         return window;
@@ -106,6 +130,9 @@ internal sealed class MessageMenuCheck : LoomView
         }
         return key switch
         {
+            "Chat.Confirm.PinFor" => $"Pin for {first}",
+            "Chat.Context.FavoriteGifs.Limit.Info" => $"{first} GIFs",
+            "Chat.Context.BlockUser.Info" or "Chat.Context.BlockGroup.Info" => $"Do you want to block messages from {first}?",
             "Time.TodayAt" => $"today at {first}",
             "ChatMessageMenu.SentAt" => $"Sent {first}",
             "ChatMenu.AddedBy" => $"Added by {first}\non {args[2].ToText()}",
@@ -144,11 +171,34 @@ internal sealed class MessageMenuCheck : LoomView
         catch (ArgumentOutOfRangeException) { return LoomArgument.None; }
     }
 
-    private unsafe void Replay() => Send("fixture"u8, null, 0);
+    private unsafe int CheckMenu()
+    {
+        Send("fixture"u8, null, 0);
+        DrainMenuChecks();
+        return (((1 << Cases) - 1) ^ passed) | (dates && titles ? 0 : 1 << Cases) |
+            (received == Cases ? 0 : 1 << (Cases + 1));
+    }
+
+    private unsafe int CheckPresentation()
+    {
+        for (long i = 0; i < 40; i++)
+        {
+            var sample = LoomValue.From(i);
+            Send("format"u8, &sample, 1);
+            DrainMenuChecks();
+        }
+        return received == 83 ? firstFailure : 84;
+    }
 
     protected override unsafe void OnEvent(in LoomEvent e)
     {
         if (e.Kind != LoomEventKind.Named || e.ArgumentCount != 2) return;
+        if (e.Name.Is("result"u8))
+        {
+            if (firstFailure == 0 && (e.Arguments[0].ToInt64() != received || !e.Arguments[1].ToBoolean()))
+                firstFailure = received + 1;
+            received++;
+        }
         if (e.Name.Is("check"u8) && e.Arguments[0].ToInt64() is >= 0 and < Cases)
         {
             received++;

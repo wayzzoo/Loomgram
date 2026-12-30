@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #26, `--message-presentation-check` passed 83 assertions across
+  40 inputs from the pinned macOS presentation tests. They cover forward
+  destinations, pin options, media actions, HLS ordering, ringtone
+  limits and confirmations. The shared Debug x64 host built without
+  warnings and `--message-menu-check` also exited 0. Both probes use
+  synthetic data and test strings. Native menus remain unavailable.
+
 - For #37, a delayed history page reproduced a hidden voice note becoming
   playable again. Pending edits, content replacements and media suppression
   now merge with reactions before the store builds playback metadata.

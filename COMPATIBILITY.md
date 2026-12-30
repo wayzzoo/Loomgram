@@ -19,7 +19,7 @@ Loomgram uses that engine plus `renderer/loom.patch`. See the
 | pixelCenter | Supported | Missing | Compiled | [Zero arguments or one mode](#compiler-comparison) |
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
 | `StickerFrame` masks | Supported | Missing | Blocked | The original `QuoteBar` compiles. The shimmer in `StickerDrawnStickerBox` requires an image mask. [Reproduction](#stickerframe-compiler-check) |
-| Message menu | Supported | Partial | Blocked | [Windows logic probe](#message-menu-compiler-check): 29 inputs passed with test bindings. Native menu presentation is unavailable. |
+| Message menu | Supported | Partial | Blocked | [Windows logic probes](#message-menu-compiler-check): 29 action inputs and 40 presentation inputs passed with test bindings. Native menu presentation is unavailable. |
 | `VoiceMessage` | Supported | Partial | Blocked | `families/chat.loom:2381` requires `.flightTarget`. [Offline Windows audio check](docs/DEVELOPMENT.md) |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
 | User and untrusted levels | Supported | Missing | Missing | No third-party documents |
@@ -74,10 +74,11 @@ place the following unmodified sources at their repository paths:
 * `ChatUI/Sources/ChatUI/Loom/chat.message.menu.loom`
 * `ChatUI/Sources/ChatUI/Loom/chat.message.menu.test.loom`
 * `ChatUI/Sources/ChatUI/Loom/chat.message.menu.presentation.loom`
+* `ChatUI/Sources/ChatUI/Loom/chat.message.menu.presentation.test.loom`
 * `LoomTelegram/Sources/LoomTelegram/Resources/modules/dates.loom`
 
 Run `node tools/check-message-menu.mjs` at the repository root. It verifies
-the four hashes and writes only to `artifacts/message-menu`. Expected results:
+the five hashes and writes only to `artifacts/message-menu`. Expected results:
 
 1. The separate presentation logic (`on format`) compiles.
 2. The original menu fails at `original.loom:1:8` with
@@ -103,6 +104,16 @@ test bindings support integer hours/minutes and Unix seconds with the
 `dateTimeSeconds` style. They do not establish macOS locale parity.
 The exit code is a bit mask: bits 0–28 identify mismatched inputs,
 bit 29 flags the date check and bit 30 flags an unexpected event count.
+
+For the separate presentation logic, copy `artifacts/message-menu/formatted.loomp`
+beside the same executable as `message-presentation-check.loomp` and run
+`Loomgram.exe --message-presentation-check`. The fixture selects each
+original input by index, runs the `format` handler body and emits the
+83 original assertions in order. Three localization calls with string
+arguments use the test library. The dictionary covers selected English
+strings and returns keys for missing entries. Exit codes 1–83 identify
+the first failed assertion; 84 means the event count differed. This check
+does not forward, pin, download or change any actual messages.
 
 The first example expects Reply, Translate, Copy Text, Pin, Forward, Select and
 Delete in order, with separators. Windows still needs the original menu
