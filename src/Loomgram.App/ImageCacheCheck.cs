@@ -113,9 +113,9 @@ internal sealed partial class ChatPhotos
             Check(ready.Add(value.Items.Data[i].ToInt64()));
     }
 
-    private static void Check(bool success)
+    private static void Check(bool success, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
-        if (!success) throw new InvalidOperationException("Image cache invariant failed.");
+        if (!success) throw new InvalidOperationException($"Media check failed in {caller}.");
     }
 
     private static async Task Until(Func<bool> ready)

@@ -1,5 +1,14 @@
 # Progress — 2026-12-30
 
+- For #37, `tests/Voice` and Debug `--playback-check` passed with a
+  locally generated silent Ogg Opus and MP4. The Windows host dropped
+  a delayed callback after navigation, stopped on deletion, navigation
+  and disposal, switched players in both directions and paused/resumed
+  video. The first build reported five previously seen PRI249 resource
+  qualifier warnings. The incremental rebuild and both `--playback-check`
+  and `--image-cache-check` passed without warnings after updating shared
+  diagnostics. No video pixels or live voice controls were tested.
+
 - For #34, the patched compiler now accepts the unmodified `QuoteBar`.
   The original `StickerFrame` reaches the shimmer image mask at
   `families/chat.loom:904` (`frame.loom:87:18`). The upstream compiler

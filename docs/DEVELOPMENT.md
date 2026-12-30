@@ -135,6 +135,14 @@ TDLib stores ordinary voice notes under `files/voice` (`FileType.cpp:169–171`
 at the [TDLib pin](UPSTREAM.md)). Video and round video retain their own
 directory checks. The original `VoiceMessage` control is still unavailable.
 
+Run `Loomgram.exe --playback-check` from the Debug output to exercise the
+Windows playback host. It generates silent Opus and a three-second solid
+color MP4 in a disposable profile. Windows must support MP4 encoding.
+The check simulates a late download, message deletion, chat changes,
+switching between audio and video, video pause/resume and disposal.
+It checks player states without inspecting video pixels or opening a
+Telegram session.
+
 Run `Loomgram.exe --avatar-preview` in Debug at a width that shows both
 panes. The synthetic group has 60 messages. At three seconds the fixture
 opens the attachment menu. At six seconds it releases a pending magenta
