@@ -1,18 +1,22 @@
 # Loom compatibility
 
+`loom-rs` means the unmodified [pinned engine](docs/UPSTREAM.md).
+Loomgram uses that engine plus `renderer/loom.patch`. See the
+[compiler comparison](#compiler-comparison) for isolated results.
+
 | Feature | Swift Loom | loom-rs | Loomgram | Notes |
 |---|---|---|---|---|
 | `auth.loom` host | AuthUI | Partial | Compiled | Ready QR and password branches only. No `CodeField`, phone login, passkeys, recovery, matrix loading effect or post-login chat view. Uses a secure presenter field, separate from the Mac `secretField` service. |
 | `auth.loading.loom` | Supported | Partial | Compiled | Included only the standard `BusyIndicator` branch from the prelude. Native appearance unverified. |
-| `auth.root`, `auth.phone`, `auth.code`, `auth.password` | Supported | Partial | Unavailable | `pixelCenter` fails at lines 254, 95, 95 and 61 respectively. Temporary probes also need `TextButton`, `AuthHeader`, `Label`, page hosting, localization, animation media and the Mac auth services. |
-| `auth.qr` | Supported | Partial | Unavailable | After removing `pixelCenter` in temporary page and skin copies, `QrLoginCard.loom:13` requires `InfiniteProgress`. The `authQr:` image provider, `auth:qr-matrix` and `auth:qr-airplane` media are missing. |
+| `auth.root`, `auth.phone`, `auth.code`, `auth.password` | Supported | Partial | Unavailable | [Pixel centering](#compiler-comparison) compiles with the patch. Full original pages still need verification of page hosting, localization, animation media and auth services. |
+| `auth.qr` | Supported | Partial | Partial | The app has a QR login flow. [Pixel centering](#compiler-comparison) alone does not establish support for the complete original page and its animated media. |
 | State and button actions | Supported | Supported | Supported | Headless taps and reset |
 | Attachment menu with native Media | Supported | Partial | Adapted | On the pinned Windows presenter, `Overlay::Trail` can set `TransformMatrix` before `Overlay::Over` calls `GetElementVisual` on the same scroll lane. WinUI rejects this with `0x80070005`. Animate the ordinary Menu directly; clip and offset the same rows for overflow without a native scroll lane. Debug regression: `Loomgram.exe --attachment-check`. |
 | Escape | Supported | Supported | Supported | Runtime key event only |
 | Lazy list | Supported | Supported | Partial | 1,000 rows, simulated scroll |
 | Cyrillic and text transition | Supported | Supported | Untested | Compiles; pixels and motion pending |
 | Text fields and Media | Supported | Supported | Untested | Host controls required |
-| pixelCenter | Supported | Missing | Pending upstream | Used by settings.about and prelude |
+| pixelCenter | Supported | Missing | Compiled | [Zero arguments or one mode](#compiler-comparison) |
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
 | `StickerFrame` masks | Supported | Missing | Blocked | The patched compiler accepts path masks but stops at a nested content mask in `QuoteBar`. [Reproduction](#stickerframe-compiler-check) |
 | Message menu | Supported | Partial | Blocked | [Original menu probe](#message-menu-compiler-check): module resolution, `shortTime` and host integration |
@@ -22,18 +26,38 @@
 | `chat.history.list.loom` | Supported | Missing | Native fallback pending | Compiler rejects `.rowHeight(row.h)` on the loop at line 13 |
 | `chat.header.back.loom` | Supported | Untested | Partial | Resolves local imports; requires `HeaderGlyph` from the host prelude |
 | `chat.history.date-pill.layout.loom` | Supported | Partial | Partial | Imported unchanged. The viewer rendered the date pill. |
-| Chat input | Supported | Partial | Partial | [Source and adaptations](ui/screens/telegram/NOTICE.md). `imageSize` and `timeOffset` rejected by compiler. |
+| Chat input | Supported | Partial | Partial | [Source and adaptations](ui/screens/telegram/NOTICE.md). [Image size lookup](#compiler-comparison) compiles with the patch. `timeOffset` was not retested. |
 | `chatlist.folders.loom` | Supported | Partial | Partial | Line 6 rejects `telegram:entities`. Text-only adapter uses fixture widths and a local binding; no entity measurement, reorder or menus. |
-| `main.tabbar.loom` | Supported | Partial | Partial | `formatCompactNumber`, `.counter()` and the native Swift tab group are unavailable. Bound local selection and rendered the four TGS resting frames. |
+| `main.tabbar.loom` | Supported | Partial | Partial | [Plain counters compile; compact number formatting fails](#compiler-comparison). Bound local selection and rendered the four TGS resting frames. |
 | `main.tabs.loom` | Supported | Partial | Partial | `HostedPane` requires embedded pages. The sidebar currently switches the mounted list directly. |
 | `contacts.list.loom` | Supported | Partial | Partial | Cannot import `telegram:presence`. The local directory uses fixture names and statuses. |
 | `calls.recent.loom` | Supported | Partial | Partial | Line 30 rejects `datePattern`. Only the empty history branch is mounted. |
-| `settings.root.loom` | Supported | Partial | Partial | With `accountInfoLayout` from the prelude, `formatUnits` fails in `tonAmount`. Local preference rows, title filter and host theme toggle only. |
+| `settings.root.loom` | Supported | Partial | Partial | [The six-argument form](#compiler-comparison) used by `tonAmount` compiles. Full Settings support remains unverified. |
 | `chatlist.list.loom` | Supported | Partial | Partial | `chatlist.banners.loom:1` cannot resolve `telegram:entities`. Detailed text rows use the original `ChatListRowContent` and `ListHighlight`; no full list bindings. |
 
 Based on the pinned `docs/FEATURES.md` and local tests. Track Supported,
 Partial, Missing, Native fallback, Pending upstream and Untested separately.
 Swift `.loomb` and Rust `.loomp` interchange has not been verified.
+
+## Compiler comparison
+
+On Windows x64, build both compilers as in the
+[sticker check](#stickerframe-compiler-check), then run
+`node tools/check-compatibility.mjs`. It writes small probes under
+`artifacts/compatibility` and fails if the expected exit statuses change.
+Both builds use `7422edd8182332ec33641d7ab4eb4ad5cb127de1`.
+The 2026-12-30 run used the 286,295-byte patch at `93bbe05`.
+
+| Probe | Upstream | Patched compiler |
+|---|---|---|
+| `pixel`, `pixelRound`, `pixelExtra` | Rejects `pixelCenter` | Accepts `.pixelCenter()` and `.pixelCenter("round")`; rejects two modes |
+| `units`, `unitsShort` | Rejects `formatUnits` | Accepts `formatUnits(1234567890, 9, 2, 0, ".", ",")`; requires six arguments including explicit decimal and grouping separators |
+| `size` | Rejects `imageSize` | Accepts `imageSize("fixture")`; actual dimensions depend on the host |
+| `counter`, `counterShape` | Rejects `counter` | Accepts `Text("12").counter()`; rejects `Rect().counter()` |
+| `compact`, `shortTime` | Rejects both | Still rejects `formatCompactNumber(1234, "en_US")` and `shortTime(12, 34)` |
+
+These are compilation results. The script does not execute expressions,
+measure rendered text, compare native pixels or verify complete screens.
 
 ## Message menu compiler check
 

@@ -1,5 +1,10 @@
 # Progress — 2026-12-30
 
+- For #16, `node tools/check-compatibility.mjs` matched all 20 expected
+  compiler outcomes across ten isolated inputs. The renderer matched
+  the tracked patch. [Results](../COMPATIBILITY.md#compiler-comparison)
+  cover compilation only; no runtime or native visual claims were added.
+
 - For #11, `tests/Reload` disposed two reload sessions in sequence, one
   during compilation. Both temporary outputs disappeared. A second
   window's output, a packaged page and an unrelated file survived.
