@@ -70,6 +70,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Reload the active development page when a compiler library manifest
+  changes, including saves that replace the file atomically.
 - Limit repeated decoding of unreadable message previews and retry when
   Telegram supplies a replacement file.
 - Stop playback when its message is removed or replaced, and discard

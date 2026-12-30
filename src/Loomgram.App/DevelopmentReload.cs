@@ -41,7 +41,7 @@ internal static class DevelopmentReload
         var timer = queue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(200);
         timer.IsRepeating = false;
-        var watcher = new FileSystemWatcher(sources, "*.loom") { IncludeSubdirectories = true };
+        var inputs = new ReloadInputs(sources);
         bool closed = false, busy = false;
         int revision = 0;
         var reload = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.F5 };
@@ -53,7 +53,7 @@ internal static class DevelopmentReload
         };
         window.Content.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
         window.Content.KeyboardAccelerators.Add(reload);
-        void Changed(object sender, FileSystemEventArgs args)
+        void Changed()
         {
             Interlocked.Increment(ref revision);
             queue.TryEnqueue(() => { if (!closed && !busy) timer.Start(); });
@@ -65,17 +65,7 @@ internal static class DevelopmentReload
             int current = Volatile.Read(ref revision);
             try
             {
-                var start = new ProcessStartInfo(compiler)
-                {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
-                    ArgumentList =
-                    {
-                        "--library", Path.Combine(sources, "history.json"),
-                        "--library", Path.Combine(sources, "macMotion.json"),
-                        "--library", Path.Combine(sources, "app.json"),
-                        "-o", output, Path.Combine(sources, name + ".loom")
-                    }
-                };
+                var start = inputs.Compiler(compiler, output, Path.Combine(sources, name + ".loom"));
                 using var process = Process.Start(start);
                 var errors = process.StandardError.ReadToEndAsync();
                 await process.WaitForExitAsync();
@@ -99,17 +89,13 @@ internal static class DevelopmentReload
                 if (!closed && current != Volatile.Read(ref revision)) timer.Start();
             }
         };
+        var watcher = inputs.Watch(Changed);
         window.Closed += (_, _) =>
         {
             closed = true;
             timer.Stop();
             watcher.Dispose();
         };
-        watcher.Changed += Changed;
-        watcher.Created += Changed;
-        watcher.Renamed += Changed;
-        watcher.Deleted += Changed;
-        watcher.EnableRaisingEvents = true;
         timer.Start();
     }
 }

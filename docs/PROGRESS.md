@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #10, `tests/Reload` passed invalid writes and atomic replacement
+  for all three manifests, nested Loom changes and unrelated file checks.
+  The compiler returned 2 for invalid JSON and preserved the last binary.
+  Debug x64, Settings and attachment checks passed. Visible diagnostics
+  and manual F5 input were not compared in a live window.
+
 - For #20, `--image-cache-check` inspected the serialized Loom ready IDs.
   Touching ID 1 before loading ID 97 evicted ID 2. Two pending requests
   shared one download and a post-disposal reply published no new IDs.

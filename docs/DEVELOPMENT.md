@@ -149,8 +149,13 @@ can bypass the delay if its size or modification time changed. A same-size
 replacement with an unchanged timestamp waits for the next retry.
 
 F5 requests a manual reload in development windows with reload enabled.
-The development app watches `ui/screens/**/*.loom` and compiles the active
-document after edits. It uses `loom_view_reload` for compatible state changes.
+The development app watches `ui/screens/**/*.loom` and the three library
+manifests directly under `ui/screens`: `history.json`, `macMotion.json`
+and `app.json`. Edits and atomic replacements compile the active document
+using the same inputs as F5. Run `dotnet run --project tests/Reload` from
+the repository root with the patched Debug compiler to check the watcher
+and compiler against temporary copies of the manifests.
+The app uses `loom_view_reload` for compatible state changes.
 Compiler errors leave the last working page open. Restart after changing
 state types or host contracts. Reload is disabled during real authentication.
 Only the owner should launch `artifacts/Loomgram.lnk` for live chats.
