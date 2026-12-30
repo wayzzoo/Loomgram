@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #42, compared [Windows update options](WINDOWS_UPDATES.md) against
+  the unpackaged x64 project and DPAPI profile paths. Velopack's default
+  install root would overlap both profiles with a `Loomgram` package ID.
+  The proposal includes a publication gate and synthetic recovery tests.
+  No installer, signing service, update or rollback was exercised.
+
 - For #16, `node tools/check-compatibility.mjs` matched all 20 expected
   compiler outcomes across ten isolated inputs. The renderer matched
   the tracked patch. [Results](../COMPATIBILITY.md#compiler-comparison)

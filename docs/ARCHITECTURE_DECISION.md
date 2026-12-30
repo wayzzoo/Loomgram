@@ -8,6 +8,8 @@ and Direct2D. TDLib handles communication with Telegram through its JSON API.
 
 [Build instructions](DEVELOPMENT.md) · [Upstream revisions](UPSTREAM.md) · [Component sources](../ui/screens/telegram/NOTICE.md)
 
+[Windows update options and recovery tests](WINDOWS_UPDATES.md) are under evaluation.
+
 ## Original host evaluation
 
 Use the official harness to validate rendering before selecting a host.
