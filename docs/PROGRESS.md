@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #2, the native Debug `--composer-check` found the writable WinUI
+  TextBox at all twelve sample points before and after history scrolling
+  with and without sender photos. Pointer and keyboard focus requests,
+  synthetic selection replacement and removal of the read-only group's
+  editor passed. `--avatar-check` also passed. No global pointer or Tab
+  input was injected. The original click failure remains unreproduced.
+
 - For #1, `--avatar-preview` uses 60 synthetic rows, delayed and replaced
   PNGs, an online contact and the attachment menu. The first Debug build,
   Settings and attachment checks passed. Two `PrintWindow` attempts at

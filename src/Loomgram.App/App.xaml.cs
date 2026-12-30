@@ -36,6 +36,7 @@ public partial class App : Application
             [_, "--group-preview"] => HistoryPreview.Open(105),
             [_, "--avatar-preview"] => MainWindow.AvatarPreview(),
             [_, "--avatar-check"] => MainWindow.AvatarPreview(check: true),
+            [_, "--composer-check"] => MainWindow.AvatarPreview(composer: true),
             [_, "--audio-preview"] => HistoryPreview.Open(106),
             [_, "--audio-check"] => HistoryPreview.Open(106, check: true),
             [_, "--album-preview"] => HistoryPreview.Open(107),

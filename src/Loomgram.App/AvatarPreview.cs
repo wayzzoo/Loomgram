@@ -8,7 +8,7 @@ namespace Loomgram;
 
 internal sealed partial class MainWindow
 {
-    internal static MainWindow AvatarPreview(bool check = false)
+    internal static MainWindow AvatarPreview(bool check = false, bool composer = false)
     {
         string root = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
         var profile = new TelegramProfile(root);
@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
             else done(id == 1 ? first : id == 2 ? second : null);
         }, profile);
         var window = new MainWindow(preview: media);
-        if (check)
+        if (check || composer)
         {
             window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1024, 680));
             window.AppWindow.Move(new Windows.Graphics.PointInt32(-16000, -16000));
@@ -55,6 +55,16 @@ internal sealed partial class MainWindow
                 UserId: 11, Status: "в сети");
             return new ChatSnapshot([new FolderRow(0, "Все чаты", 0)], 0, [group, contact],
                 group.Id, rows, [], 0, "", [], new CallPage([], true, false, false), null, 0);
+        }
+        window.Closed += (_, _) =>
+        {
+            try { Directory.Delete(root, true); }
+            catch (IOException) { }
+        };
+        if (composer)
+        {
+            window.CheckComposer(Snapshot, media);
+            return window;
         }
         window.PreviewHistory(Snapshot(1));
         var timer = window.DispatcherQueue.CreateTimer();
@@ -88,12 +98,7 @@ internal sealed partial class MainWindow
                 case 5: timer.Stop(); window.Close(); break;
             }
         };
-        window.Closed += (_, _) =>
-        {
-            timer.Stop();
-            try { Directory.Delete(root, true); }
-            catch (IOException) { }
-        };
+        window.Closed += (_, _) => timer.Stop();
         timer.Start();
         return window;
     }

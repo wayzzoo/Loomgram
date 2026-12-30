@@ -144,6 +144,16 @@ and check that the replacement persists and the online dot stays visible.
 `--avatar-check` runs a shorter offscreen sequence and exits after checking
 the menu bounds and avatar cache. This does not verify pixel order.
 
+`Loomgram.exe --composer-check` uses the same offline group and the
+packaged chat page. It checks WinUI hit targets at three points across
+the editor before and after a history wheel event, first without sender
+photos and then with a loaded PNG. It revokes text and attachment rights
+and checks that the editor disappears. It requests WinUI pointer and
+keyboard focus states and inserts synthetic text through `SelectedText`.
+No login worker is attached. Actual mouse and Tab routing still require
+an interactive check. On failure inspect `composer-check.txt` in the
+output directory for the failing step from this run.
+
 Run `Loomgram.exe --image-cache-check` in an unpackaged Debug output
 directory. It uses a temporary synthetic profile, requests a corrupt
 thumbnail repeatedly, replaces it with a small PNG and delivers a TDLib
