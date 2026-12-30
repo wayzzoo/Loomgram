@@ -46,32 +46,44 @@ const mapped = compile('fixture', fixture)
 assert.equal(mapped.status, 1)
 assert.ok(mapped.stderr.includes("dates.loom:32:61: error: `shortTime` isn't supported yet"))
 
-const adapted = dates.replace(/\b(shortTime|formatDate)\(/g, 'menuDates.$1(')
+// The Windows Localize callback only exposes a key and an optional integer.
+function bindDates(text) {
+  return text.replace(/\b(shortTime|formatDate)\(/g, 'menuDates.$1(')
+    .replace(/\bl10n\("(?=ChatMessageMenu\.SentAt"|ChatMenu\.AddedBy"|Time\.TodayAt"|Time\.PreciseDate_m")/g, 'menuDates.title("')
+}
+const adapted = bindDates(dates)
 writeFileSync(`${output}/host-dates.loom`, `import menuDates\n${adapted}`)
 const cases = [...tests.matchAll(/^test .*{\n    handle\("menu", args: \[(.*)\]\)\n    expect\(state\("items"\) == (.*)\)\n}/gm)]
 assert.equal(cases.length, 11)
 const checks = cases.map(([,args,expected], index) =>
-  `    emit("check", ${index}, menuShape(messageMenu(${args})) == menuShape(${expected}))`)
+  `    emit("check", ${index}, messageMenu(${args}) == ${expected})`)
+const dateBlock = tests.match(/^test "Sent, edited and added-by dates .*?{\n([\s\S]*?)^}/m)[1]
+const dateChecks = [...dateBlock.matchAll(/^    expect\((.*)\)$/gm)]
+assert.equal(dateChecks.length, 4)
+const titles = dateChecks.map(([,expr]) => `(${bindDates(expr)})`)
 // The remaining action tests can send several inputs and inspect individual rows.
 const tail = tests.slice(tests.indexOf('test "HLS downloads'))
 const predicates = []
+let assertionCount = cases.length + dateChecks.length
 for (const [,args,body] of tail.matchAll(/^    handle\("menu", args: \[([\s\S]*?)\]\)\n([\s\S]*?)(?=^    handle|^})/gm)) {
   const index = checks.length
   const expectations = [...body.matchAll(/^    expect\(([\s\S]*?)\)\n(?=    expect|$)/gm)]
   assert.equal(expectations.map(match => match[0]).join(''), body)
+  assertionCount += expectations.length
   const condition = expectations.map(([,expr]) => `(${expr.replaceAll('state("items")', 'items')})`).join(' && ')
   predicates.push(`func verify${index}(items) = ${condition}`)
   checks.push(`    emit("check", ${index}, verify${index}(messageMenu(${args})))`)
 }
 assert.equal(checks.length, 29)
 assert.equal(checks.length, tests.match(/^    handle\("menu"/gm).length)
-const hosted = menu.replace('"telegram:dates"', '"./host-dates.loom"\nimport menuDates')
+assert.equal(assertionCount, tests.match(/^    expect\(/gm).length)
+const hosted = bindDates(menu).replace('"telegram:dates"', '"./host-dates.loom"\nimport menuDates')
   .replace('VStack {}', `
-func menuShape(rows) = map(rows, row => [row.id, row.icon, row.key, row.separator, row.destructive, row.custom])
 ${predicates.join('\n')}
 on fixture() {
 ${checks.join('\n')}
     emit("dates", menuDates.shortTime(13, 2), dates.relativeTimestamp(46923, 90000))
+    emit("titles", ${titles.slice(0, 2).join(' && ')}, ${titles.slice(2).join(' && ')})
 }
 VStack {}`)
 assert.equal(compile('hosted', hosted, ['--library', 'tests/MessageMenu/menuDates.json']).status, 0)

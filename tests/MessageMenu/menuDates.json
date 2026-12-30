@@ -2,6 +2,7 @@
   "name": "menuDates",
   "functions": [
     { "name": "shortTime", "parameters": ["hour", "minute", "locale"], "optional": 1 },
-    { "name": "formatDate", "parameters": ["timestamp", "style", "locale", "zone"] }
+    { "name": "formatDate", "parameters": ["timestamp", "style", "locale", "zone"], "optional": 2 },
+    { "name": "title", "parameters": ["key", "first", "second", "third"], "optional": 2 }
   ]
 }

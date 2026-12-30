@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #26, `--message-menu-check` passed all 47 original expectations
+  with test English strings, including eleven full record comparisons
+  and four date-title checks. Debug x64 built without warnings. The
+  extraction count guard reproduced identical bytecode. This exercises
+  the menu function directly; native presentation and actual translation
+  resources remain unverified.
+
 - For #20, Debug x64 built without warnings and `--image-cache-check`
   passed. Unreadable avatars and stills have separate 64-entry failure
   caches. After 65 corrupt avatars, 100 repeated reads caused no extra

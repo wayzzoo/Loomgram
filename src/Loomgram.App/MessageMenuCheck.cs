@@ -29,6 +29,7 @@ internal sealed class MessageMenuCheck : LoomView
     private int passed;
     private int received;
     private bool dates;
+    private bool titles;
 
     internal static Window Run()
     {
@@ -41,6 +42,25 @@ internal sealed class MessageMenuCheck : LoomView
         Culture = CultureInfo.GetCultureInfo("ru-RU");
         Localize = (key, count) => key switch
         {
+            "Chat.Context.Translate" => "Translate",
+            "Chat.Context.CopyText" => "Copy Text",
+            "MessageContext.CopyMessageLink1" => "Copy Message Link",
+            "Chat.Context.ViewStatistics" => "View Statistics",
+            "Message.Context.ViewReplies_other" => $"View {count} Replies",
+            "Message.Context.Edit" => "Edit",
+            "Message.Context.Pin" => "Pin",
+            "Message.Context.Select" => "Select",
+            "Message.Context.Delete" => "Delete",
+            "Message.Context.Report" => "Report",
+            "Chat.Context.Scheduled.SendNow" => "Send Now",
+            "Chat.Context.Scheduled.Reschedule" => "Re-schedule",
+            "Chat.CopySelectedText" => "Copy Selected Text",
+            "Chat.Context.SaveSelectedPhotos" => "Save Selected Photos...",
+            "Chat.Message.Sponsored.Advertiser" => "Advertiser info",
+            "ChatMessage.Sponsored.About" => "About This Ad",
+            "ChatMessage.Sponsored.Report" => "Report Ad",
+            "Chat.Context.HideAd" => "Hide Ad",
+            "ChatMenu.AddedByYou" => "You",
             "Chat.Context.Selection.Copy" => "Copy Selected as Text",
             "Chat.Context.Selection.SendNow" => "Send selected now",
             "Chat.Context.Selection.Delete" => "Delete Selected",
@@ -60,16 +80,37 @@ internal sealed class MessageMenuCheck : LoomView
         var view = new MessageMenuCheck { Libraries = new LoomLibraries() };
         view.Libraries.Implement("menuDates.shortTime", args => ShortTime(args));
         view.Libraries.Implement("menuDates.formatDate", FormatDate);
+        view.Libraries.Implement("menuDates.title", Title);
         presenter.Open(view);
         window.DispatcherQueue.TryEnqueue(() =>
         {
             view.Replay();
             view.DrainMenuChecks();
-            Environment.ExitCode = (((1 << Cases) - 1) ^ view.passed) | (view.dates ? 0 : 1 << Cases) |
+            Environment.ExitCode = (((1 << Cases) - 1) ^ view.passed) | (view.dates && view.titles ? 0 : 1 << Cases) |
                 (view.received == Cases ? 0 : 1 << (Cases + 1));
             window.Close();
         });
         return window;
+    }
+
+    private static LoomArgument Title(LoomArguments args)
+    {
+        string key = args[0].ToText();
+        string first = args[1].ToText();
+        const string prefix = "Time.PreciseDate_m";
+        if (key.StartsWith(prefix, StringComparison.Ordinal) &&
+            int.TryParse(key.AsSpan(prefix.Length), out int month) && month is >= 1 and <= 12)
+        {
+            string name = CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month);
+            return $"{name} {first}, {args[2].ToText()} at {args[3].ToText()}";
+        }
+        return key switch
+        {
+            "Time.TodayAt" => $"today at {first}",
+            "ChatMessageMenu.SentAt" => $"Sent {first}",
+            "ChatMenu.AddedBy" => $"Added by {first}\non {args[2].ToText()}",
+            _ => LoomArgument.None
+        };
     }
 
     private static CultureInfo Locale(LoomValue value)
@@ -115,6 +156,7 @@ internal sealed class MessageMenuCheck : LoomView
         }
         if (e.Name.Is("dates"u8))
             dates = e.Arguments[0].ToText() == "13:02" && e.Arguments[1].ToText() == "01.01.1970 13:02:03";
+        if (e.Name.Is("titles"u8)) titles = e.Arguments[0].ToBoolean() && e.Arguments[1].ToBoolean();
     }
 }
 #endif

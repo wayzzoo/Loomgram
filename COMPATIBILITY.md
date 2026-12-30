@@ -85,20 +85,20 @@ the four hashes and writes only to `artifacts/message-menu`. Expected results:
 3. Mapping that import to the original local module and adding the first
    upstream private-chat test input fails at `dates.loom:32:61` with
    `` `shortTime` isn't supported yet ``.
-4. The `hosted` fixture additionally qualifies `shortTime` and `formatDate`
-   calls in a temporary copy of the dates module with the
-   [menuDates library](tests/MessageMenu/menuDates.json). This preserves the
-   original action logic and compiles all 29 menu inputs from the pinned
-   test file. The unmodified module remains unsupported.
+4. The `hosted` fixture routes `shortTime`, `formatDate` and four date
+   localization keys through the [menuDates library](tests/MessageMenu/menuDates.json)
+   in temporary copies. The default Windows localization callback exposes
+   only a key and an optional integer; the titles require string arguments.
+   The unmodified dates module remains unsupported.
 
 Copy `artifacts/message-menu/hosted.loomp` to `message-menu-check.loomp`
 beside a Debug `Loomgram.exe` and run `Loomgram.exe --message-menu-check`.
-The first eleven inputs compare IDs, icon names, shortcuts, separators,
-custom markers and destructive flags in order, excluding titles and nested
-contents. The other eighteen replay the original assertions, including
-the HLS quality submenu, compact layout, selection and scheduling limits.
-The host uses a test-only English dictionary for those assertions. Date
-checks use `ru-RU` and UTC separately from the upstream title tests. The
+The probe calls `messageMenu` directly for 29 inputs and checks that it
+includes all 47 assertions from the pinned test file. The first eleven
+compare full menu records, including titles and nested items. Other cases
+cover HLS quality keys, compact actions, selection, scheduling limits and
+four sent-time and added-by title assertions. The host uses a test-only
+English dictionary with `ru-RU` and UTC for time formatting. The
 test bindings support integer hours/minutes and Unix seconds with the
 `dateTimeSeconds` style. They do not establish macOS locale parity.
 The exit code is a bit mask: bits 0–28 identify mismatched inputs,
