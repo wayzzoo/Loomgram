@@ -1,5 +1,14 @@
 # Progress — 2026-12-30
 
+- For #37, the dedicated Windows voice player passed `tests/Voice` with
+  silent synthetic Ogg Opus, pause, resume, end of stream, a corrupt header
+  and a file outside `voice`. The eight-component `VoiceMessage` closure
+  failed at `.flightTarget` (`families/chat.loom:2381`, extracted line
+  21:14). Store tests passed voice protection, deletion, replacement,
+  chat switches and video request checks. Debug x64, Settings and
+  attachment checks passed. No voice UI was enabled. Live audio and
+  native video playback were not tested.
+
 - For #26, `node tools/check-message-menu.mjs` matched both expected
   diagnostics: the `telegram:dates` import and then `shortTime` in the
   original dates module. The separate presentation logic compiled.

@@ -1070,7 +1070,7 @@ static void CheckMedia()
     {
         string result = "pending";
 
-        media.DownloadPlayback(100, 10, path => result = path);
+        media.DownloadPlayback(100, 10, Playback(), path => result = path);
 
         var request = queue.Dequeue();
 
@@ -1098,8 +1098,53 @@ static void CheckMedia()
 
     Check(CompletePlayback() == "fixture.mp4");
     Check(CompletePlayback(error: true) == null);
+    Check(CompletePlayback(beforeCompletion: () => Preview()) == null);
     Check(CompletePlayback(beforeCompletion: () =>
         Open("chatTypePrivate", 200)) == null);
+    Open("chatTypePrivate", 100);
+    PlaybackInfo Voice(bool canSave = true)
+    {
+        Preview(m =>
+        {
+            m["can_be_saved"] = canSave;
+            m["content"] = JsonNode.Parse("""
+                {"@type":"messageVoiceNote","voice_note":{"duration":2,"voice":{"id":17}}}
+                """);
+        });
+        return Playback();
+    }
+    void DenyPlayback(PlaybackInfo source)
+    {
+        string value = "pending";
+        media.DownloadPlayback(100, 10, source, path => value = path);
+        Check(value == null && queue.Count == 0);
+    }
+    string DownloadVoice(PlaybackInfo source, Action during = null)
+    {
+        string value = "pending";
+        media.DownloadPlayback(100, 10, source, path => value = path);
+        var request = queue.Dequeue();
+        Check((int)request["file_id"] == 17 && value == "pending");
+        during?.Invoke();
+        media.Apply(new JsonObject { ["@type"] = "file", ["id"] = 17,
+            ["@extra"] = request["@extra"].DeepClone(),
+            ["local"] = new JsonObject { ["is_downloading_completed"] = true, ["path"] = "fixture.oga" } });
+        return value;
+    }
+    DenyPlayback(Voice(false));
+    var voice = Voice();
+    Check(DownloadVoice(voice) == "fixture.oga");
+    Check(DownloadVoice(voice, () => Voice()) == null);
+    DenyPlayback(voice);
+    void Protect(bool enabled) => media.Apply(new JsonObject { ["@type"] = "updateChatHasProtectedContent",
+        ["chat_id"] = 100L, ["has_protected_content"] = enabled });
+    Check(DownloadVoice(Voice(), () => Protect(true)) == null);
+    DenyPlayback(Playback());
+    Protect(false);
+    Check(DownloadVoice(Voice(), () => media.Apply(JsonNode.Parse("""
+        {"@type":"updateDeleteMessages","chat_id":100,"message_ids":[10],"is_permanent":true}
+        """).AsObject())) == null);
+    Check(DownloadVoice(Voice(), () => Open("chatTypePrivate", 200)) == null);
     Open("chatTypeSecret", 300);
     Check(Preview() == null && Playback() == null && queue.Count == 0);
 

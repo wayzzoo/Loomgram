@@ -16,6 +16,7 @@
 | Blur, backdrop, SVG | Supported | Missing | Untested | Evaluate native fallback per screen |
 | `StickerFrame` masks | Supported | Missing | Blocked | The patched compiler accepts path masks but stops at a nested content mask in `QuoteBar`. [Reproduction](#stickerframe-compiler-check) |
 | Message menu | Supported | Partial | Blocked | [Original menu probe](#message-menu-compiler-check): module resolution, `shortTime` and host integration |
+| `VoiceMessage` | Supported | Partial | Blocked | `families/chat.loom:2381` requires `.flightTarget`. [Offline Windows audio check](docs/DEVELOPMENT.md) |
 | VoiceBlob, Waveform, StoryRing, radial and infinite progress | Supported | Missing | Untested | Check Media before extending the engine |
 | User and untrusted levels | Supported | Missing | Missing | No third-party documents |
 | `chat.history.list.loom` | Supported | Missing | Native fallback pending | Compiler rejects `.rowHeight(row.h)` on the loop at line 13 |

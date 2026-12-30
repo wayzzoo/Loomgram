@@ -14,7 +14,7 @@ namespace Loomgram;
 internal sealed class ChatPhotos(Action<int, Action<string>> download,
     TelegramProfile profile,
     Action<long, int, Action<string>> downloadWallpaper = null,
-    Action<long, long, Action<string>> downloadPlayback = null) : ILoomContents, ILoomImages, IDisposable
+    Action<long, long, PlaybackInfo, Action<string>> downloadPlayback = null) : ILoomContents, ILoomImages, IDisposable
 {
     private readonly DispatcherQueue queue = DispatcherQueue.GetForCurrentThread();
     private readonly HashSet<string> directories = new(StringComparer.OrdinalIgnoreCase)
@@ -46,7 +46,8 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
     private long playbackChat;
     private long playbackMessage;
     private string playbackPath;
-    private bool playbackRound;
+    private PlaybackInfo playbackSource;
+    private ChatVoicePlayer voice;
 
     private ChatVideoPlayer player;
     private ulong playerItem;
@@ -289,36 +290,37 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         return raw.Resize(info, new SKSamplingOptions(SKFilterMode.Linear));
     }
 
-    internal void TogglePlayback(
-        long chatId,
-        long messageId,
-        bool round)
+    internal void ReconcilePlayback(ChatRow current, MessageRow[] history, bool historyChanged)
     {
-        if (closed || selected.Chat != chatId)
+        if (playbackSource == null) return;
+        if (!historyChanged && current?.Id == playbackChat &&
+            (playbackSource.Kind != PlaybackKind.Voice || !current.Protected)) return;
+        var row = Array.Find(history, message => message.Id == playbackMessage);
+        if (current?.Id != playbackChat || !ReferenceEquals(row?.Playback, playbackSource) ||
+            (playbackSource.Kind == PlaybackKind.Voice && (current.Protected || row.Protected)))
+            StopPlayback();
+    }
+
+    internal void TogglePlayback(long chatId, long messageId, PlaybackInfo source)
+    {
+        if (closed || selected.Chat != chatId || source == null || source.Kind == PlaybackKind.Audio)
             return;
 
         if (playbackChat == chatId &&
             playbackMessage == messageId &&
-            playbackRound == round)
+            ReferenceEquals(playbackSource, source))
         {
-            if (player != null)
-                player.Toggle();
+            if (voice != null)
+            {
+                try { voice.Toggle(); }
+                catch (Exception) { StopPlayback(); }
+            }
+            else player?.Toggle();
 
             return;
         }
 
-        RequestPlayback(chatId, messageId, round);
-    }
-
-    internal void RequestPlayback(
-        long chatId,
-        long messageId,
-        bool round)
-    {
-        if (closed || downloadPlayback == null ||
-            chatId == 0 || messageId == 0 ||
-            chatId != selected.Chat)
-            return;
+        if (downloadPlayback == null || chatId == 0 || messageId == 0) return;
 
         StopPlayback();
 
@@ -326,11 +328,12 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
 
         playbackChat = chatId;
         playbackMessage = messageId;
-        playbackRound = round;
+        playbackSource = source;
+        bool round = source.Kind == PlaybackKind.Round;
 
-        downloadPlayback(chatId, messageId, path =>
+        downloadPlayback(chatId, messageId, source, path =>
         {
-            bool valid = IsPlaybackFile(path, round);
+            bool valid = source.Kind == PlaybackKind.Voice ? !string.IsNullOrEmpty(path) : IsPlaybackFile(path, round);
 
             queue.TryEnqueue(() =>
             {
@@ -341,6 +344,22 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
                 if (!valid)
                 {
                     StopPlayback();
+                    return;
+                }
+
+                if (source.Kind == PlaybackKind.Voice)
+                {
+                    try
+                    {
+                        voice = new ChatVoicePlayer();
+                        voice.Finished += _ => queue.TryEnqueue(() =>
+                        {
+                            if (!closed && ticket == playbackRevision) StopPlayback();
+                        });
+                        if (voice.Open(profile.Files, path)) voice.Toggle();
+                        else StopPlayback();
+                    }
+                    catch (Exception) { StopPlayback(); }
                     return;
                 }
 
@@ -364,7 +383,9 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
         playbackChat = 0;
         playbackMessage = 0;
         playbackPath = null;
-        playbackRound = false;
+        playbackSource = null;
+        voice?.Dispose();
+        voice = null;
 
         PlaybackChanged?.Invoke(LoomArgument.None);
     }
@@ -438,7 +459,7 @@ internal sealed class ChatPhotos(Action<int, Action<string>> download,
 
         try
         {
-            player = new ChatVideoPlayer(playbackRound);
+            player = new ChatVideoPlayer(playbackSource.Kind == PlaybackKind.Round);
             playerItem = item;
             playerRevision = ticket;
 

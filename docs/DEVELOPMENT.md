@@ -126,6 +126,15 @@ the full sticker file for the current message, up to 512 KiB and 512 × 512
 pixels (1 MiB of BGRA pixels). The decoder has no live UI consumer while
 the [original frame](../COMPATIBILITY.md#stickerframe-compiler-check) is blocked.
 
+Run `dotnet run --project tests/Voice` on Windows x64 with Ogg Opus
+decoding available to Windows Media Player (tested with Microsoft Web
+Media Extensions 2.1.51.0). It generates two seconds of silence locally,
+checks directory and header rejection, plays, pauses, resumes and waits for
+end of stream. It requires no microphone, TDLib session or external encoder.
+TDLib stores ordinary voice notes under `files/voice` (`FileType.cpp:169–171`
+at the [TDLib pin](UPSTREAM.md)). Video and round video retain their own
+directory checks. The original `VoiceMessage` control is still unavailable.
+
 F5 requests a manual reload in development windows with reload enabled.
 The development app watches `ui/screens/**/*.loom` and compiles the active
 document after edits. It uses `loom_view_reload` for compatible state changes.

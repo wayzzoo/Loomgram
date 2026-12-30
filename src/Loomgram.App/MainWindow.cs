@@ -438,7 +438,11 @@ internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFil
             Send("searchResults"u8, args, 2);
         }
         var current = snapshot.Chat == 0 ? null : Array.Find(snapshot.Chats, c => c.Id == snapshot.Chat);
-        if (Contents is ChatPhotos media) media.SelectWallpaper(current);
+        if (Contents is ChatPhotos media)
+        {
+            media.SelectWallpaper(current);
+            media.ReconcilePlayback(current, snapshot.History, previous?.History != snapshot.History);
+        }
         if (snapshot.Chat != 0)
         {
             if (current != null)
@@ -565,14 +569,12 @@ internal sealed partial class ChatsView(Action toggleTheme, Action<long> pickFil
                 (PlaybackKind.Video or PlaybackKind.Round))
                 return;
 
-            bool round = message.Playback.Kind == PlaybackKind.Round;
-
             Microsoft.UI.Dispatching.DispatcherQueue
                 .GetForCurrentThread()
                 .TryEnqueue(() =>
                 {
                     if (IsOpen && previous?.Chat == chatId)
-                        playback.TogglePlayback(chatId, messageId, round);
+                        playback.TogglePlayback(chatId, messageId, message.Playback);
                 });
 
             return;

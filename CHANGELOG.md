@@ -70,6 +70,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
+- Stop playback when its message is removed or replaced, and discard
+  downloads from an earlier version of the message.
 - Keep message and call dates, last-seen labels and midnight refreshes in
   the same time zone across daylight-saving changes.
 - Apply Telegram's current attachment caption limit and count supplementary

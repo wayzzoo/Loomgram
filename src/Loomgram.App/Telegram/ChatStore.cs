@@ -56,7 +56,8 @@ internal sealed record ChatRow(long Id, string Title, int Unread, MessageRow Pre
     int DraftDate = 0, bool PlainDraft = false,
     bool AllowsStills = false, long Inbox = 0,
     ChatWallpaper Wallpaper = null,
-    AttachmentPermissions Attachments = default, long Supergroup = 0, bool Slow = false, long BasicGroup = 0)
+    AttachmentPermissions Attachments = default, long Supergroup = 0, bool Slow = false, long BasicGroup = 0,
+    bool Protected = false)
 {
     public string ComposerDraft => PlainDraft && SupportsText && Allowed ? Draft : "";
     public override string ToString() => nameof(ChatRow);
@@ -100,7 +101,7 @@ internal sealed record MessageRow(long Id, string Text, DateTimeOffset Time, boo
     TextRun[] Runs = null, bool Edited = false, bool AllowsStill = false, bool UnreadStart = false,
     PlaybackInfo Playback = null,
     OutgoingPhoto Upload = null,
-    int AuthorPhoto = 0, StaticSticker Sticker = null, EmojiReaction[] Reactions = null)
+    int AuthorPhoto = 0, StaticSticker Sticker = null, EmojiReaction[] Reactions = null, bool Protected = false)
 {
     public override string ToString() => nameof(MessageRow);
 }
@@ -162,7 +163,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private sealed record PlaybackRequest(
         long ChatId,
         long MessageId,
-        int File,
+        PlaybackInfo Source,
         Action<string> Done
     );
 
@@ -883,6 +884,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
                 (long?)message["reply_to"]?["message_id"] ?? 0 : 0,
             Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill,
+            Protected: (bool?)message["can_be_saved"] == false,
             Reactions: historyRow ? ReadReactions(message["interaction_info"]) : null), message["content"]);
     }
 
@@ -933,6 +935,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         if (!history.TryGetValue(messageId, out var message))
             return null;
 
+        if (message.Playback?.Kind == PlaybackKind.Voice &&
+            (message.Protected || message.Sending != "" || chats[chatId].Protected)) return null;
         return message.Playback;
     }
 
@@ -995,11 +999,11 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     }
 
 
-    public void DownloadPlayback(long chatId, long messageId, Action<string> done)
+    public void DownloadPlayback(long chatId, long messageId, PlaybackInfo expected, Action<string> done)
     {
         var playback = ResolvePlayback(chatId, messageId);
 
-        if (playback == null)
+        if (playback == null || !ReferenceEquals(playback, expected) || playback.Kind == PlaybackKind.Audio)
         {
             done(null);
             return;
@@ -1010,7 +1014,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         playbackDownloads.Add(request, new PlaybackRequest(
             chatId,
             messageId,
-            playback.File,
+            playback,
             done
         ));
 
@@ -1100,8 +1104,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             var currentPlayback = ResolvePlayback(playback.ChatId, playback.MessageId);
 
             bool valid = kind == "file" &&
-                (int?)update["id"] == playback.File &&
-                currentPlayback?.File == playback.File &&
+                (int?)update["id"] == playback.Source.File &&
+                ReferenceEquals(currentPlayback, playback.Source) &&
                 (bool?)local?["is_downloading_completed"] == true;
 
             playback.Done(valid ? (string)local["path"] : null);
@@ -1358,7 +1362,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     Wallpaper: ReadWallpaper(c["background"]),
                     Attachments: ReadAttachmentPermissions(c["permissions"]),
                     Supergroup: (long?)c["type"]?["supergroup_id"] ?? 0,
-                    BasicGroup: (long?)c["type"]?["basic_group_id"] ?? 0);
+                    BasicGroup: (long?)c["type"]?["basic_group_id"] ?? 0,
+                    Protected: (bool?)c["has_protected_content"] == true);
                 chats[id] = WithDraft(created, c["draft_message"]);
                 if (id == chat || historySnapshot?.Any(m => m.Sender == id) == true) historySnapshot = null;
                 ReplacePositions(id, c["positions"]);
@@ -1403,6 +1408,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             case "updateChatReadInbox" when current != null:
                 chats[id] = current with { Unread = (int)update["unread_count"],
                     Inbox = (long?)update["last_read_inbox_message_id"] ?? current.Inbox };
+                break;
+            case "updateChatHasProtectedContent" when current != null:
+                chats[id] = current with { Protected = (bool)update["has_protected_content"] };
+                if (id == chat) ClearSelection();
                 break;
             case "updateChatPermissions" when current != null:
                 chats[id] = current with
