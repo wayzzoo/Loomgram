@@ -566,6 +566,7 @@ Check(requests.Count == 0);
 CheckMedia();
 CheckArchive();
 CheckReactions();
+CheckDelayedVoice();
 CheckMessageActions();
 CheckMemberCounts();
 CheckLocalDates();
@@ -664,6 +665,62 @@ static void CheckReactions()
     OpenFixture(store, 100);
     Page(10, 6);
     Check(store.Snapshot().History.All(m => m.Reactions.Length == 2) && store.Snapshot().History.Length == 2);
+}
+
+static void CheckDelayedVoice()
+{
+    var sent = new List<JsonObject>();
+    var store = new ChatStore(sent.Add);
+    store.Start();
+    OpenFixture(store, 100);
+    long ticket = (long)sent.Single(r => (string)r["@type"] == "getChatHistory")["@extra"];
+    JsonObject Voice(int file) => new()
+    {
+        ["@type"] = "messageVoiceNote",
+        ["voice_note"] = new JsonObject { ["voice"] = new JsonObject { ["id"] = file }, ["duration"] = 2 }
+    };
+    void Hide(long id, long chat = 100) => store.Apply(new JsonObject
+    {
+        ["@type"] = "updateMessageEphemeralContent", ["chat_id"] = chat,
+        ["message_id"] = id, ["ephemeral_content"] = new JsonObject()
+    });
+    void Replace(long id, int file) => store.Apply(new JsonObject
+    {
+        ["@type"] = "updateMessageContent", ["chat_id"] = 100L, ["message_id"] = id,
+        ["new_content"] = Voice(file)
+    });
+    Hide(10);
+    Replace(10, 31);
+    Replace(9, 32);
+    Replace(9, 33);
+    Hide(8, 200);
+    store.Apply(JsonNode.Parse("""
+        {"@type":"updateMessageEdited","chat_id":100,"message_id":9,"edit_date":1000}
+        """).AsObject());
+    store.Apply(JsonNode.Parse("""
+        {"@type":"updateMessageInteractionInfo","chat_id":100,"message_id":9,
+         "interaction_info":{"reactions":{"reactions":[{"type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":2}]}}}
+        """).AsObject());
+    store.Apply(JsonNode.Parse("""
+        {"@type":"updateDeleteMessages","chat_id":100,"message_ids":[7],"is_permanent":true}
+        """).AsObject());
+    Replace(7, 34);
+    var rows = new JsonArray();
+    foreach (long id in new long[] { 10, 9, 8, 7 })
+    {
+        var old = Message(id);
+        old["content"] = Voice(17);
+        rows.Add(old);
+    }
+    store.Apply(new JsonObject { ["@type"] = "messages", ["@extra"] = ticket, ["messages"] = rows });
+    var history = store.Snapshot().History;
+    Check(history.Length == 3 && history.Single(m => m.Id == 10) is { Playback: null, AllowsStill: false });
+    var updated = history.Single(m => m.Id == 9);
+    Check(updated is { Edited: true, Playback.File: 33, Reactions: [("👍", 2, false)] });
+    Check(history.Single(m => m.Id == 8).Playback.File == 17);
+    sent.Clear();
+    store.DownloadPlayback(100, 9, updated.Playback, _ => { });
+    Check((int)sent.Single()["file_id"] == 33);
 }
 
 static void CheckMessageActions()

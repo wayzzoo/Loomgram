@@ -190,8 +190,22 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
     private long chat, serial, listRequest, historyRequest;
     private int historyTarget;
     private long historyCursor;
-    // Only the outstanding page can predate these updates. Null means deleted; [] clears reactions.
-    private Dictionary<long, EmojiReaction[]> pageChanges;
+    // Only the outstanding page can predate these updates. A null entry means deleted.
+    private Dictionary<long, PageChange> pageChanges;
+    private sealed class PageChange
+    {
+        internal EmojiReaction[] Reactions;
+        internal JsonNode Content;
+        internal bool Edited, Hidden;
+    }
+
+    private PageChange PendingChange(long id)
+    {
+        if (historyRequest == 0 || (historyCursor != 0 && id > historyCursor)) return null;
+        pageChanges ??= new();
+        if (!pageChanges.TryGetValue(id, out var change)) pageChanges[id] = change = new PageChange();
+        return change;
+    }
     private int retryCount;
     private DateTimeOffset? retryAt;
     private bool exhausted;
@@ -877,12 +891,12 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         return result.ToArray();
     }
 
-    private MessageRow ReadMessage(JsonNode message, bool historyRow = false)
+    private MessageRow ReadMessage(JsonNode message, bool historyRow = false, PageChange change = null)
     {
         if (message == null) return null;
         var sender = message["sender_id"];
         bool ephemeral = message["self_destruct_type"] != null || (double?)message["self_destruct_in"] > 0;
-        bool allowsStill = historyRow && !ephemeral && message["ephemeral_content"] == null &&
+        bool allowsStill = historyRow && !ephemeral && change?.Hidden != true && message["ephemeral_content"] == null &&
             ((double?)message["auto_delete_in"] ?? 0) == 0 &&
             chats.GetValueOrDefault((long)message["chat_id"])?.AllowsStills == true;
         var time = LocalTime((long)message["date"]);
@@ -892,9 +906,10 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
             null, ephemeral, (string)message["sending_state"]?["@type"] ?? "",
             (long?)message["reply_to"]?["chat_id"] == (long?)message["chat_id"] ?
                 (long?)message["reply_to"]?["message_id"] ?? 0 : 0,
-            Edited: (int?)message["edit_date"] > 0, AllowsStill: allowsStill,
+            Edited: change?.Edited == true || (int?)message["edit_date"] > 0, AllowsStill: allowsStill,
             Protected: (bool?)message["can_be_saved"] == false,
-            Reactions: historyRow ? ReadReactions(message["interaction_info"]) : null), message["content"]);
+            Reactions: historyRow ? change?.Reactions ?? ReadReactions(message["interaction_info"]) : null),
+            change?.Content ?? message["content"]);
     }
 
     private static AttachmentPermissions ReadAttachmentPermissions(JsonNode permissions)
@@ -1247,10 +1262,9 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     long key = (long)row["id"];
                     if (next == 0 || key < next) next = key;
                     if (history.ContainsKey(key) || IsLatePhoto(row, key)) continue;
-                    EmojiReaction[] latest = null;
+                    PageChange latest = null;
                     if (changes != null && changes.TryGetValue(key, out latest) && latest == null) continue;
-                    var loaded = ReadMessage(row, historyRow: true);
-                    history.Add(key, latest == null ? loaded : loaded with { Reactions = latest });
+                    history.Add(key, ReadMessage(row, historyRow: true, change: latest));
                     historySnapshot = null;
                 }
                 // A live update can arrive before the first history page.
@@ -1514,17 +1528,14 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                         Runs = null, AllowsStill = false, Upload = null };
                     historySnapshot = null;
                 }
+                else if (PendingChange(hiddenId) is { } hiddenChange) hiddenChange.Hidden = true;
                 break;
             case "updateMessageInteractionInfo" when chat == id:
                 long target = (long)update["message_id"];
                 if (!history.TryGetValue(target, out var original))
                 {
-                    if (historyRequest != 0 && (historyCursor == 0 || target <= historyCursor))
-                    {
-                        pageChanges ??= new();
-                        if (!pageChanges.TryGetValue(target, out var priorReactions) || priorReactions != null)
-                            pageChanges[target] = ReadReactions(update["interaction_info"]);
-                    }
+                    if (PendingChange(target) is { } interactionChange)
+                        interactionChange.Reactions = ReadReactions(update["interaction_info"]);
                     return;
                 }
                 var reactions = ReadReactions(update["interaction_info"]);
@@ -1541,6 +1552,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     history[mid] = WithContent(existing, update["new_content"]);
                     historySnapshot = null;
                 }
+                else if (chat == id && PendingChange(mid) is { } contentChange)
+                    contentChange.Content = update["new_content"]?.DeepClone();
                 break;
             case "updateMessageEdited" when chat == id && (int?)update["edit_date"] > 0:
                 long editedId = (long)update["message_id"];
@@ -1549,6 +1562,7 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
                     history[editedId] = edited with { Edited = true };
                     historySnapshot = null;
                 }
+                else if (PendingChange(editedId) is { } editChange) editChange.Edited = true;
                 break;
             case "updateDeleteMessages" when current != null:
                 foreach (var deleted in update["message_ids"].AsArray())

@@ -70,8 +70,8 @@ Dates mark development milestones. Tags do not imply a public binary release.
 
 ### Fixed
 
-- Keep deleted messages out of delayed history pages and preserve newer
-  reaction updates that arrive while a page is loading.
+- Keep deleted messages and hidden media out of delayed history pages.
+  Preserve edits, replacement files and reactions received while loading.
 - Preserve the member count in the header when a supergroup summary
   omits it.
 - Keep the latest slow-mode restriction on attachments when group details

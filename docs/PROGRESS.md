@@ -1,5 +1,12 @@
 # Progress — 2026-12-30
 
+- For #37, a delayed history page reproduced a hidden voice note becoming
+  playable again. Pending edits, content replacements and media suppression
+  now merge with reactions before the store builds playback metadata.
+  Deletion takes precedence over subsequent content updates. The offline
+  store suite confirmed only the newest file was requested after two
+  replacements, and all 16 chat tests passed.
+
 - For #26, `--message-menu-check` passed all 47 original expectations
   with test English strings, including eleven full record comparisons
   and four date-title checks. Debug x64 built without warnings. The
