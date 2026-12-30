@@ -1,5 +1,11 @@
 # Progress — 2026-12-30
 
+- For #39, a zero count in `updateSupergroup` reproduced a disappearing
+  header count. A brief record with an unknown count now leaves cached
+  and pending full information intact. A zero in full information still
+  clears the label, as does a zero for a basic group. Both arrival orders
+  passed in the offline store suite and all 16 chat tests passed.
+
 - For #37, the store decodes bounded five-bit voice waveforms for the
   original `wp` and `wm` fields. The offline store and 16 chat tests
   passed, including byte crossings, padding, silence, old snapshots,

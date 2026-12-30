@@ -858,6 +858,20 @@ static void CheckMemberCounts()
     timer.Advance(3);
     store.Tick();
     Check(store.Dirty && !Slow());
+
+    void UnknownSummary() =>
+        Apply("""{"@type":"updateSupergroup","supergroup":{"id":7,"member_count":0,"is_channel":false}}""");
+    UnknownSummary();
+    Check(Status(-2) == "71 участник");
+    Apply("""{"@type":"updateSupergroupFullInfo","supergroup_id":7,"supergroup_full_info":{"member_count":0}}""");
+    Check(Status(-2) == "");
+    long pending = Reopen();
+    UnknownSummary();
+    Check(Status(-2) == "");
+    Full(pending, 82, 0);
+    Check(Status(-2) == "82 участника");
+    UnknownSummary();
+    Check(Status(-2) == "82 участника");
 }
 
 static void CheckLocalDates()

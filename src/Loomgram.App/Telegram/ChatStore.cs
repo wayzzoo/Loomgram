@@ -1088,6 +1088,8 @@ internal sealed class ChatStore(Action<JsonObject> send, TimeProvider clock = nu
         {
             bool super = kind == "updateSupergroup";
             var data = update[super ? "supergroup" : "basic_group"];
+            // A zero in the brief supergroup record means TDLib has no count here.
+            if (super && (int?)data?["member_count"] == 0) return;
             if ((bool?)data?["is_channel"] != true)
                 UpdateCount(super, (long?)data?["id"] ?? 0, data);
             return;
